@@ -41,7 +41,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 | Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. A row opens nothing. "New investigation" gives a handoff prompt; it does not create anything |
 | Cohorts | `/agents/:id/cohorts` | Read-only list: newest version, session count, last change. A row opens the cohort page at `/cohorts/:cohortId?version=N`, which lists the sessions in one cohort version. "New cohort" gives a handoff prompt; it does not create anything |
 | Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId` |
-| Loop | `/agents/:id/loop` | List, New loop form, the loop page (Results, Final results, Agent diff), compare experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. See below |
+| Loop | `/agents/:id/loop` | List, New loop form, the loop page (Results, Final results, Agent diff), compare experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
 | Evaluators | `/evaluators` | Read-only list of all evaluators: name, description, scope (one agent or all agents), latest version. Click a column header to sort. A row opens nothing. "New evaluator" gives a handoff prompt; it does not create anything |
 | Workers | `/workers` | Read-only list of the live workers (the server leaves out workers that stopped sending heartbeats): status, claims, platform, last seen. Reloads every 15 s. Click a column header to sort. A row opens nothing |
 | Jobs | `/jobs` | Read-only list of the 50 newest jobs: kind, status, created, duration, first line of the error. Filter by status or by experiment run id. Open a row to see why a job failed: the traceback and the failing task. Reloads every 15 s. Nothing cancels a job |
@@ -137,6 +137,7 @@ Fonts, colors and the logo come from the Evalve Design System (`src/design-syste
 - The three sections of the loop page with real data. They were checked in a browser only with a mock API.
 - The setup card with real data, and the shape of the `Evalve loop:` line on the server. The shape comes from the retired runner, kept at the loop-skills tag `evalve-loop-0.1.0`. The card was checked in a browser only with a mock API.
 - "Run again" on an experiment.
+- The Loop task message ("The Loop task did not start (start 2 of 3 failed): …") and "N of M Replays claimed" with a real Loop on Fargate. They were checked only with unit tests (sc-474). The end-to-end story (sc-298) can be that check.
 - "Cancel Loop" with a real running Loop. It was checked in a browser only with a mock API. A real cancel needs a running Loop, which spends money, so a person must do it by hand.
 - The "Sign in again" dialog with the Kitaru server. It was checked in a browser only with a mock API, because the Kitaru server did not answer.
 - Session page: a failed session, a running session, and agents not built on openai-agents. Anything it can't read as text falls back to raw JSON.

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail, LoopListItem } from "../api/evalve";
-import { agentWaitSince, agentWaitTooLong, backendExperiments, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, ownerLabel, spendText } from "./backendLoops";
+import { agentWaitSince, agentWaitTooLong, backendExperiments, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, loopTaskText, openRunId, ownerLabel, spendText } from "./backendLoops";
 import type { SkillLoopRow } from "./loops";
+
+type BackendRunResult = LoopDetail["experiments"][number]["runs"][number]["result"];
 
 const item = (over: Partial<LoopListItem> = {}): LoopListItem => ({
   loop_id: "01JD8",
@@ -214,5 +216,67 @@ describe("the wait for the coding agent", () => {
     expect(agentWaitTooLong(since, Date.parse("2026-11-25T10:14:59Z"))).toBe(false);
     expect(agentWaitTooLong(since, Date.parse("2026-11-25T10:15:00Z"))).toBe(true);
     expect(agentWaitTooLong(null, Date.parse("2026-11-25T12:00:00Z"))).toBe(false);
+  });
+});
+
+describe("the Loop task of a backend Loop", () => {
+  const failedStart = "The Loop task did not start (start 2 of 3 failed): CannotPullContainerError: image not found. Call the status again in a minute.";
+  const loop = (loopTask: LoopDetail["loop_task"], status: LoopDetail["status"] = "running") => ({ status, loop_task: loopTask });
+
+  it("shows the message of a failed start as the backend wrote it, with the count and the reason", () => {
+    expect(loopTaskText(loop({ state: "start_failed", failed_starts: 2, failed_start_limit: 3, message: failedStart }))).toEqual({ text: failedStart, failed: true });
+  });
+
+  it("shows that the Loop task starts", () => {
+    expect(loopTaskText(loop({ state: "starting", failed_starts: 0, failed_start_limit: 3, message: "The Loop task starts." }))).toEqual({ text: "The Loop task starts.", failed: false });
+  });
+
+  it("shows nothing while the Loop task is alive, or before the Loop has one", () => {
+    expect(loopTaskText(loop({ state: "alive", failed_starts: 0, failed_start_limit: 3, message: null }))).toBeNull();
+    expect(loopTaskText(loop({ state: "none", failed_starts: 1, failed_start_limit: 3, message: null }))).toBeNull();
+  });
+
+  it("shows nothing for a Loop with no Loop task: the executor kitaru, or an older backend", () => {
+    expect(loopTaskText(loop(null))).toBeNull();
+    expect(loopTaskText({ status: "running" } as Pick<LoopDetail, "status" | "loop_task">)).toBeNull();
+  });
+
+  it.each(["failed", "completed", "cancelled"] as const)("shows nothing for a Loop with the status %s: the page shows the reason, as before", (status) => {
+    expect(loopTaskText(loop({ state: "start_failed", failed_starts: 3, failed_start_limit: 3, message: failedStart }, status))).toBeNull();
+  });
+});
+
+describe("the open Run of a backend Loop", () => {
+  const result = { run_id: "r1", outcome: "red" } as unknown as BackendRunResult;
+  const loop = (runs: { run_id: string | null; result: BackendRunResult | null }[], status: LoopDetail["status"] = "running") =>
+    ({ status, experiments: [{ number: 0, runs: [{ run_id: "r0", result }] }, { number: 1, runs }] }) as unknown as Pick<LoopDetail, "status" | "experiments">;
+
+  it("is the Kitaru run of the last Run, while it has no result", () => {
+    expect(openRunId(loop([{ run_id: "r1", result }, { run_id: "r2", result: null }]))).toBe("r2");
+  });
+
+  it("is null when the last Run has a result, or before its Kitaru run is created", () => {
+    expect(openRunId(loop([{ run_id: "r1", result }]))).toBeNull();
+    expect(openRunId(loop([{ run_id: null, result: null }]))).toBeNull();
+    expect(openRunId({ status: "running", experiments: [] })).toBeNull();
+  });
+
+  it("is null for a Loop at an end state", () => {
+    expect(openRunId(loop([{ run_id: "r2", result: null }], "cancelled"))).toBeNull();
+  });
+});
+
+describe("the claimed Replays of the open Run", () => {
+  it("counts each job that is not pending as a claimed Replay", () => {
+    const jobs = [...Array(7).fill("pending"), "running", "completed", "failed"].map((status) => ({ status }));
+    expect(claimedReplaysText(jobs)).toBe("3 of 10 Replays claimed");
+  });
+
+  it("says Replay for a Run of one Replay", () => {
+    expect(claimedReplaysText([{ status: "pending" }])).toBe("0 of 1 Replay claimed");
+  });
+
+  it("shows nothing before Kitaru has the jobs of the Run", () => {
+    expect(claimedReplaysText([])).toBeNull();
   });
 });

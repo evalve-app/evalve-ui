@@ -32,6 +32,34 @@
         "title": "ApiError",
         "type": "object"
       },
+      "Assignment": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "worker_id": {
+            "title": "Worker Id",
+            "type": "string"
+          },
+          "worker_token": {
+            "title": "Worker Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "worker_id",
+          "worker_token"
+        ],
+        "title": "Assignment",
+        "type": "object"
+      },
       "CaseEvidence": {
         "properties": {
           "baseline_session_id": {
@@ -302,6 +330,16 @@
           "loop_id": {
             "title": "Loop Id",
             "type": "string"
+          },
+          "loop_task": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoopTaskStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "title": "Name",
@@ -776,6 +814,47 @@
         "title": "LoopReport",
         "type": "object"
       },
+      "LoopTaskStatus": {
+        "properties": {
+          "failed_start_limit": {
+            "title": "Failed Start Limit",
+            "type": "integer"
+          },
+          "failed_starts": {
+            "title": "Failed Starts",
+            "type": "integer"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "starting",
+              "alive",
+              "start_failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "failed_starts",
+          "failed_start_limit",
+          "message"
+        ],
+        "title": "LoopTaskStatus",
+        "type": "object"
+      },
       "NeedsChange": {
         "properties": {
           "allowed_changes": {
@@ -919,6 +998,41 @@
         "title": "ProposeExperiment",
         "type": "object"
       },
+      "PushCredential": {
+        "description": "What `docker login` needs to push to the one agent image repository.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string"
+          },
+          "registry": {
+            "title": "Registry",
+            "type": "string"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "registry",
+          "repository",
+          "username",
+          "password",
+          "expires_at"
+        ],
+        "title": "PushCredential",
+        "type": "object"
+      },
       "ReplayPolicy": {
         "additionalProperties": true,
         "properties": {
@@ -933,6 +1047,17 @@
               }
             ],
             "title": "On Miss"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
           },
           "type": {
             "minLength": 1,
@@ -1069,6 +1194,19 @@
       },
       "RunResult": {
         "properties": {
+          "claimed_agent_tasks": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agent tasks ever claimed, including requeued tasks. Null when history is unknown or absent.",
+            "title": "Claimed Agent Tasks"
+          },
           "cost_incomplete": {
             "title": "Cost Incomplete",
             "type": "boolean"
@@ -1076,6 +1214,17 @@
           "failed": {
             "title": "Failed",
             "type": "integer"
+          },
+          "foreign_tasks": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Foreign Tasks"
           },
           "missing_session_ids": {
             "items": {
@@ -1506,6 +1655,56 @@
         "title": "StartLoop",
         "type": "object"
       },
+      "TaskPoll": {
+        "description": "The poll of a Supervisor. A later contract version can add a field, and the backend must\nthen refuse the version, not the body. Thus this body permits fields that it does not know.",
+        "properties": {
+          "contract_version": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Contract Version",
+            "type": "integer"
+          },
+          "last": {
+            "default": false,
+            "title": "Last",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "contract_version"
+        ],
+        "title": "TaskPoll",
+        "type": "object"
+      },
+      "TaskPollReply": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/Assignment"
+            },
+            "title": "Assignments",
+            "type": "array"
+          },
+          "run_deadline": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Deadline"
+          }
+        },
+        "required": [
+          "run_deadline",
+          "assignments"
+        ],
+        "title": "TaskPollReply",
+        "type": "object"
+      },
       "ToolPolicy": {
         "additionalProperties": false,
         "properties": {
@@ -1582,6 +1781,12 @@
         "scheme": "bearer",
         "type": "http"
       },
+      "LoopTaskSecret": {
+        "description": "The secret of the Loop task, as `EvalveLoopTask <secret>`. Only the route for the Assignments of a Loop task accepts it.",
+        "in": "header",
+        "name": "Authorization",
+        "type": "apiKey"
+      },
       "SessionCookie": {
         "description": "The dashboard session cookie of Kitaru. A deployment can change the name with EVALVE_SESSION_COOKIE_NAME, and an empty name turns this way to sign in off.",
         "in": "cookie",
@@ -1592,7 +1797,7 @@
   },
   "info": {
     "title": "Evalve backend",
-    "version": "0.2.2"
+    "version": "0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1611,6 +1816,67 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/evalve/v1/agent-images/push-credential": {
+      "post": {
+        "description": "A short-lived ECR credential that can push to the one agent image repository and do nothing else.\n\nEach active Kitaru account can call it. The reply is new for each call and the backend keeps no copy.",
+        "operationId": "create_push_credential_evalve_v1_agent_images_push_credential_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushCredential"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "CsrfToken": [],
+            "SessionCookie": []
+          }
+        ],
+        "summary": "Create Push Credential",
+        "tags": [
+          "Agent images"
+        ]
       }
     },
     "/evalve/v1/loops": {
@@ -1765,7 +2031,7 @@
         ]
       },
       "post": {
-        "description": "Validate setup and start the Control Experiment. Repeat safely with the same key.",
+        "description": "Validate setup and start the Control Experiment. Repeat safely with the same key.\n\nOnly a Bearer credential can start a Run. A dashboard session gets 403.",
         "operationId": "start_loop_evalve_v1_loops_post",
         "parameters": [
           {
@@ -1821,6 +2087,16 @@
             },
             "description": "Unauthorized"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -1869,7 +2145,7 @@
     },
     "/evalve/v1/loops/{loop_id}": {
       "get": {
-        "description": "Read saved status. The owner can also advance a running Loop.",
+        "description": "Read saved status. A call from the Loop owner also moves a running Loop.\n\nWith a Bearer credential, the call can drive the Loop: it records a finished Run and starts the\nnext Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run\nand applies an end state, and it starts no Run. After a refresh, `next.action` can be\n`start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.\nThe wait limit applies to the two types of credential.",
         "operationId": "loop_status_evalve_v1_loops__loop_id__get",
         "parameters": [
           {
@@ -2033,7 +2309,7 @@
     },
     "/evalve/v1/loops/{loop_id}/experiments": {
       "post": {
-        "description": "Accept one proposed change and start the Experiment's first Run.",
+        "description": "Accept one proposed change and start the Experiment's first Run.\n\nOnly a Bearer credential can start a Run. A dashboard session gets 403.",
         "operationId": "propose_experiment_evalve_v1_loops__loop_id__experiments_post",
         "parameters": [
           {
@@ -2076,6 +2352,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {
@@ -2324,6 +2610,84 @@
         "summary": "Final Report",
         "tags": [
           "Loops"
+        ]
+      }
+    },
+    "/evalve/v1/loops/{loop_id}/task/poll": {
+      "post": {
+        "description": "The Assignments of the open Run of the Loop, for the Supervisor in the Loop task of the Loop.\n\nThe poll reads state: a second poll gets the same Assignments. `run_deadline` is the timeout of\neach worker process. A poll with `last` set to true ends a live task's secret. A task awaiting\nfailure cleanup keeps authentication, receives no Assignments, and cannot refresh its heartbeat.",
+        "operationId": "poll_loop_task_evalve_v1_loops__loop_id__task_poll_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loop_id",
+            "required": true,
+            "schema": {
+              "title": "Loop Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskPoll"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskPollReply"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "LoopTaskSecret": []
+          }
+        ],
+        "summary": "Poll Loop Task",
+        "tags": [
+          "Loop tasks"
         ]
       }
     },

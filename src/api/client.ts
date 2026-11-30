@@ -454,6 +454,19 @@ export async function listExperimentRunJobs(runId: string, status: JobStatus | n
   return data.items;
 }
 
+// Every job behind one experiment run's replays: one job for each replay.
+// Follows next_cursor to the end.
+export async function listAllExperimentRunJobs(runId: string): Promise<Job[]> {
+  const jobs: Job[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await unwrap(api.GET("/api/v1/experiment-runs/{experiment_run_id}/jobs", { params: { path: { experiment_run_id: runId }, query: { size: 1000, cursor } } }), "jobs");
+    jobs.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return jobs;
+}
+
 // A job's tasks that failed, timed out or were abandoned (the first 50).
 export async function listFailingTasks(jobId: string): Promise<Task[]> {
   const filter: Filter = {

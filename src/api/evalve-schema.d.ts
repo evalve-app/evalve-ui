@@ -26,6 +26,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/agent-images/push-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Push Credential
+         * @description A short-lived ECR credential that can push to the one agent image repository and do nothing else.
+         *
+         *     Each active Kitaru account can call it. The reply is new for each call and the backend keeps no copy.
+         */
+        post: operations["create_push_credential_evalve_v1_agent_images_push_credential_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops": {
         parameters: {
             query?: never;
@@ -45,6 +67,8 @@ export interface paths {
         /**
          * Start Loop
          * @description Validate setup and start the Control Experiment. Repeat safely with the same key.
+         *
+         *     Only a Bearer credential can start a Run. A dashboard session gets 403.
          */
         post: operations["start_loop_evalve_v1_loops_post"];
         delete?: never;
@@ -62,7 +86,13 @@ export interface paths {
         };
         /**
          * Loop Status
-         * @description Read saved status. The owner can also advance a running Loop.
+         * @description Read saved status. A call from the Loop owner also moves a running Loop.
+         *
+         *     With a Bearer credential, the call can drive the Loop: it records a finished Run and starts the
+         *     next Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run
+         *     and applies an end state, and it starts no Run. After a refresh, `next.action` can be
+         *     `start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.
+         *     The wait limit applies to the two types of credential.
          */
         get: operations["loop_status_evalve_v1_loops__loop_id__get"];
         put?: never;
@@ -105,6 +135,8 @@ export interface paths {
         /**
          * Propose Experiment
          * @description Accept one proposed change and start the Experiment's first Run.
+         *
+         *     Only a Bearer credential can start a Run. A dashboard session gets 403.
          */
         post: operations["propose_experiment_evalve_v1_loops__loop_id__experiments_post"];
         delete?: never;
@@ -153,6 +185,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/{loop_id}/task/poll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Poll Loop Task
+         * @description The Assignments of the open Run of the Loop, for the Supervisor in the Loop task of the Loop.
+         *
+         *     The poll reads state: a second poll gets the same Assignments. `run_deadline` is the timeout of
+         *     each worker process. A poll with `last` set to true ends a live task's secret. A task awaiting
+         *     failure cleanup keeps authentication, receives no Assignments, and cannot refresh its heartbeat.
+         */
+        post: operations["poll_loop_task_evalve_v1_loops__loop_id__task_poll_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/me": {
         parameters: {
             query?: never;
@@ -188,6 +244,17 @@ export interface components {
         ApiError: {
             /** Detail */
             detail: string;
+        };
+        /** Assignment */
+        Assignment: {
+            /** Job Id */
+            job_id: string;
+            /** Run Id */
+            run_id: string;
+            /** Worker Id */
+            worker_id: string;
+            /** Worker Token */
+            worker_token: string;
         };
         /** CaseEvidence */
         CaseEvidence: {
@@ -271,6 +338,7 @@ export interface components {
             experiments: components["schemas"]["ExperimentSummary"][];
             /** Loop Id */
             loop_id: string;
+            loop_task?: components["schemas"]["LoopTaskStatus"] | null;
             /** Name */
             name: string;
             needs: components["schemas"]["NeedsChange"] | null;
@@ -410,6 +478,20 @@ export interface components {
             updated_at: string;
             winner: components["schemas"]["WinningChange"] | null;
         };
+        /** LoopTaskStatus */
+        LoopTaskStatus: {
+            /** Failed Start Limit */
+            failed_start_limit: number;
+            /** Failed Starts */
+            failed_starts: number;
+            /** Message */
+            message: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "starting" | "alive" | "start_failed";
+        };
         /** NeedsChange */
         NeedsChange: {
             /** Allowed Changes */
@@ -442,10 +524,31 @@ export interface components {
             /** System Prompt */
             system_prompt?: string | null;
         };
+        /**
+         * PushCredential
+         * @description What `docker login` needs to push to the one agent image repository.
+         */
+        PushCredential: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Password */
+            password: string;
+            /** Registry */
+            registry: string;
+            /** Repository */
+            repository: string;
+            /** Username */
+            username: string;
+        };
         /** ReplayPolicy */
         ReplayPolicy: {
             /** On Miss */
             on_miss?: string | null;
+            /** Scope */
+            scope?: string | null;
             /** Type */
             type: string;
         } & {
@@ -489,10 +592,17 @@ export interface components {
         };
         /** RunResult */
         RunResult: {
+            /**
+             * Claimed Agent Tasks
+             * @description Agent tasks ever claimed, including requeued tasks. Null when history is unknown or absent.
+             */
+            claimed_agent_tasks?: number | null;
             /** Cost Incomplete */
             cost_incomplete: boolean;
             /** Failed */
             failed: number;
+            /** Foreign Tasks */
+            foreign_tasks?: number | null;
             /** Missing Session Ids */
             missing_session_ids: string[];
             /**
@@ -613,6 +723,27 @@ export interface components {
             required_consecutive_greens: number;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
+        /**
+         * TaskPoll
+         * @description The poll of a Supervisor. A later contract version can add a field, and the backend must
+         *     then refuse the version, not the body. Thus this body permits fields that it does not know.
+         */
+        TaskPoll: {
+            /** Contract Version */
+            contract_version: number;
+            /**
+             * Last
+             * @default false
+             */
+            last: boolean;
+        };
+        /** TaskPollReply */
+        TaskPollReply: {
+            /** Assignments */
+            assignments: components["schemas"]["Assignment"][];
+            /** Run Deadline */
+            run_deadline: string | null;
+        };
         /** ToolPolicy */
         ToolPolicy: {
             default: components["schemas"]["ReplayPolicy"];
@@ -659,6 +790,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    create_push_credential_evalve_v1_agent_images_push_credential_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushCredential"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };
@@ -753,6 +931,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -938,6 +1125,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Not Found */
             404: {
                 headers: {
@@ -1094,6 +1290,59 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    poll_loop_task_evalve_v1_loops__loop_id__task_poll_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskPoll"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskPollReply"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
