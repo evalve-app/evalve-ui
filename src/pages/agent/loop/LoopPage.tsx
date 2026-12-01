@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw } from "lucide-react";
+import { listAllExperimentRunJobs } from "../../../api/client";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button } from "../../../design-system/components";
-import { agentWaitSince, agentWaitTooLong, loopEndedAt } from "../../../lib/backendLoops";
+import { agentWaitSince, agentWaitTooLong, claimedReplaysRunId, claimedReplaysText, LOOP_POLL_MS, loopEndedAt, loopTaskHint } from "../../../lib/backendLoops";
 import { useEmptyPreview } from "../../../lib/emptyPreview";
 import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
@@ -153,6 +154,8 @@ function LoopHeader({
   const waited =agentWaitTooLong(waitSince, now) ? formatLongDuration(waitSince, new Date(now).toISOString()) : null;
   // The reason of the backend shows below the badge, unless the outcome text already is the reason.
   const reason = detail.reason && detail.reason !== loopOutcomeText(outcome) ? detail.reason : null;
+  const loopTask = loopTaskHint(detail);
+  const runId = claimedReplaysRunId(detail);
   return (
     <>
       <div className="detail-title-row">
@@ -161,6 +164,8 @@ function LoopHeader({
             <h2 className="detail-title">{detail.name}</h2>
             <LoopStatus outcome={outcome} withText />
           </div>
+          {loopTask ? <p className={loopTask.failed ? "field-hint field-hint-warning" : "field-hint"}>{loopTask.text}</p> : null}
+          {runId ? <ClaimedReplays runId={runId} /> : null}
           {outcome.kind === "running" && outcome.idleDeadline ? <p className="field-hint">The Loop stops if no change comes by {formatDateTime(outcome.idleDeadline)}.</p> : null}
           {waited ? <p className="field-hint field-hint-warning">The Loop has waited {waited} for the coding agent to start the next Run.</p> : null}
           {reason ? <p className="detail-description">{reason}</p> : null}
@@ -175,6 +180,27 @@ function LoopHeader({
           </Button>
         </div>
       </div>
+    </>
+  );
+}
+
+// "3 of 10 Replays claimed" for the open Run, from the jobs of its Kitaru run.
+// It reads the jobs again every LOOP_POLL_MS while the Run is open, also while
+// the poll of the Loop is paused for a cancel: Kitaru does not take the Loop
+// lock. Nothing shows while the jobs load. A failed read keeps the last count
+// (React Query keeps its data), so a warning below it says that the count is old.
+// API: GET /api/v1/experiment-runs/{experiment_run_id}/jobs
+function ClaimedReplays({ runId }: { runId: string }) {
+  const jobs = useQuery({ queryKey: ["experiment-run-jobs", runId], queryFn: () => listAllExperimentRunJobs(runId), refetchInterval: LOOP_POLL_MS });
+  const text = jobs.data ? claimedReplaysText(jobs.data) : null;
+  return (
+    <>
+      {text ? <p className="field-hint">{text}</p> : null}
+      {jobs.error ? (
+        <p className="field-hint field-hint-warning">
+          {jobs.data ? "Could not refresh the claimed Replays, so the count can be old" : "Could not load the claimed Replays of the open Run"}: {jobs.error.message}
+        </p>
+      ) : null}
     </>
   );
 }

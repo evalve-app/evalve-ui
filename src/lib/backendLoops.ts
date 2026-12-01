@@ -1,6 +1,7 @@
 // How the Loop pages read a backend Loop: a Loop that the Evalve backend owns.
 // The backend keeps the status, the outcome, the Loop owner and the spend, and
 // the dashboard shows them. Skill Loops are in loops.ts.
+import type { JobStatus } from "../api/client";
 import type { LoopDetail, LoopListItem } from "../api/evalve";
 import { formatCost } from "./format";
 import { lapSummary, type EvalveSetup, type SkillLoopRow } from "./loops";
@@ -58,9 +59,7 @@ export const AGENT_WAIT_WARN_MINUTES = 15;
 // For `resume_start`: the time the Run was created. `start_control` has no Run
 // to measure from, and a Loop does not reach it in practice.
 export function agentWaitSince(loop: Pick<LoopDetail, "status" | "next" | "experiments">): string | null {
-  if (loop.status !== "running") return null;
-  const runs = loop.experiments[loop.experiments.length - 1]?.runs ?? [];
-  const run = runs[runs.length - 1];
+  const run = lastRun(loop);
   if (!run) return null;
   const action = loop.next?.action;
   if (action === "replay" || action === "retry") return run.collected_at;
@@ -68,10 +67,47 @@ export function agentWaitSince(loop: Pick<LoopDetail, "status" | "next" | "exper
   return null;
 }
 
+// The last Run of a running Loop, or null at an end state and before the first Run.
+function lastRun(loop: Pick<LoopDetail, "status" | "experiments">): LoopDetail["experiments"][number]["runs"][number] | null {
+  if (loop.status !== "running") return null;
+  const runs = loop.experiments[loop.experiments.length - 1]?.runs ?? [];
+  return runs[runs.length - 1] ?? null;
+}
+
 // True when the wait for the coding agent passed AGENT_WAIT_WARN_MINUTES.
 export function agentWaitTooLong(since: string | null, now: number): boolean {
   if (!since) return false;
   return now - Date.parse(since) >= AGENT_WAIT_WARN_MINUTES * 60_000;
+}
+
+// What the Loop task of a running Loop does, for the Loop page: while it
+// starts or did not start, the `message` of `loop_task`, as the backend wrote
+// it. The dashboard makes no text of its own from the counts. `failed` is true
+// for a failed start. A Loop at an end state shows its `reason` instead.
+export function loopTaskHint(loop: Pick<LoopDetail, "status" | "loop_task">): { text: string; failed: boolean } | null {
+  const task = loop.loop_task;
+  if (loop.status !== "running" || !task?.message) return null;
+  if (task.state !== "start_failed" && task.state !== "starting") return null;
+  return { text: task.message, failed: task.state === "start_failed" };
+}
+
+// The Kitaru run whose claimed Replays the Loop page shows: the open Run (the
+// last Run, while it has no result) of a running Loop that has a Loop task.
+// Null when no Run is open, and for a Loop with no Loop task (the executor
+// `kitaru`, or an older backend): its page shows nothing new.
+export function claimedReplaysRunId(loop: Pick<LoopDetail, "status" | "experiments" | "loop_task">): string | null {
+  const run = lastRun(loop);
+  return loop.loop_task && run && !run.result ? run.run_id : null;
+}
+
+// How many Replays of the open Run a worker claimed, from the jobs of its
+// Kitaru run: one job for each Replay, claimed when it is not `pending`. The
+// backend does not see a Loop task that is alive and claims nothing, so the page shows this.
+// Null while the Kitaru run has no jobs yet.
+export function claimedReplaysText(jobs: { status: JobStatus }[]): string | null {
+  if (jobs.length === 0) return null;
+  const claimed = jobs.filter((job) => job.status !== "pending").length;
+  return `${claimed} of ${jobs.length} ${jobs.length === 1 ? "Replay" : "Replays"} claimed`;
 }
 
 // The name of the Loop owner. "You" for the viewer's own Loop. Before the
