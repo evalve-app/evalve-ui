@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail, LoopListItem } from "../api/evalve";
-import { agentWaitSince, agentWaitTooLong, backendExperiments, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, loopTaskText, openRunId, ownerLabel, spendText } from "./backendLoops";
+import { agentWaitSince, agentWaitTooLong, backendExperiments, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, claimedReplaysRunId, loopTaskHint, ownerLabel, spendText } from "./backendLoops";
 import type { SkillLoopRow } from "./loops";
 
 type BackendRunResult = LoopDetail["experiments"][number]["runs"][number]["result"];
@@ -224,45 +224,50 @@ describe("the Loop task of a backend Loop", () => {
   const loop = (loopTask: LoopDetail["loop_task"], status: LoopDetail["status"] = "running") => ({ status, loop_task: loopTask });
 
   it("shows the message of a failed start as the backend wrote it, with the count and the reason", () => {
-    expect(loopTaskText(loop({ state: "start_failed", failed_starts: 2, failed_start_limit: 3, message: failedStart }))).toEqual({ text: failedStart, failed: true });
+    expect(loopTaskHint(loop({ state: "start_failed", failed_starts: 2, failed_start_limit: 3, message: failedStart }))).toEqual({ text: failedStart, failed: true });
   });
 
   it("shows that the Loop task starts", () => {
-    expect(loopTaskText(loop({ state: "starting", failed_starts: 0, failed_start_limit: 3, message: "The Loop task starts." }))).toEqual({ text: "The Loop task starts.", failed: false });
+    expect(loopTaskHint(loop({ state: "starting", failed_starts: 0, failed_start_limit: 3, message: "The Loop task starts." }))).toEqual({ text: "The Loop task starts.", failed: false });
   });
 
   it("shows nothing while the Loop task is alive, or before the Loop has one", () => {
-    expect(loopTaskText(loop({ state: "alive", failed_starts: 0, failed_start_limit: 3, message: null }))).toBeNull();
-    expect(loopTaskText(loop({ state: "none", failed_starts: 1, failed_start_limit: 3, message: null }))).toBeNull();
+    expect(loopTaskHint(loop({ state: "alive", failed_starts: 0, failed_start_limit: 3, message: null }))).toBeNull();
+    expect(loopTaskHint(loop({ state: "none", failed_starts: 1, failed_start_limit: 3, message: null }))).toBeNull();
   });
 
   it("shows nothing for a Loop with no Loop task: the executor kitaru, or an older backend", () => {
-    expect(loopTaskText(loop(null))).toBeNull();
-    expect(loopTaskText({ status: "running" } as Pick<LoopDetail, "status" | "loop_task">)).toBeNull();
+    expect(loopTaskHint(loop(null))).toBeNull();
+    expect(loopTaskHint({ status: "running" } as Pick<LoopDetail, "status" | "loop_task">)).toBeNull();
   });
 
   it.each(["failed", "completed", "cancelled"] as const)("shows nothing for a Loop with the status %s: the page shows the reason, as before", (status) => {
-    expect(loopTaskText(loop({ state: "start_failed", failed_starts: 3, failed_start_limit: 3, message: failedStart }, status))).toBeNull();
+    expect(loopTaskHint(loop({ state: "start_failed", failed_starts: 3, failed_start_limit: 3, message: failedStart }, status))).toBeNull();
   });
 });
 
-describe("the open Run of a backend Loop", () => {
+describe("the Run whose claimed Replays the Loop page shows", () => {
   const result = { run_id: "r1", outcome: "red" } as unknown as BackendRunResult;
-  const loop = (runs: { run_id: string | null; result: BackendRunResult | null }[], status: LoopDetail["status"] = "running") =>
-    ({ status, experiments: [{ number: 0, runs: [{ run_id: "r0", result }] }, { number: 1, runs }] }) as unknown as Pick<LoopDetail, "status" | "experiments">;
+  const alive = { state: "alive", failed_starts: 0, failed_start_limit: 3, message: null } as const;
+  const loop = (runs: { run_id: string | null; result: BackendRunResult | null }[], status: LoopDetail["status"] = "running", loopTask: LoopDetail["loop_task"] = alive) =>
+    ({ status, loop_task: loopTask, experiments: [{ number: 0, runs: [{ run_id: "r0", result }] }, { number: 1, runs }] }) as unknown as Pick<LoopDetail, "status" | "experiments" | "loop_task">;
 
-  it("is the Kitaru run of the last Run, while it has no result", () => {
-    expect(openRunId(loop([{ run_id: "r1", result }, { run_id: "r2", result: null }]))).toBe("r2");
+  it("is the Kitaru run of the open Run: the last Run, while it has no result", () => {
+    expect(claimedReplaysRunId(loop([{ run_id: "r1", result }, { run_id: "r2", result: null }]))).toBe("r2");
   });
 
   it("is null when the last Run has a result, or before its Kitaru run is created", () => {
-    expect(openRunId(loop([{ run_id: "r1", result }]))).toBeNull();
-    expect(openRunId(loop([{ run_id: null, result: null }]))).toBeNull();
-    expect(openRunId({ status: "running", experiments: [] })).toBeNull();
+    expect(claimedReplaysRunId(loop([{ run_id: "r1", result }]))).toBeNull();
+    expect(claimedReplaysRunId(loop([{ run_id: null, result: null }]))).toBeNull();
+    expect(claimedReplaysRunId({ status: "running", loop_task: alive, experiments: [] })).toBeNull();
   });
 
   it("is null for a Loop at an end state", () => {
-    expect(openRunId(loop([{ run_id: "r2", result: null }], "cancelled"))).toBeNull();
+    expect(claimedReplaysRunId(loop([{ run_id: "r2", result: null }], "cancelled"))).toBeNull();
+  });
+
+  it("is null for a Loop with no Loop task (the executor kitaru, or an older backend), so its page shows nothing new", () => {
+    expect(claimedReplaysRunId(loop([{ run_id: "r2", result: null }], "running", null))).toBeNull();
   });
 });
 

@@ -137,7 +137,7 @@ Fonts, colors and the logo come from the Evalve Design System (`src/design-syste
 - The three sections of the loop page with real data. They were checked in a browser only with a mock API.
 - The setup card with real data, and the shape of the `Evalve loop:` line on the server. The shape comes from the retired runner, kept at the loop-skills tag `evalve-loop-0.1.0`. The card was checked in a browser only with a mock API.
 - "Run again" on an experiment.
-- The Loop task message ("The Loop task did not start (start 2 of 3 failed): …") and "N of M Replays claimed" with a real Loop on Fargate. They were checked only with unit tests (sc-474). The end-to-end story (sc-298) can be that check.
+- The Loop task message ("The Loop task did not start (start 2 of 3 failed): …") and "N of M Replays claimed" with a real Loop on Fargate. They were checked with unit tests, and in a browser only with a mocked API (sc-474). The end-to-end story (sc-298) can be that check.
 - "Cancel Loop" with a real running Loop. It was checked in a browser only with a mock API. A real cancel needs a running Loop, which spends money, so a person must do it by hand.
 - The "Sign in again" dialog with the Kitaru server. It was checked in a browser only with a mock API, because the Kitaru server did not answer.
 - Session page: a failed session, a running session, and agents not built on openai-agents. Anything it can't read as text falls back to raw JSON.

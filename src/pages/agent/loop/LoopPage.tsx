@@ -5,7 +5,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { listAllExperimentRunJobs } from "../../../api/client";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button } from "../../../design-system/components";
-import { agentWaitSince, agentWaitTooLong, claimedReplaysText, LOOP_POLL_MS, loopEndedAt, loopTaskText, openRunId } from "../../../lib/backendLoops";
+import { agentWaitSince, agentWaitTooLong, claimedReplaysRunId, claimedReplaysText, LOOP_POLL_MS, loopEndedAt, loopTaskHint } from "../../../lib/backendLoops";
 import { useEmptyPreview } from "../../../lib/emptyPreview";
 import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
@@ -154,8 +154,8 @@ function LoopHeader({
   const waited =agentWaitTooLong(waitSince, now) ? formatLongDuration(waitSince, new Date(now).toISOString()) : null;
   // The reason of the backend shows below the badge, unless the outcome text already is the reason.
   const reason = detail.reason && detail.reason !== loopOutcomeText(outcome) ? detail.reason : null;
-  const loopTask = loopTaskText(detail);
-  const runId = openRunId(detail);
+  const loopTask = loopTaskHint(detail);
+  const runId = claimedReplaysRunId(detail);
   return (
     <>
       <div className="detail-title-row">
@@ -185,7 +185,9 @@ function LoopHeader({
 }
 
 // "3 of 10 Replays claimed" for the open Run, from the jobs of its Kitaru run.
-// It reads the jobs again at each poll of the Loop. Nothing shows while the jobs load.
+// It reads the jobs again every LOOP_POLL_MS while the Run is open, also while
+// the poll of the Loop is paused for a cancel: Kitaru does not take the Loop
+// lock. Nothing shows while the jobs load.
 // API: GET /api/v1/experiment-runs/{experiment_run_id}/jobs
 function ClaimedReplays({ runId }: { runId: string }) {
   const jobs = useQuery({ queryKey: ["experiment-run-jobs", runId], queryFn: () => listAllExperimentRunJobs(runId), refetchInterval: LOOP_POLL_MS });

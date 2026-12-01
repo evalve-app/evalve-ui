@@ -432,6 +432,7 @@ export type JobStatus = components["schemas"]["JobStatus"];
 export type Task = components["schemas"]["TaskResponse"];
 
 const JOBS_PAGE = 50;
+const MAX_JOBS_PAGE = 1000;
 
 // The 50 newest jobs, of one status or all. Only one page, as on Kitaru's own
 // Jobs page.
@@ -455,12 +456,12 @@ export async function listExperimentRunJobs(runId: string, status: JobStatus | n
 }
 
 // Every job behind one experiment run's replays: one job for each replay.
-// Follows next_cursor to the end.
+// Follows next_cursor to the end, with the largest page the server allows.
 export async function listAllExperimentRunJobs(runId: string): Promise<Job[]> {
   const jobs: Job[] = [];
   let cursor: string | undefined;
   do {
-    const page = await unwrap(api.GET("/api/v1/experiment-runs/{experiment_run_id}/jobs", { params: { path: { experiment_run_id: runId }, query: { size: 1000, cursor } } }), "jobs");
+    const page = await unwrap(api.GET("/api/v1/experiment-runs/{experiment_run_id}/jobs", { params: { path: { experiment_run_id: runId }, query: { size: MAX_JOBS_PAGE, cursor } } }), "jobs");
     jobs.push(...page.items);
     cursor = page.next_cursor ?? undefined;
   } while (cursor);
