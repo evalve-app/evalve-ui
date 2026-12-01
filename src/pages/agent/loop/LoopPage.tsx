@@ -187,15 +187,22 @@ function LoopHeader({
 // "3 of 10 Replays claimed" for the open Run, from the jobs of its Kitaru run.
 // It reads the jobs again every LOOP_POLL_MS while the Run is open, also while
 // the poll of the Loop is paused for a cancel: Kitaru does not take the Loop
-// lock. Nothing shows while the jobs load.
+// lock. Nothing shows while the jobs load. A failed read keeps the last count
+// (React Query keeps its data), so a warning below it says that the count is old.
 // API: GET /api/v1/experiment-runs/{experiment_run_id}/jobs
 function ClaimedReplays({ runId }: { runId: string }) {
   const jobs = useQuery({ queryKey: ["experiment-run-jobs", runId], queryFn: () => listAllExperimentRunJobs(runId), refetchInterval: LOOP_POLL_MS });
-  if (jobs.data) {
-    const text = claimedReplaysText(jobs.data);
-    return text ? <p className="field-hint">{text}</p> : null;
-  }
-  return jobs.error ? <p className="field-hint">Could not load the claimed Replays of the open Run: {jobs.error.message}</p> : null;
+  const text = jobs.data ? claimedReplaysText(jobs.data) : null;
+  return (
+    <>
+      {text ? <p className="field-hint">{text}</p> : null}
+      {jobs.error ? (
+        <p className="field-hint field-hint-warning">
+          {jobs.data ? "Could not refresh the claimed Replays, so the count can be old" : "Could not load the claimed Replays of the open Run"}: {jobs.error.message}
+        </p>
+      ) : null}
+    </>
+  );
 }
 
 // "Cancel Loop", which first asks one time, the same as "Revoke" in Settings.
