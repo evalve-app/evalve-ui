@@ -1,5 +1,6 @@
 import { ApiError, UnauthorizedError } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
+import { hundredthsText, toHundredths } from "./format";
 
 export const TARGET_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -15,41 +16,45 @@ export function controlExperiment(loop: Pick<LoopDetail, "experiments">): Contro
   return loop.experiments.find((experiment) => experiment.number === 0) ?? null;
 }
 
+// The lowest two-decimal target above the exact Control mean: "0.6650" gives
+// "0.67". A Loop still waiting for a target cannot have an exact mean of 1: that
+// would end already_passing. Its reported mean can nevertheless round to 1, so
+// the minimum is never above 1.
+function minimumTarget(controlMean: string): string | null {
+  const below = toHundredths(controlMean, "down");
+  return below == null ? null : hundredthsText(Math.min(below + 1, 100));
+}
+
 // Presentation only: the backend owns all scores, groups and decisions.
-export function scorePercent(score: string): string {
-  return `${(Number(score) * 100).toFixed(2).replace(/\.?0+$/, "")}%`;
-}
-
 export function targetHelp(controlMean: string): string {
-  // A Loop still waiting for a target cannot have an exact mean of 1: that
-  // would end already_passing. Its reported mean can nevertheless round to 1.
-  return Number(controlMean) >= 1
-    ? "The starting score rounds to 100%. You can set a 100% target. You cannot change it after setting it."
-    : `Choose a score above ${scorePercent(controlMean)}. You cannot change it after setting it.`;
+  const minimum = minimumTarget(controlMean);
+  return minimum == null
+    ? "Choose a target above the starting score. You cannot change it after setting it."
+    : `Choose a target of at least ${minimum}. You cannot change it after setting it.`;
 }
 
-// Use integer hundredths of a percentage point, then build the API's decimal
-// string without a floating-point division (80.55% becomes "0.8055"). Do not
+// The Teammate types a decimal between 0 and 1. It is rounded up to two
+// decimals on its digits, not on a float ("0.821" becomes "0.83"), so a target
+// is never lower than the typed value. The API gets the rounded value. Do not
 // compare with the rounded Control mean here: the backend checks its exact mean.
 export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
-  const text = value.trim().replace(/%$/, "").trim();
-  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return { target: null, error: "Enter a percentage with up to two decimal places, such as 80.55%." };
-  const [whole, fraction = ""] = text.split(".");
-  const hundredths = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  if (!Number.isSafeInteger(hundredths) || hundredths > 10_000) return { target: null, error: "Enter a target between 0% and 100%." };
-  return { target: `${Math.floor(hundredths / 10_000)}.${String(hundredths % 10_000).padStart(4, "0")}`, error: null };
+  const hundredths = toHundredths(value.trim(), "up");
+  if (hundredths == null) return { target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." };
+  if (hundredths > 100) return { target: null, error: "Enter a target between 0 and 1." };
+  return { target: hundredthsText(hundredths), error: null };
 }
 
 export function targetRejection(error: unknown, submitted: string, controlMean: string): string {
   if (error instanceof UnauthorizedError) return "Your sign-in ended. Set the target after you sign in again.";
   const detail = error instanceof ApiError ? error.detail : null;
   const message = detail ?? "The target was not accepted. Check the value and try again.";
-  // The API reports the mean to four decimals. Only a confirmed rejection at
-  // the displayed boundary establishes that the next input step is the minimum.
-  // A rounded-up mean can otherwise equal a perfectly valid submitted target.
-  if (error instanceof ApiError && error.status === 422 && Number(submitted) >= Number(controlMean) && Number(submitted) < 1) {
-    const minimum = (Math.round(Number(controlMean) * 10_000) + 1) / 100;
-    return `${message} The starting score shown is rounded. Minimum target: ${minimum.toFixed(2)}%.`;
+  // The API reports the mean to four decimals and the page shows two. Only a
+  // confirmed rejection at or above the exact mean establishes that the next
+  // input step is the minimum. A rounded-up mean can otherwise equal a
+  // perfectly valid submitted target.
+  const minimum = minimumTarget(controlMean);
+  if (error instanceof ApiError && error.status === 422 && minimum != null && Number(submitted) >= Number(controlMean) && Number(submitted) < 1) {
+    return `${message} The starting score shown is rounded. Minimum target: ${minimum}.`;
   }
   return message;
 }

@@ -4,7 +4,7 @@
 // This file only puts those numbers into words: it has no rule of its own.
 // A Skill Loop gets its Final results section from skillLoopResults.ts.
 import type { LoopDetail } from "../api/evalve";
-import { formatLongDuration } from "./format";
+import { formatLongDuration, meanText } from "./format";
 import { experimentName } from "./loops";
 
 // What the Final results section shows. The Final results of a Skill Loop fit it.
@@ -40,14 +40,6 @@ const NOT_PASSED = { label: "Not passed", tone: "neutral" } as const;
 const NOTE_TITLE = "Nothing was changed in your agent";
 const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
-
-// A mean of the backend ("0.8250", four decimals) with two decimals, rounded
-// half up. A missing value is "—". The rounding goes through ten-thousandths,
-// so a value such as 0.825 does not round down from a float error.
-export function meanText(mean: string | null | undefined): string {
-  if (mean == null) return "—";
-  return (Math.round(Math.round(Number(mean) * 10_000) / 100) / 100).toFixed(2);
-}
 
 const runs = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
 

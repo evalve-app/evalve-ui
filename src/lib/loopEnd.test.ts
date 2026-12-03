@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loopEnd, meanText, type LoopEndLoop } from "./loopEnd";
+import { loopEnd, type LoopEndLoop } from "./loopEnd";
 
 type Experiment = LoopEndLoop["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -26,14 +26,6 @@ const loop = (over: Partial<LoopEndLoop> = {}): LoopEndLoop =>
 
 const names: Record<string, string> = { s1: "refund-01", s2: "refund-02" };
 const sessionName = (id: string) => names[id] ?? id;
-
-describe("the mean of the backend", () => {
-  it("shows two decimals, and a dash for a missing value", () => {
-    expect(meanText("0.8250")).toBe("0.83");
-    expect(meanText("1")).toBe("1.00");
-    expect(meanText(null)).toBe("—");
-  });
-});
 
 describe("the Final results of a backend Loop", () => {
   it("shows nothing while the Loop runs", () => {

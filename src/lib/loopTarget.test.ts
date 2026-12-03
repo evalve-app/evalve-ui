@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, UnauthorizedError } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, parseTarget, saveTargetAndReconcile, scorePercent, targetHelp, targetRejection, targetRequest, targetWait, targetWaitText, timeLeft } from "./loopTarget";
+import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, parseTarget, saveTargetAndReconcile, targetHelp, targetRejection, targetRequest, targetWait, targetWaitText, timeLeft } from "./loopTarget";
 
 const DEADLINE = "2026-12-04T12:00:00Z";
 const loop = (over: Partial<LoopDetail> = {}): LoopDetail => ({
@@ -17,29 +17,37 @@ const loop = (over: Partial<LoopDetail> = {}): LoopDetail => ({
 
 afterEach(() => vi.useRealTimers());
 
-describe("target percentages", () => {
-  it.each([["80", "0.8000"], ["80.5", "0.8050"], ["80.55", "0.8055"], [" 80.55% ", "0.8055"], ["100", "1.0000"], ["0.01", "0.0001"], ["0", "0.0000"]])("converts %s to the exact API decimal %s", (value, target) => {
+describe("the target input", () => {
+  it.each([["0.82", "0.82"], ["0.821", "0.83"], ["0.999", "1.00"], ["0.8200001", "0.83"], [" 0.5 ", "0.50"], ["1", "1.00"], ["1.000", "1.00"], ["0", "0.00"]])("rounds %s up to the target %s", (value, target) => {
     expect(parseTarget(value)).toEqual({ target, error: null });
   });
 
-  it.each(["", " ", "80.555", "NaN", "Infinity", "1e2", "-1", "100.01", "80,5", "80%%"])("rejects invalid or unsupported input %s", (value) => {
-    expect(parseTarget(value).error).toBeTruthy();
+  it.each(["1.01", "1.001", "80", "100"])("rejects %s, a value above 1", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a target between 0 and 1." });
   });
 
-  it("does not reject a target that equals a rounded-up displayed Control mean", () => {
-    expect(parseTarget("66.67")).toEqual({ target: "0.6667", error: null });
+  it.each(["80%", "0.8%", "80.55%"])("rejects the percentage %s", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." });
   });
 
-  it("does not ask for an impossible target above 100% when a waiting Control mean rounds up", () => {
-    expect(targetHelp("1.0000")).toContain("You can set a 100% target");
-    expect(parseTarget("100").target).toBe("1.0000");
-    expect(targetHelp("0.6")).toBe("Choose a score above 60%. You cannot change it after setting it.");
+  it.each(["", " ", "NaN", "Infinity", "1e-1", "-0.5", "0,5", "0.8.1"])("rejects invalid input %s", (value) => {
+    expect(parseTarget(value).target).toBeNull();
   });
 
-  it.each([["0", "0%"], ["0.6", "60%"], ["0.6667", "66.67%"], ["0.8055", "80.55%"], ["1", "100%"]])("shows %s as %s", (score, label) => expect(scorePercent(score)).toBe(label));
+  it("asks for the lowest two-decimal target above the exact Control mean", () => {
+    expect(targetHelp("0.6")).toBe("Choose a target of at least 0.61. You cannot change it after setting it.");
+    expect(targetHelp("0.6649")).toBe("Choose a target of at least 0.67. You cannot change it after setting it.");
+    expect(targetHelp("0.6650")).toBe("Choose a target of at least 0.67. You cannot change it after setting it.");
+  });
 
-  it("explains a confirmed rejection at the rounded boundary with the next supported target", () => {
-    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.6667", "0.6667")).toBe("Choose a higher target. The starting score shown is rounded. Minimum target: 66.68%.");
+  it("does not ask for an impossible target above 1 when a waiting Control mean rounds up", () => {
+    expect(targetHelp("0.9950")).toBe("Choose a target of at least 1.00. You cannot change it after setting it.");
+    expect(targetHelp("1.0000")).toBe("Choose a target of at least 1.00. You cannot change it after setting it.");
+    expect(parseTarget("1").target).toBe("1.00");
+  });
+
+  it("explains a confirmed rejection at the boundary with the next supported target", () => {
+    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.66", "0.6600")).toBe("Choose a higher target. The starting score shown is rounded. Minimum target: 0.67.");
   });
 
   it("does not invent a minimum from a lower rejected value or a non-validation error", () => {

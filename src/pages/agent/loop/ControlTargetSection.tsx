@@ -3,8 +3,8 @@ import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button, Input } from "../../../design-system/components";
-import { formatDateTime } from "../../../lib/format";
-import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, scorePercent, SESSION_GROUPS, targetHelp, targetWait, targetWaitText, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
+import { formatDateTime, meanText } from "../../../lib/format";
+import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, targetHelp, targetWait, targetWaitText, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
 import { loopRunQuery } from "../../../lib/queries";
 import { useNow } from "../../../lib/useNow";
 import type { CaseInfo } from "./useLoopResults";
@@ -42,12 +42,12 @@ export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy 
         <div className="control-target-overview">
           <div>
             <span className="field-label">Starting score</span>
-            <p className="control-target-score">{scorePercent(mean)}</p>
+            <p className="control-target-score">{meanText(mean)}</p>
             <p className="field-hint">Mean pass^{loop.setup.k}: measures passing consistently across {loop.setup.k} Runs, averaged across sessions. Higher is better. Sessions with no applicable evaluator are excluded.</p>
           </div>
           <div>
             {status ? <p className="control-target-action" role="status">{status}</p> : null}
-            {loop.setup.target != null ? <p>Target score: <strong>{scorePercent(loop.setup.target)}</strong></p> : null}
+            {loop.setup.target != null ? <p>Target score: <strong>{meanText(loop.setup.target)}</strong></p> : null}
             {deadline && loop.status === "running" ? (
               <>
                 <p className="field-hint">{wait?.kind === "target" ? "Time left to set the target and submit the first change" : "Time left to submit the first change"}</p>
@@ -85,7 +85,6 @@ function TargetForm({ mean, control, disabled }: { mean: string; control: LoopTa
       <label className="field-label" htmlFor={id}>Target score</label>
       <div className="control-target-input">
         <Input id={id} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} disabled={disabled} aria-describedby={`${id}-help${control.problem ? ` ${id}-error` : ""}`} invalid={!!control.problem} autoComplete="off" />
-        <span aria-hidden>%</span>
         <Button type="submit" disabled={disabled}>{control.phase === "saving" ? "Saving…" : "Set target"}</Button>
       </div>
       <p id={`${id}-help`} className="field-hint">{targetHelp(mean)}</p>

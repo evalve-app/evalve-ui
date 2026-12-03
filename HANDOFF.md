@@ -55,7 +55,7 @@ The app is almost read-only. The only calls that change anything are sign in, si
 
 ### New Loop form (sc-621)
 
-The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, which defaults to 100%. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
+The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, a decimal rounded up to two places, which defaults to 1.00. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
 
 ### Control Experiment and target (sc-622)
 
