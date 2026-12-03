@@ -67,8 +67,8 @@ export function useBackendLoopDetail(loopId: string, opts: { pollPaused?: boolea
 // of its Experiments from Kitaru. The Kitaru experiments are the ones that the
 // backend names. While the Loop runs, the page polls the backend and the runs.
 export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPaused?: boolean }): BackendLoopData {
-  const base = useBackendLoopDetail(loopId, opts);
-  const { loop, outcome, notFound } = base;
+  const backend = useBackendLoopDetail(loopId, opts);
+  const { loop, outcome, notFound } = backend;
   const status = loop?.status;
   const pollMs = status === "running" ? LOOP_POLL_MS : false;
 
@@ -110,8 +110,8 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
 
   const results = useLoopResults({
     experiments: ordered,
-    experimentsPending: base.isLoading || experiments.pending,
-    experimentsError: (base.error ?? experiments.error) as Error | null,
+    experimentsPending: backend.isLoading || experiments.pending,
+    experimentsError: (backend.error ?? experiments.error) as Error | null,
     lapLimit: opts.lapLimit,
     criteria: null,
     gatingEvaluators,
@@ -122,10 +122,10 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
   return {
     ...results,
     totalLaps: loop?.experiments.length ?? 0,
-    cohortVersionId: base.cohortVersionId ?? results.cohortVersionId,
+    cohortVersionId: backend.cohortVersionId ?? results.cohortVersionId,
     isLoading: results.isLoading && !notFound,
     loop,
-    setup: base.setup,
+    setup: backend.setup,
     notFound,
   };
 }

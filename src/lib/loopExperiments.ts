@@ -120,7 +120,7 @@ type Context = {
   evaluators: string[]; // the refs of the gating evaluators, "name@version", with the removed ones
   removed: Set<string>; // the refs of the evaluators removed after the Control Experiment
   resultSessions: (experiment: number, run: number) => Map<string, string | null>; // empty until the evidence of the Run loads
-  base: number | null; // the Experiment that gets the Base tag; null once the Loop ended
+  baseTagged: number | null; // the Experiment that gets the Base tag; null once the Loop ended
   experiment: (n: number) => Experiment | undefined; // an Experiment of the Loop by its number
 };
 
@@ -178,9 +178,12 @@ function sessionSquare(s: Session, ctx: Context): SessionSquare {
   return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)}: ${label}` };
 }
 
-// The sessions of an Experiment in case order. The backend gives the cohort
-// order, which a stable sort keeps for the sessions with no case.
-const inCaseOrder = (sessions: Session[], ctx: Context) => [...sessions].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+// Sessions in case order; `id` gives the session of an item. The backend gives
+// the cohort order, which a stable sort keeps for the sessions with no case.
+function inCaseOrder<T>(items: readonly T[], ctx: Context, id: (item: T) => string): T[] {
+  return [...items].sort((a, b) => ctx.casePlace(id(a)) - ctx.casePlace(id(b)));
+}
+const sessionId = (s: { session_id: string }) => s.session_id;
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
@@ -212,7 +215,7 @@ const RUN_LEGEND: ExperimentsView["runLegend"] = [
 // The column of each gating evaluator in one Run of Experiment `e`. An
 // evaluator removed after the Control Experiment did not run in a later Experiment.
 function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[] {
-  const sessions = [...(r.result?.sessions ?? [])].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+  const sessions = inCaseOrder(r.result?.sessions ?? [], ctx, sessionId);
   const links = ctx.resultSessions(e.number, r.number);
   return ctx.evaluators.map((ref) => {
     const column = { ref, name: ref.split("@")[0] };
@@ -223,12 +226,12 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
 
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
 function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
-  const base = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
+  const common = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
   const res = r.result;
-  if (!res) return { ...base, text: "Running", detail: null };
-  if (res.outcome === "complete") return { ...base, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
+  if (!res) return { ...common, text: "Running", detail: null };
+  if (res.outcome === "complete") return { ...common, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
   const detail = res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null);
-  return { ...base, text: "Incomplete", detail };
+  return { ...common, text: "Incomplete", detail };
 }
 
 // The Run rows of an Experiment, in number order. An incomplete Run gets a
@@ -298,13 +301,13 @@ function detailModel(after: string | null, before: string | null | undefined): s
 function worseSessions(e: Experiment, ctx: Context): ExperimentDetail["worse"] {
   if (e.number === 0) return null;
   if (e.worse_sessions == null) return { sessions: [], note: ctx.n == null ? "Not known yet" : `Known after the first ${ctx.n} complete Runs` };
-  const sessions = [...e.worse_sessions].sort((a, b) => ctx.casePlace(a) - ctx.casePlace(b)).map(ctx.caseName);
+  const sessions = inCaseOrder(e.worse_sessions, ctx, (id) => id).map(ctx.caseName);
   return { sessions, note: sessions.length ? null : "No session did worse than in the Control Experiment" };
 }
 
 // The cost of each session, as the backend adds it up. The page divides nothing.
 function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
-  return inCaseOrder(e.sessions, ctx).map((s) => {
+  return inCaseOrder(e.sessions, ctx, sessionId).map((s) => {
     const own = `${formatCost(s.cost_usd)} · ${runCount(s.cost_runs)}`;
     const text = e.number === 0 ? own : `${own} | Control ${formatCost(s.control_cost_usd)} · ${runCount(s.control_cost_runs)}`;
     return { sessionId: s.session_id, name: ctx.caseName(s.session_id), text };
@@ -337,12 +340,15 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
     badge: badge(e),
     winner: e.state === "passed",
-    baseTag: e.number === ctx.base ? BASE_TAG : null,
-    sessions: inCaseOrder(e.sessions, ctx).map((s) => sessionSquare(s, ctx)),
+    baseTag: e.number === ctx.baseTagged ? BASE_TAG : null,
+    sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
     runs: runRows(e, ctx),
     detail: experimentDetail(e, ctx),
   };
 }
+
+// The key of one Run of one Experiment, for a map.
+const runKey = (experiment: number, run: number) => `${experiment}:${run}`;
 
 // The view model of the Experiments section of a backend Loop.
 export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsInput): ExperimentsView {
@@ -354,7 +360,7 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   const removed = (loop.experiments.find((e) => e.number === 0)?.removed_evaluators ?? []).map((r) => r.evaluator);
   // The result session of each session in a Run, from its evidence. A session with two replays keeps the first.
   const resultSessions = new Map(
-    evidence.map((d) => [`${d.experiment_number}:${d.number}`, new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
+    evidence.map((d) => [runKey(d.experiment_number, d.number), new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
   );
   // While the Loop runs, the next change builds on the best Experiment, or on the Control Experiment when no Experiment did better.
   const ctx: Context = {
@@ -364,8 +370,8 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
     n,
     evaluators: [...gating, ...removed.filter((ref) => !gating.includes(ref))],
     removed: new Set(removed),
-    resultSessions: (experiment, run) => resultSessions.get(`${experiment}:${run}`) ?? new Map(),
-    base: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
+    resultSessions: (experiment, run) => resultSessions.get(runKey(experiment, run)) ?? new Map(),
+    baseTagged: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
     experiment: (number) => loop.experiments.find((e) => e.number === number),
   };
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);
