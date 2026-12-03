@@ -125,9 +125,9 @@ _Avoid_: Cancelled, stopped
 The Loop ended with an error and cannot continue, for example after two incomplete runs in a row. The backend gives the reason.
 _Avoid_: "Failed" for a loop that did not pass
 
-**Idle**:
-The outcome of a Loop that waited for a change longer than its idle limit. An idle Loop is Completed.
-_Avoid_: Stopped, timed out
+**Wait limit**:
+The longest time for which a Loop waits for a change, or for a choice of the Teammate, before it stops.
+_Avoid_: idle limit
 
 **Control Experiment**:
 Experiment 0 of a Loop, which tests the agent with no change.
@@ -157,7 +157,7 @@ _Avoid_: best Experiment (for an Experiment that passed)
 The Experiment with the highest mean pass^k, when it is higher than the Control Experiment's, in a Loop that a limit ended.
 _Avoid_: winner (for an Experiment that did not pass)
 
-**Got worse**:
+**Got worse (Skill Loop)**:
 A case got worse when it passed in the control experiment and failed in a later experiment.
 _Avoid_: Regression, regressed
 
