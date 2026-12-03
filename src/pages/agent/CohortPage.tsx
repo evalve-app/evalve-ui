@@ -2,10 +2,11 @@ import { useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ListChecks } from "lucide-react";
-import { getCohort, listCohortSessions } from "../../api/client";
+import { getCohort } from "../../api/client";
 import { Alert } from "../../design-system/components";
 import { pickCohortVersion, versionLabel } from "../../lib/cohorts";
 import { formatDateTime } from "../../lib/format";
+import { cohortSessionsQuery } from "../../lib/queries";
 import { cohortVersionsQuery } from "../../lib/useCohorts";
 import { SessionTable } from "./SessionTable";
 
@@ -28,7 +29,7 @@ export function CohortPage() {
   const newest = sorted[0] ?? null;
   const version = pickCohortVersion(sorted, params.get("version"));
 
-  const sessions = useQuery({ queryKey: ["cohort-sessions", version?.id], queryFn: () => listCohortSessions(version!.id), enabled: !!version });
+  const sessions = useQuery({ ...cohortSessionsQuery(version?.id ?? ""), enabled: !!version });
   const rows = useMemo(() => [...(sessions.data ?? [])].sort((a, b) => a.session.number - b.session.number), [sessions.data]);
 
   const back = (

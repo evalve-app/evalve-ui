@@ -1,4 +1,4 @@
-import { listAgents, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
+import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
 import { getLoop, getLoopRun } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
@@ -17,6 +17,10 @@ export const agentOwnSettingsQuery = (sessionId: string) => ({
   queryKey: ["agent-own-settings", sessionId],
   queryFn: async () => agentOwnSettings(await listSessionNodes(sessionId)),
 });
+
+// The recorded sessions of one cohort version: its cases.
+// API: GET /api/v1/ui/sessions
+export const cohortSessionsQuery = (cohortVersionId: string) => ({ queryKey: ["cohort-sessions", cohortVersionId], queryFn: () => listCohortSessions(cohortVersionId) });
 
 // The live workers.
 // API: GET /api/v1/workers
