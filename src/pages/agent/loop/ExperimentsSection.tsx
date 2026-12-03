@@ -141,7 +141,7 @@ export function ExperimentsSection({
         </table>
       </div>
       <p className="rs-footer">
-        "Show detail" shows the model and the prompt of the Experiment against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
+        "Show detail" shows the field that the Experiment changed, its model and its prompt against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
       </p>
     </section>
   );

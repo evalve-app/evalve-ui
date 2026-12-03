@@ -1,16 +1,23 @@
 import type { ExperimentDetail } from "../../../lib/loopExperiments";
 import { PromptDiffLines } from "./PromptDiffLines";
 
-// What an Experiment of a backend Loop opens to show, next to "Show runs": its
-// model and its prompt, each against its base, the sessions that did worse,
-// the cost of each session, and the evaluators that the Control Experiment
-// removed. The view model (`experimentDetail` in loopExperiments.ts) makes all
+// What an Experiment of a backend Loop opens to show, next to "Show runs": the
+// field that it changed, its model and its prompt, each against its base, the
+// sessions that did worse, the cost of each session, and the evaluators that
+// the Control Experiment removed. The view model (`experimentDetail` in loopExperiments.ts) makes all
 // the text. This component only lays it out.
 export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
   const { prompt } = detail;
   return (
     <div className="rs-detail">
       <dl className="rs-detail-fields">
+        {detail.edit ? (
+          // The field that the Experiment changed, with the proposed model as a tooltip for a model edit.
+          <div>
+            <dt>Changed</dt>
+            <dd title={detail.edit.title ?? undefined}>{detail.edit.label}</dd>
+          </div>
+        ) : null}
         <div>
           <dt>Model</dt>
           <dd className="mono">{detail.model}</dd>
