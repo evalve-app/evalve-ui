@@ -8,7 +8,6 @@ const facts = (over: Partial<BackendLoopFacts>): BackendLoopFacts => ({
   nextAction: null,
   idleDeadline: null,
   passingExperiment: null,
-  requiredGreens: 2,
   ...over,
 });
 
@@ -35,7 +34,7 @@ describe("the status and the outcome of a backend Loop", () => {
 
   it("names the Experiment that passed", () => {
     expect(shown({ status: "completed", outcome: "passed", passingExperiment: 3 })).toEqual({ status: "Completed", tone: "success", text: "Experiment 3 passed" });
-    expect(backendLoopOutcome(facts({ status: "completed", outcome: "passed", passingExperiment: 3 }))).toMatchObject({ passed: true, winnerLap: 3, detail: "Every case passed in 2 consecutive runs." });
+    expect(backendLoopOutcome(facts({ status: "completed", outcome: "passed", passingExperiment: 3 }))).toMatchObject({ passed: true, winnerLap: 3, detail: "The Experiment reached the target, and again on its confirmation Runs." });
   });
 
   it("says that the control passed", () => {
@@ -44,12 +43,22 @@ describe("the status and the outcome of a backend Loop", () => {
   });
 
   it.each([
-    ["max_experiments", "Experiment limit reached"],
+    ["max_experiments", "Limit on Experiments reached"],
     ["budget_reached", "Budget reached"],
-    ["stopped_idle", "Wait limit reached"],
   ] as const)("shows Completed in the muted tone for %s", (outcome, text) => {
     expect(shown({ status: "completed", outcome })).toEqual({ status: "Completed", tone: "muted", text });
     expect(backendLoopOutcome(facts({ status: "completed", outcome }))).toMatchObject({ passed: false, winnerLap: null });
+  });
+
+  it("shows Canceled with Wait limit reached for a Loop at the wait limit", () => {
+    expect(shown({ status: "cancelled", outcome: "stopped_idle", reason: "No change came before the deadline." })).toEqual({ status: "Canceled", tone: "muted", text: "Wait limit reached" });
+  });
+
+  it("never says consecutive runs", () => {
+    for (const outcome of ["passed", "already_passing", "max_experiments", "budget_reached"] as const) {
+      const shownOutcome = backendLoopOutcome(facts({ status: "completed", outcome, passingExperiment: 2 }));
+      expect(JSON.stringify(shownOutcome)).not.toMatch(/consecutive/i);
+    }
   });
 
   it("shows Canceled by the Loop owner", () => {

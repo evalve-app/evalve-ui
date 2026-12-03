@@ -25,7 +25,6 @@ export function detailOutcome(loop: LoopDetail): LoopOutcome {
     nextAction: loop.next?.action ?? null,
     idleDeadline: loop.needs_target?.idle_deadline ?? loop.needs?.idle_deadline ?? null,
     passingExperiment: loop.winner?.experiment ?? null,
-    requiredGreens: null,
   });
   return outcome.kind === "running" && targetWait(loop)?.kind === "first_change" ? { ...outcome, title: targetWaitText(loop) } : outcome;
 }
@@ -41,7 +40,6 @@ export function listItemOutcome(item: LoopListItem): LoopOutcome {
     // passes, so that Experiment is the last one: `experiments` counts the
     // Control Experiment, which is Experiment 0.
     passingExperiment: item.outcome === "passed" ? item.experiments - 1 : null,
-    requiredGreens: null,
   });
 }
 
