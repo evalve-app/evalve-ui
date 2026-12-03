@@ -11,19 +11,32 @@ describe("experimentLabels", () => {
     expect(labels.get("e1")).toEqual({ name: "try-gpt-4-1-mini", description: "Same prompt on a newer model.", kitaruName: "try-gpt-4-1-mini", loop: null, lap: null });
   });
 
-  it("names an experiment of a backend Loop by the Loop and its number, with the change as description", () => {
-    const labels = experimentLabels([
-      experiment("e0", `evalve-${LOOP}-exp-0`, `Round 0: Unchanged control Hypothesis: StudyBot fails one in five.\n${settings("all-sessions-loop")}`),
-      experiment("e9", `evalve-${LOOP}-exp-9`, "Round 9: Add a task for checking a student's work Hypothesis: StudyBot fails one in five.\nEvalve loop: {}"),
-    ]);
+  it("names an experiment of a backend Loop by the Loop name from the Loop list and its number, with the change as description", () => {
+    const labels = experimentLabels(
+      [
+        experiment("e0", `evalve-${LOOP}-exp-0`, "Round 0: Unchanged control Hypothesis: StudyBot fails one in five."),
+        experiment("e9", `evalve-${LOOP}-exp-9`, "Round 9: Add a task for checking a student's work Hypothesis: StudyBot fails one in five."),
+      ],
+      [{ loop_id: LOOP, name: "all-sessions-loop" }],
+    );
     expect(labels.get("e0")).toEqual({ name: "all-sessions-loop · Control experiment", description: "Replay with no changes", kitaruName: `evalve-${LOOP}-exp-0`, loop: LOOP, lap: 0 });
     expect(labels.get("e9")).toEqual({ name: "all-sessions-loop · Experiment 9", description: "Add a task for checking a student's work", kitaruName: `evalve-${LOOP}-exp-9`, loop: LOOP, lap: 9 });
     expect([...controlExperiments(labels)]).toEqual([[LOOP, "e0"]]);
   });
 
-  it("uses the start of the Loop id when the control experiment gives no name", () => {
+  it("uses the start of the Loop id while the Loop list loads", () => {
     const labels = experimentLabels([experiment("e2", `evalve-${LOOP}-exp-2`, "Round 2: Shorter answers Hypothesis: Too long.")]);
     expect(labels.get("e2")?.name).toBe("Loop 6a217f9e · Experiment 2");
+  });
+
+  it("uses the start of the Loop id when the Loop is not in the Loop list", () => {
+    const labels = experimentLabels([experiment("e2", `evalve-${LOOP}-exp-2`, "Round 2: Shorter answers Hypothesis: Too long.")], [{ loop_id: "0b7c1d2e-0000-4000-8000-000000000000", name: "other-loop" }]);
+    expect(labels.get("e2")?.name).toBe("Loop 6a217f9e · Experiment 2");
+  });
+
+  it("does not take the Loop name from the Evalve loop line of the control experiment", () => {
+    const labels = experimentLabels([experiment("e0", `evalve-${LOOP}-exp-0`, settings("old-name"))]);
+    expect(labels.get("e0")?.name).toBe("Loop 6a217f9e · Control experiment");
   });
 
   it("names an experiment of a Skill Loop by its slug", () => {

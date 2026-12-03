@@ -6,7 +6,8 @@
 // line and can hold lines of settings. The list shows the Loop and the number
 // of the experiment as the name, and the change as the description.
 import type { Experiment } from "../api/client";
-import { experimentName, lapSummary, parseEvalveLoop, parseRoundName } from "./loops";
+import type { LoopListItem } from "../api/evalve";
+import { experimentName, lapSummary, parseRoundName } from "./loops";
 
 export type ExperimentLabel = {
   name: string; // what the list shows
@@ -30,16 +31,11 @@ function loopExperiment(name: string): { loopId: string | null; slug: string; la
 }
 
 // The label of each experiment, by experiment id. The name of a backend Loop
-// comes from the settings line of its control experiment. Without that line
-// the label has the start of the Loop id.
-export function experimentLabels(experiments: Pick<Experiment, "id" | "name" | "description">[]): Map<string, ExperimentLabel> {
-  const loopNames = new Map<string, string>();
-  for (const e of experiments) {
-    const found = loopExperiment(e.name);
-    if (!found?.loopId || found.lap !== 0) continue;
-    const name = parseEvalveLoop(e.description)?.setup.name;
-    if (name) loopNames.set(found.loopId, name);
-  }
+// comes from `loops`, the Loop list of the Evalve backend (GET /v1/loops).
+// While that list loads, or when the Loop is not in it, the label has the
+// start of the Loop id.
+export function experimentLabels(experiments: Pick<Experiment, "id" | "name" | "description">[], loops: Pick<LoopListItem, "loop_id" | "name">[] = []): Map<string, ExperimentLabel> {
+  const loopNames = new Map(loops.map((l) => [l.loop_id, l.name]));
   return new Map(
     experiments.map((e): [string, ExperimentLabel] => {
       const found = loopExperiment(e.name);
