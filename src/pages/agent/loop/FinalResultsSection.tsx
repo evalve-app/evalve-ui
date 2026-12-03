@@ -1,13 +1,12 @@
 import { Alert, Badge } from "../../../design-system/components";
-import { finalResults } from "../../../lib/loopResults";
-import type { LoopResults } from "./useLoopResults";
+import type { FinalResultsView } from "../../../lib/loopEnd";
 
-// The Final results section of the loop page (MVP view): if the loop passed.
-// It shows only for a completed loop. The loop results view model makes all
-// the text and the numbers, and this component lays them out.
-export function FinalResultsSection({ loop }: { loop: LoopResults }) {
-  const r = finalResults(loop);
-  if (!r) return null;
+// The Final results section of the loop page (MVP view): how the loop ended.
+// A view model makes all the text and the numbers, and this component lays
+// them out: `finalResults` (skillLoopResults.ts) for a Skill Loop, and
+// `loopEnd` (loopEnd.ts) for a backend Loop.
+export function FinalResultsSection({ view }: { view: FinalResultsView | null }) {
+  if (!view) return null;
   return (
     <section className="final-results" aria-labelledby="final-results-title">
       <div className="final-results-head">
@@ -15,26 +14,47 @@ export function FinalResultsSection({ loop }: { loop: LoopResults }) {
           <h3 id="final-results-title" className="final-results-title">
             Final results
           </h3>
-          <Badge variant={r.badge.tone} dot>
-            {r.badge.label}
-          </Badge>
+          {view.badge ? (
+            <Badge variant={view.badge.tone} dot>
+              {view.badge.label}
+            </Badge>
+          ) : null}
         </div>
-        <p className="final-results-line">{r.line}</p>
+        <p className="final-results-line">{view.line}</p>
       </div>
 
-      <div className="final-results-cards">
-        {r.cards.map((card) => (
-          <div key={card.label} className="final-results-card">
-            <span className="final-results-card-label">{card.label}</span>
-            <span className="final-results-card-value">{card.value}</span>
-            <span className="final-results-card-sub">{card.sub}</span>
-          </div>
-        ))}
-      </div>
+      {view.cards.length ? (
+        <div className="final-results-cards">
+          {view.cards.map((card) => (
+            <div key={card.label} className="final-results-card">
+              <span className="final-results-card-label">{card.label}</span>
+              <span className="final-results-card-value">{card.value}</span>
+              <span className="final-results-card-sub">{card.sub}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-      <Alert variant="neutral" title={r.note.title}>
-        {r.note.text}
-      </Alert>
+      {view.worse ? (
+        view.worse.sessions.length ? (
+          <details className="final-results-worse">
+            <summary>{view.worse.text}</summary>
+            <ul>
+              {view.worse.sessions.map((session) => (
+                <li key={session.id}>{session.name}</li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <p className="final-results-worse">{view.worse.text}</p>
+        )
+      ) : null}
+
+      {view.note ? (
+        <Alert variant="neutral" title={view.note.title}>
+          {view.note.text}
+        </Alert>
+      ) : null}
     </section>
   );
 }

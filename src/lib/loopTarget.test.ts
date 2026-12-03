@@ -11,7 +11,7 @@ const loop = (over: Partial<LoopDetail> = {}): LoopDetail => ({
   next: { action: "needs_target", runs: 5, recorded_cost_usd: "1", accounted_cost_usd: "1" }, needs: null,
   needs_target: { control_mean: "0.6000", idle_deadline: DEADLINE, sessions: [] },
   spend: { recorded_usd: "1", accounted_usd: "1", budget_usd: "5" }, runs: { used: 5, max: 45 },
-  experiments: [{ number: 0, name: "Control", experiment_id: "control", override: {}, change: "", state: "complete", mean: "0.6000", sessions: [], runs: [] }], winner: null,
+  experiments: [{ number: 0, name: "Control", experiment_id: "control", override: {}, change: "", state: "complete", mean: "0.6000", confirmation_mean: null, worse_sessions: [], sessions: [], runs: [] }], winner: null, best_experiment: null, no_experiment_did_better: false,
   ...over,
 });
 

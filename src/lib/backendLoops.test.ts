@@ -55,7 +55,7 @@ describe("the outcome of a backend Loop", () => {
 
   it("takes the winning Experiment and the idle deadline from the Loop detail", () => {
     const base = { ...item(), setup, runs: { used: 2, max: 10 }, experiments: [], next: null, needs: null, winner: null } as unknown as LoopDetail;
-    expect(detailOutcome({ ...base, status: "completed", outcome: "passed", winner: { experiment: 1, experiment_id: "e1", override: {}, change: "x" } })).toMatchObject({ title: "Experiment 1 passed", winnerLap: 1 });
+    expect(detailOutcome({ ...base, status: "completed", outcome: "passed", winner: { experiment: 1, experiment_id: "e1", override: {}, change: "x", mean: "0.9000", confirmation_mean: "0.9000" } })).toMatchObject({ title: "Experiment 1 passed", winnerLap: 1 });
     const waiting = { ...base, next: { action: "needs_change" }, needs: { idle_deadline: "2026-11-03T10:00:00Z" } } as unknown as LoopDetail;
     expect(detailOutcome(waiting)).toEqual({ kind: "running", title: "Waits for a change", idleDeadline: "2026-11-03T10:00:00Z" });
   });
@@ -139,10 +139,11 @@ describe("the Experiments of a backend Loop, for the Results table", () => {
     recorded_cost_usd: "0.4",
     cost_incomplete: false,
     run_error: null,
+    sessions: [],
     ...over,
   });
   const runOf = (number: number, r: Result | null) => ({ number, run_id: r?.run_id ?? null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-11-01T10:00:00Z" });
-  const experiment = (over: Partial<Summary> = {}): Summary => ({ state: "complete", mean: "1.0000", sessions: [], number: 1, name: "evalve-01JD8-exp-1", experiment_id: "exp-1", override: { system_prompt: "Refund in full." }, change: "Refund in full after day 30.", runs: [], ...over });
+  const experiment = (over: Partial<Summary> = {}): Summary => ({ state: "complete", mean: "1.0000", confirmation_mean: null, worse_sessions: null, sessions: [], number: 1, name: "evalve-01JD8-exp-1", experiment_id: "exp-1", override: { system_prompt: "Refund in full." }, change: "Refund in full after day 30.", runs: [], ...over });
 
   it("names the kind of the override and keeps the reason for the change", () => {
     const [e] = backendExperiments([experiment()]);

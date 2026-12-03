@@ -7,6 +7,7 @@ import { useEmptyPreview } from "../../../lib/emptyPreview";
 import { LoopModeToggle, useLoopMode } from "../../../lib/loopMode";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { CHANGE_FIELD_LABELS, type Criteria } from "../../../lib/loops";
+import { finalResults } from "../../../lib/skillLoopResults";
 import { useCohorts } from "../../../lib/useCohorts";
 import { AgentDiffSection } from "./AgentDiffSection";
 import { FinalResultsSection } from "./FinalResultsSection";
@@ -106,7 +107,7 @@ export function SkillLoopPage() {
       {loop.laps.length > 0 && mvp ? (
         <>
           <ResultsSection loop={loop} onShowOlder={lapPanel.onShowOlder} />
-          <FinalResultsSection loop={loop} />
+          <FinalResultsSection view={finalResults(loop)} />
           <AgentDiffSection loop={loop} />
         </>
       ) : null}

@@ -329,6 +329,39 @@ export interface components {
             /** Control Prompt */
             control_prompt?: string | null;
         };
+        /** BestExperiment */
+        BestExperiment: {
+            /** Change */
+            change: string;
+            /**
+             * Control Mean
+             * @description The mean pass^k of the Control Experiment, to four decimal places.
+             */
+            control_mean: string;
+            /**
+             * Control Runs
+             * @description The complete Runs behind `control_mean`.
+             */
+            control_runs: number;
+            /** Experiment */
+            experiment: number;
+            /** Experiment Id */
+            experiment_id: string | null;
+            /**
+             * Mean
+             * @description The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, to four decimal places.
+             */
+            mean: string;
+            /** Override */
+            override: {
+                [key: string]: string;
+            };
+            /**
+             * Runs
+             * @description The complete Runs behind `mean`.
+             */
+            runs: number;
+        };
         /** CaseEvidence */
         CaseEvidence: {
             /** Baseline Session Id */
@@ -401,14 +434,48 @@ export interface components {
         };
         /** ExperimentAccepted */
         ExperimentAccepted: {
+            /**
+             * Base Experiment
+             * @description The base's Loop-local Experiment number. Zero refers to Control.
+             */
+            base_experiment: number | null;
             /** Experiment Id */
             experiment_id: string;
+            /** @description Present when a repeated proposal supplies a different summary or estimate. */
+            notice?: components["schemas"]["ExperimentRetryNotice"] | null;
+        };
+        /** ExperimentRetryNotice */
+        ExperimentRetryNotice: {
+            /** Differing Fields */
+            differing_fields: ("change" | "estimate_usd")[];
+            /** Message */
+            message: string;
         };
         /**
          * ExperimentSession
          * @description One session of the cohort in one Experiment.
          */
         ExperimentSession: {
+            /**
+             * Control Cost Runs
+             * @description The Runs behind `control_cost_usd`.
+             */
+            control_cost_runs: number;
+            /**
+             * Control Cost Usd
+             * @description `cost_usd` of the session in the Control Experiment.
+             */
+            control_cost_usd: string;
+            /**
+             * Cost Runs
+             * @description The Runs behind `cost_usd`.
+             */
+            cost_runs: number;
+            /**
+             * Cost Usd
+             * @description The recorded cost of the session, added up over each collected Run of the Experiment that recorded a cost for it, incomplete Runs and confirmation Runs too. It decides nothing.
+             */
+            cost_usd: string;
             /**
              * Counts
              * @description False when no evaluator applies to the session. The session is then not in the mean, and it has no passes, pass^k or group.
@@ -439,47 +506,74 @@ export interface components {
         };
         /** ExperimentSummary */
         ExperimentSummary: {
+            /**
+             * Base Experiment
+             * @description The base's Loop-local Experiment number. Zero refers to Control, which has no base.
+             */
+            base_experiment?: number | null;
             /** Change */
             change: string;
+            /**
+             * Confirmation Mean
+             * @description The mean pass^k of the n confirmation Runs alone, to four decimal places. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.
+             */
+            confirmation_mean: string | null;
             /** Experiment Id */
             experiment_id: string | null;
             /**
              * Mean
-             * @description The mean pass^k over the sessions that count, to four decimal places. Null until the Experiment has its n complete Runs.
+             * @description The mean pass^k of the first n complete Runs over the sessions that count, to four decimal places. Null until the Experiment has its first n complete Runs.
              */
             mean: string | null;
             /** Name */
             name: string;
             /** Number */
             number: number;
-            /** Override */
+            /**
+             * Override
+             * @description The prompt and model override sent to Kitaru.
+             */
             override: {
                 [key: string]: string;
             };
             /**
+             * Proposed Edit
+             * @description The single prompt or model edit proposed for this Experiment. Null for Control or legacy Experiments.
+             */
+            proposed_edit?: {
+                [key: string]: string;
+            } | null;
+            /**
              * Removed Evaluators
-             * @description Only for the Control Experiment: each evaluator that applies to no session. The Loop removed it from its settings after the Control Experiment, and it does not run in later Runs.
+             * @description Only for the Control Experiment: each evaluator that applies to no session, with the reason. The list can grow while the Control Experiment runs, and it is kept when the Loop ends there. The Loop removes these evaluators from its settings only when it goes on after the Control Experiment: then they do not run in later Runs.
              */
             removed_evaluators?: components["schemas"]["RemovedEvaluator"][];
             /** Runs */
             runs: components["schemas"]["RunSummary"][];
             /**
              * Sessions
-             * @description Each session of the cohort, in cohort order.
+             * @description Each session of the cohort, in cohort order, with the numbers of the first n complete Runs.
              */
             sessions: components["schemas"]["ExperimentSession"][];
             /**
              * State
-             * @description `complete` once the Experiment has its n complete Runs.
+             * @description `running` until the Experiment has its first n complete Runs. Then `complete` when it gets no confirmation (the Control Experiment, or a mean below the target), or `confirming` when its mean reaches the target and it gets n confirmation Runs. After those, `passed` when the mean of the confirmation Runs alone also reaches the target, else `not_passed`. `incomplete` when two incomplete Runs in a row ended an Experiment after the Control Experiment, also during its confirmation: it counts for the limit on Experiments, and its change cannot be tried again.
              * @enum {string}
              */
-            state: "running" | "complete";
+            state: "running" | "complete" | "incomplete" | "confirming" | "passed" | "not_passed";
+            /**
+             * Worse Sessions
+             * @description The sessions that passed in fewer of the first n complete Runs than in the n Runs of the Control Experiment, in cohort order. They decide nothing. Null until the Experiment has its first n complete Runs. Empty for the Control Experiment.
+             */
+            worse_sessions: string[] | null;
         };
         JsonValue: unknown;
         /** LoopDetail */
         LoopDetail: {
             /** Agent Id */
             agent_id: string;
+            /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
+            best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
              * Created At
              * Format: date-time
@@ -495,6 +589,11 @@ export interface components {
             needs: components["schemas"]["NeedsChange"] | null;
             needs_target?: components["schemas"]["NeedsTarget"] | null;
             next: components["schemas"]["LoopNext"] | null;
+            /**
+             * No Experiment Did Better
+             * @description True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.
+             */
+            no_experiment_did_better: boolean;
             /** Outcome */
             outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
@@ -598,6 +697,8 @@ export interface components {
         LoopReport: {
             /** Agent Id */
             agent_id: string;
+            /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
+            best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
              * Created At
              * Format: date-time
@@ -607,6 +708,11 @@ export interface components {
             loop_id: string;
             /** Name */
             name: string;
+            /**
+             * No Experiment Did Better
+             * @description True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.
+             */
+            no_experiment_did_better: boolean;
             /** Outcome */
             outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
@@ -633,6 +739,8 @@ export interface components {
         LoopStarted: {
             /** Agent Id */
             agent_id: string;
+            /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
+            best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
              * Created At
              * Format: date-time
@@ -648,6 +756,11 @@ export interface components {
             needs: components["schemas"]["NeedsChange"] | null;
             needs_target?: components["schemas"]["NeedsTarget"] | null;
             next: components["schemas"]["LoopNext"] | null;
+            /**
+             * No Experiment Did Better
+             * @description True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.
+             */
+            no_experiment_did_better: boolean;
             /** Outcome */
             outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
@@ -816,6 +929,27 @@ export interface components {
              */
             submit_started_at: string;
         };
+        /**
+         * RunEvaluation
+         * @description The verdict of one evaluator for one session in one Run.
+         */
+        RunEvaluation: {
+            /**
+             * Counts
+             * @description False when the evaluator does not apply to the session: a Run of the Control Experiment gave an N/A for it. In a Run of the Control Experiment an N/A in that Run also does not count. Where the evaluator applies, an N/A after the Control Experiment is a fail.
+             */
+            counts: boolean;
+            /**
+             * N A
+             * @description True when the evaluator wrote results and none has a verdict.
+             */
+            n_a: boolean;
+            /**
+             * Passed
+             * @description The verdict. Null for an N/A and for a missing result.
+             */
+            passed: boolean | null;
+        };
         /** RunResult */
         RunResult: {
             /**
@@ -825,7 +959,10 @@ export interface components {
             claimed_agent_tasks?: number | null;
             /** Cost Incomplete */
             cost_incomplete: boolean;
-            /** Failed */
+            /**
+             * Failed
+             * @description The sessions in `sessions` with the result `fail`.
+             */
             failed: number;
             /** Foreign Tasks */
             foreign_tasks?: number | null;
@@ -837,7 +974,10 @@ export interface components {
              * @enum {string}
              */
             outcome: "complete" | "incomplete";
-            /** Passed */
+            /**
+             * Passed
+             * @description The sessions in `sessions` with the result `pass`.
+             */
             passed: number;
             /** Recorded Cost Usd */
             recorded_cost_usd: string;
@@ -847,8 +987,39 @@ export interface components {
             run_id: string;
             /** Run Status */
             run_status: string;
+            /**
+             * Sessions
+             * @description Each session of the cohort, in cohort order.
+             */
+            sessions: components["schemas"]["RunSession"][];
             /** Unscored */
             unscored: number;
+        };
+        /**
+         * RunSession
+         * @description The result of one session in one Run, by the same rules as the passes, the groups and the mean.
+         */
+        RunSession: {
+            /**
+             * Cost Usd
+             * @description The recorded cost of the session in the Run. Null when Kitaru recorded none.
+             */
+            cost_usd: string | null;
+            /**
+             * Evaluations
+             * @description Each evaluator by its `name@version`.
+             */
+            evaluations: {
+                [key: string]: components["schemas"]["RunEvaluation"];
+            };
+            /**
+             * Result
+             * @description `pass` when each evaluation that counts is a pass, else `fail`. `not_counted` when no evaluation counts. `unscored` when the Run could not score the session.
+             * @enum {string}
+             */
+            result: "pass" | "fail" | "not_counted" | "unscored";
+            /** Session Id */
+            session_id: string;
         };
         /** RunSummary */
         RunSummary: {
@@ -1047,10 +1218,20 @@ export interface components {
         WinningChange: {
             /** Change */
             change: string;
+            /**
+             * Confirmation Mean
+             * @description The mean pass^k of the n confirmation Runs alone, to four decimal places. It also reached the target. Each mean is null only when the Experiment does not have those Runs.
+             */
+            confirmation_mean: string | null;
             /** Experiment */
             experiment: number;
             /** Experiment Id */
             experiment_id: string | null;
+            /**
+             * Mean
+             * @description The mean pass^k of the first n complete Runs, to four decimal places. It reached the target.
+             */
+            mean: string | null;
             /** Override */
             override: {
                 [key: string]: string;

@@ -27,7 +27,6 @@ export type BackendLoopFacts = {
   nextAction: NextAction | null;
   idleDeadline: string | null; // `needs.idle_deadline`
   passingExperiment: number | null; // the number of the Experiment that passed
-  requiredGreens: number | null; // `setup.required_consecutive_greens`
 };
 
 export const WAITS_FOR_CHANGE = "Waits for a change";
@@ -38,11 +37,6 @@ export const WAITS_FOR_AGENT = "Waits for the coding agent";
 // so the Loop waits for that call.
 const AGENT_STARTS_RUN: ReadonlySet<NextAction> = new Set(["start_control", "resume_start", "replay", "retry"]);
 
-function greensDetail(greens: number | null): string {
-  if (greens == null) return "The Experiment reached the Loop target.";
-  return `Every case passed in ${greens} consecutive ${greens === 1 ? "run" : "runs"}.`;
-}
-
 export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
   if (loop.status === "running") {
     if (loop.nextAction === "needs_target") return { kind: "running", title: "Waiting for your target", idleDeadline: loop.idleDeadline };
@@ -50,23 +44,21 @@ export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
     if (loop.nextAction && AGENT_STARTS_RUN.has(loop.nextAction)) return { kind: "running", title: WAITS_FOR_AGENT, idleDeadline: null };
     return { kind: "running", title: null, idleDeadline: null };
   }
-  if (loop.status === "cancelled") return { kind: "canceled", title: loop.outcome === "stopped_idle" ? "Loop stopped: the wait limit expired" : loop.outcome === "stopped_by_user" ? "Canceled by the Loop owner" : loop.reason };
+  if (loop.status === "cancelled") return { kind: "canceled", title: loop.outcome === "stopped_idle" ? "Wait limit reached" : loop.outcome === "stopped_by_user" ? "Canceled by the Loop owner" : loop.reason };
   if (loop.status === "failed") return { kind: "failed", title: loop.reason };
 
   const completed = (passed: boolean, lap: number | null, title: string, detail: string): LoopOutcome => ({ kind: "completed", passed, winnerLap: lap, title, detail });
   switch (loop.outcome) {
     case "passed": {
       const lap = loop.passingExperiment;
-      return completed(true, lap, lap == null ? "An experiment passed" : passedTitle(lap), greensDetail(loop.requiredGreens));
+      return completed(true, lap, lap == null ? "An experiment passed" : passedTitle(lap), "The Experiment reached the target, and again on its confirmation Runs.");
     }
     case "already_passing":
       return completed(true, 0, passedTitle(0), CONTROL_PASSED_DETAIL);
     case "max_experiments":
-      return completed(false, null, "Experiment limit reached", "The Loop used all of its changed Experiments.");
+      return completed(false, null, "Limit on Experiments reached", "The Loop tried as many Experiments as its limit allows.");
     case "budget_reached":
       return completed(false, null, "Budget reached", "The Loop reached its budget.");
-    case "stopped_idle":
-      return completed(false, null, "Wait limit reached", "No change came for 24 hours.");
     default:
       // The backend gives one of the outcomes above for a completed Loop.
       return completed(false, null, loop.reason ?? "No outcome", "");

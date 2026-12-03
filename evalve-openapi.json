@@ -149,6 +149,74 @@
         "title": "BaselineSelectors",
         "type": "object"
       },
+      "BestExperiment": {
+        "properties": {
+          "change": {
+            "title": "Change",
+            "type": "string"
+          },
+          "control_mean": {
+            "description": "The mean pass^k of the Control Experiment, to four decimal places.",
+            "title": "Control Mean",
+            "type": "string"
+          },
+          "control_runs": {
+            "description": "The complete Runs behind `control_mean`.",
+            "title": "Control Runs",
+            "type": "integer"
+          },
+          "experiment": {
+            "title": "Experiment",
+            "type": "integer"
+          },
+          "experiment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Experiment Id"
+          },
+          "mean": {
+            "description": "The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, to four decimal places.",
+            "title": "Mean",
+            "type": "string"
+          },
+          "override": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "system_prompt",
+                "model"
+              ]
+            },
+            "title": "Override",
+            "type": "object"
+          },
+          "runs": {
+            "description": "The complete Runs behind `mean`.",
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "experiment",
+          "experiment_id",
+          "override",
+          "change",
+          "mean",
+          "runs",
+          "control_mean",
+          "control_runs"
+        ],
+        "title": "BestExperiment",
+        "type": "object"
+      },
       "CaseEvidence": {
         "properties": {
           "baseline_session_id": {
@@ -349,20 +417,89 @@
       },
       "ExperimentAccepted": {
         "properties": {
+          "base_experiment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The base's Loop-local Experiment number. Zero refers to Control.",
+            "title": "Base Experiment"
+          },
           "experiment_id": {
             "title": "Experiment Id",
+            "type": "string"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentRetryNotice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Present when a repeated proposal supplies a different summary or estimate."
+          }
+        },
+        "required": [
+          "experiment_id",
+          "base_experiment"
+        ],
+        "title": "ExperimentAccepted",
+        "type": "object"
+      },
+      "ExperimentRetryNotice": {
+        "properties": {
+          "differing_fields": {
+            "items": {
+              "enum": [
+                "change",
+                "estimate_usd"
+              ],
+              "type": "string"
+            },
+            "title": "Differing Fields",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message",
             "type": "string"
           }
         },
         "required": [
-          "experiment_id"
+          "differing_fields",
+          "message"
         ],
-        "title": "ExperimentAccepted",
+        "title": "ExperimentRetryNotice",
         "type": "object"
       },
       "ExperimentSession": {
         "description": "One session of the cohort in one Experiment.",
         "properties": {
+          "control_cost_runs": {
+            "description": "The Runs behind `control_cost_usd`.",
+            "title": "Control Cost Runs",
+            "type": "integer"
+          },
+          "control_cost_usd": {
+            "description": "`cost_usd` of the session in the Control Experiment.",
+            "title": "Control Cost Usd",
+            "type": "string"
+          },
+          "cost_runs": {
+            "description": "The Runs behind `cost_usd`.",
+            "title": "Cost Runs",
+            "type": "integer"
+          },
+          "cost_usd": {
+            "description": "The recorded cost of the session, added up over each collected Run of the Experiment that recorded a cost for it, incomplete Runs and confirmation Runs too. It decides nothing.",
+            "title": "Cost Usd",
+            "type": "string"
+          },
           "counts": {
             "description": "False when no evaluator applies to the session. The session is then not in the mean, and it has no passes, pass^k or group.",
             "title": "Counts",
@@ -425,16 +562,44 @@
           "passes",
           "runs",
           "pass_k",
-          "group"
+          "group",
+          "cost_usd",
+          "cost_runs",
+          "control_cost_usd",
+          "control_cost_runs"
         ],
         "title": "ExperimentSession",
         "type": "object"
       },
       "ExperimentSummary": {
         "properties": {
+          "base_experiment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The base's Loop-local Experiment number. Zero refers to Control, which has no base.",
+            "title": "Base Experiment"
+          },
           "change": {
             "title": "Change",
             "type": "string"
+          },
+          "confirmation_mean": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mean pass^k of the n confirmation Runs alone, to four decimal places. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.",
+            "title": "Confirmation Mean"
           },
           "experiment_id": {
             "anyOf": [
@@ -456,7 +621,7 @@
                 "type": "null"
               }
             ],
-            "description": "The mean pass^k over the sessions that count, to four decimal places. Null until the Experiment has its n complete Runs.",
+            "description": "The mean pass^k of the first n complete Runs over the sessions that count, to four decimal places. Null until the Experiment has its first n complete Runs.",
             "title": "Mean"
           },
           "name": {
@@ -471,6 +636,7 @@
             "additionalProperties": {
               "type": "string"
             },
+            "description": "The prompt and model override sent to Kitaru.",
             "propertyNames": {
               "enum": [
                 "system_prompt",
@@ -480,8 +646,29 @@
             "title": "Override",
             "type": "object"
           },
+          "proposed_edit": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "system_prompt",
+                    "model"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The single prompt or model edit proposed for this Experiment. Null for Control or legacy Experiments.",
+            "title": "Proposed Edit"
+          },
           "removed_evaluators": {
-            "description": "Only for the Control Experiment: each evaluator that applies to no session. The Loop removed it from its settings after the Control Experiment, and it does not run in later Runs.",
+            "description": "Only for the Control Experiment: each evaluator that applies to no session, with the reason. The list can grow while the Control Experiment runs, and it is kept when the Loop ends there. The Loop removes these evaluators from its settings only when it goes on after the Control Experiment: then they do not run in later Runs.",
             "items": {
               "$ref": "#/components/schemas/RemovedEvaluator"
             },
@@ -496,7 +683,7 @@
             "type": "array"
           },
           "sessions": {
-            "description": "Each session of the cohort, in cohort order.",
+            "description": "Each session of the cohort, in cohort order, with the numbers of the first n complete Runs.",
             "items": {
               "$ref": "#/components/schemas/ExperimentSession"
             },
@@ -504,13 +691,32 @@
             "type": "array"
           },
           "state": {
-            "description": "`complete` once the Experiment has its n complete Runs.",
+            "description": "`running` until the Experiment has its first n complete Runs. Then `complete` when it gets no confirmation (the Control Experiment, or a mean below the target), or `confirming` when its mean reaches the target and it gets n confirmation Runs. After those, `passed` when the mean of the confirmation Runs alone also reaches the target, else `not_passed`. `incomplete` when two incomplete Runs in a row ended an Experiment after the Control Experiment, also during its confirmation: it counts for the limit on Experiments, and its change cannot be tried again.",
             "enum": [
               "running",
-              "complete"
+              "complete",
+              "incomplete",
+              "confirming",
+              "passed",
+              "not_passed"
             ],
             "title": "State",
             "type": "string"
+          },
+          "worse_sessions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The sessions that passed in fewer of the first n complete Runs than in the n Runs of the Control Experiment, in cohort order. They decide nothing. Null until the Experiment has its first n complete Runs. Empty for the Control Experiment.",
+            "title": "Worse Sessions"
           }
         },
         "required": [
@@ -521,7 +727,9 @@
           "change",
           "state",
           "mean",
+          "confirmation_mean",
           "sessions",
+          "worse_sessions",
           "runs"
         ],
         "title": "ExperimentSummary",
@@ -533,6 +741,17 @@
           "agent_id": {
             "title": "Agent Id",
             "type": "string"
+          },
+          "best_experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestExperiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish."
           },
           "created_at": {
             "format": "date-time",
@@ -593,6 +812,11 @@
                 "type": "null"
               }
             ]
+          },
+          "no_experiment_did_better": {
+            "description": "True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.",
+            "title": "No Experiment Did Better",
+            "type": "boolean"
           },
           "outcome": {
             "anyOf": [
@@ -686,7 +910,9 @@
           "spend",
           "runs",
           "experiments",
-          "winner"
+          "winner",
+          "best_experiment",
+          "no_experiment_did_better"
         ],
         "title": "LoopDetail",
         "type": "object"
@@ -941,6 +1167,17 @@
             "title": "Agent Id",
             "type": "string"
           },
+          "best_experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestExperiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish."
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -953,6 +1190,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "no_experiment_did_better": {
+            "description": "True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.",
+            "title": "No Experiment Did Better",
+            "type": "boolean"
           },
           "outcome": {
             "anyOf": [
@@ -1038,7 +1280,9 @@
           "updated_at",
           "spend",
           "runs",
-          "winner"
+          "winner",
+          "best_experiment",
+          "no_experiment_did_better"
         ],
         "title": "LoopReport",
         "type": "object"
@@ -1048,6 +1292,17 @@
           "agent_id": {
             "title": "Agent Id",
             "type": "string"
+          },
+          "best_experiment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BestExperiment"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish."
           },
           "created_at": {
             "format": "date-time",
@@ -1108,6 +1363,11 @@
                 "type": "null"
               }
             ]
+          },
+          "no_experiment_did_better": {
+            "description": "True when the Loop names a best Experiment by its outcome, at least one Experiment after the Control Experiment has its first n complete Runs, and none has a mean higher than the mean of the Control Experiment.",
+            "title": "No Experiment Did Better",
+            "type": "boolean"
           },
           "outcome": {
             "anyOf": [
@@ -1205,6 +1465,8 @@
           "runs",
           "experiments",
           "winner",
+          "best_experiment",
+          "no_experiment_did_better",
           "worst_case"
         ],
         "title": "LoopStarted",
@@ -1645,6 +1907,40 @@
         "title": "RunDetail",
         "type": "object"
       },
+      "RunEvaluation": {
+        "description": "The verdict of one evaluator for one session in one Run.",
+        "properties": {
+          "counts": {
+            "description": "False when the evaluator does not apply to the session: a Run of the Control Experiment gave an N/A for it. In a Run of the Control Experiment an N/A in that Run also does not count. Where the evaluator applies, an N/A after the Control Experiment is a fail.",
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "n_a": {
+            "description": "True when the evaluator wrote results and none has a verdict.",
+            "title": "N A",
+            "type": "boolean"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The verdict. Null for an N/A and for a missing result.",
+            "title": "Passed"
+          }
+        },
+        "required": [
+          "passed",
+          "n_a",
+          "counts"
+        ],
+        "title": "RunEvaluation",
+        "type": "object"
+      },
       "RunResult": {
         "properties": {
           "claimed_agent_tasks": {
@@ -1665,6 +1961,7 @@
             "type": "boolean"
           },
           "failed": {
+            "description": "The sessions in `sessions` with the result `fail`.",
             "title": "Failed",
             "type": "integer"
           },
@@ -1696,6 +1993,7 @@
             "type": "string"
           },
           "passed": {
+            "description": "The sessions in `sessions` with the result `pass`.",
             "title": "Passed",
             "type": "integer"
           },
@@ -1722,6 +2020,14 @@
             "title": "Run Status",
             "type": "string"
           },
+          "sessions": {
+            "description": "Each session of the cohort, in cohort order.",
+            "items": {
+              "$ref": "#/components/schemas/RunSession"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
           "unscored": {
             "title": "Unscored",
             "type": "integer"
@@ -1736,9 +2042,58 @@
           "unscored",
           "missing_session_ids",
           "recorded_cost_usd",
-          "cost_incomplete"
+          "cost_incomplete",
+          "sessions"
         ],
         "title": "RunResult",
+        "type": "object"
+      },
+      "RunSession": {
+        "description": "The result of one session in one Run, by the same rules as the passes, the groups and the mean.",
+        "properties": {
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The recorded cost of the session in the Run. Null when Kitaru recorded none.",
+            "title": "Cost Usd"
+          },
+          "evaluations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RunEvaluation"
+            },
+            "description": "Each evaluator by its `name@version`.",
+            "title": "Evaluations",
+            "type": "object"
+          },
+          "result": {
+            "description": "`pass` when each evaluation that counts is a pass, else `fail`. `not_counted` when no evaluation counts. `unscored` when the Run could not score the session.",
+            "enum": [
+              "pass",
+              "fail",
+              "not_counted",
+              "unscored"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "session_id": {
+            "title": "Session Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id",
+          "result",
+          "cost_usd",
+          "evaluations"
+        ],
+        "title": "RunSession",
         "type": "object"
       },
       "RunSummary": {
@@ -2306,6 +2661,18 @@
             "title": "Change",
             "type": "string"
           },
+          "confirmation_mean": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mean pass^k of the n confirmation Runs alone, to four decimal places. It also reached the target. Each mean is null only when the Experiment does not have those Runs.",
+            "title": "Confirmation Mean"
+          },
           "experiment": {
             "title": "Experiment",
             "type": "integer"
@@ -2320,6 +2687,18 @@
               }
             ],
             "title": "Experiment Id"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The mean pass^k of the first n complete Runs, to four decimal places. It reached the target.",
+            "title": "Mean"
           },
           "override": {
             "additionalProperties": {
@@ -2339,7 +2718,9 @@
           "experiment",
           "experiment_id",
           "override",
-          "change"
+          "change",
+          "mean",
+          "confirmation_mean"
         ],
         "title": "WinningChange",
         "type": "object"

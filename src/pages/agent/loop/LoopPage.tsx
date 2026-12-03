@@ -10,6 +10,7 @@ import { useEmptyPreview } from "../../../lib/emptyPreview";
 import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
+import { loopEnd } from "../../../lib/loopEnd";
 import { loopOutcomeText } from "../../../lib/loopStatus";
 import { targetWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
@@ -51,6 +52,8 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
   const loop = preview ? { ...real, laps: [], totalLaps: 0, winnerLap: null, isLoading: false, backendExperiments: [] } : real;
   const detail = loop.loop;
   const completed = detail?.status === "completed";
+  // The name of a session of the cohort, for the sessions that did worse. The id while the cases load.
+  const sessionName = (id: string) => loop.cases.find((c) => c.id === id)?.name ?? id;
   // False when the Loop ends, so the button, the question and the alert go away together.
   const canCancel = detail ? canCancelLoop(detail, viewer) : false;
 
@@ -123,13 +126,9 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
       {loop.backendExperiments.length > 0 ? (
         <>
           <ResultsSection loop={loop} backend={loop.backendExperiments} onShowOlder={() => setLapLimit(lapLimit + LAP_PAGE)} />
-          {/* A Canceled or Failed Loop shows the Results table only. */}
-          {completed ? (
-            <>
-              <FinalResultsSection loop={loop} />
-              <AgentDiffSection loop={loop} />
-            </>
-          ) : null}
+          {/* Each ended Loop shows how it ended. A Canceled or Failed Loop says that it did not finish. */}
+          {detail ? <FinalResultsSection view={loopEnd(detail, sessionName)} /> : null}
+          {completed ? <AgentDiffSection loop={loop} /> : null}
         </>
       ) : null}
     </div>
