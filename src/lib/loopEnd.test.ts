@@ -50,7 +50,7 @@ describe("the Final results of a backend Loop", () => {
       { label: "Confirmation 5 Runs", value: "0.80", sub: "mean" },
     ]);
     expect(r.cards.map((c) => c.label)).not.toContain("Control Experiment");
-    expect(r.worse).toEqual({ text: "1 session did worse than in the Control Experiment", sessions: ["refund-01"] });
+    expect(r.worse).toEqual({ text: "1 session did worse than in the Control Experiment", sessions: [{ id: "s1", name: "refund-01" }] });
     expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy. The change of the winner is below." });
   });
 
@@ -83,7 +83,7 @@ describe("the Final results of a backend Loop", () => {
       { label: "Control Experiment", value: "0.51", sub: "mean over 5 Runs" },
       { label: "Experiments", value: "2", sub: "after the Control Experiment · limit 6" },
     ]);
-    expect(r.worse).toEqual({ text: "2 sessions did worse than in the Control Experiment", sessions: ["refund-01", "refund-02"] });
+    expect(r.worse).toEqual({ text: "2 sessions did worse than in the Control Experiment", sessions: [{ id: "s1", name: "refund-01" }, { id: "s2", name: "refund-02" }] });
     expect(JSON.stringify(r)).not.toMatch(/winner/i);
   });
 
@@ -126,6 +126,12 @@ describe("the Final results of a backend Loop", () => {
     const winner = { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean: "0.9000", confirmation_mean: "0.9000" };
     const r = loopEnd(loop({ outcome: "passed", winner, experiments: [experiment(0), experiment(1, { worse_sessions: [] })] }))!;
     expect(r.worse).toEqual({ text: "No session did worse than in the Control Experiment.", sessions: [] });
+  });
+
+  it("keeps the id of each session that did worse, also when two sessions have the same name", () => {
+    const winner = { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean: "0.9000", confirmation_mean: "0.9000" };
+    const r = loopEnd(loop({ outcome: "passed", winner, experiments: [experiment(0), experiment(1, { worse_sessions: ["s1", "s2"] })] }), () => "refund")!;
+    expect(r.worse!.sessions).toEqual([{ id: "s1", name: "refund" }, { id: "s2", name: "refund" }]);
   });
 
   it("leaves the duration out when the times are missing", () => {

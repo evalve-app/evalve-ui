@@ -40,8 +40,8 @@ export function FinalResultsSection({ view }: { view: FinalResultsView | null })
           <details className="final-results-worse">
             <summary>{view.worse.text}</summary>
             <ul>
-              {view.worse.sessions.map((name) => (
-                <li key={name}>{name}</li>
+              {view.worse.sessions.map((session) => (
+                <li key={session.id}>{session.name}</li>
               ))}
             </ul>
           </details>

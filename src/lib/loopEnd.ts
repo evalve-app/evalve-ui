@@ -13,7 +13,8 @@ export type FinalResultsView = {
   line: string;
   cards: { label: string; value: string; sub: string }[];
   // The sessions of the winner or the best Experiment that did worse than in the Control Experiment.
-  worse?: { text: string; sessions: string[] } | null;
+  // Each session keeps its id: two sessions can have the same name (see `caseName` in experiments.ts).
+  worse?: { text: string; sessions: { id: string; name: string }[] } | null;
   note: { title: string; text: string } | null;
 };
 
@@ -57,7 +58,7 @@ function worseLine(e: Experiment | undefined, sessionName: (id: string) => strin
   const ids = e?.worse_sessions;
   if (!ids) return null;
   if (!ids.length) return { text: "No session did worse than in the Control Experiment.", sessions: [] };
-  return { text: `${ids.length} ${ids.length === 1 ? "session" : "sessions"} did worse than in the Control Experiment`, sessions: ids.map(sessionName) };
+  return { text: `${ids.length} ${ids.length === 1 ? "session" : "sessions"} did worse than in the Control Experiment`, sessions: ids.map((id) => ({ id, name: sessionName(id) })) };
 }
 
 function experimentsCard(loop: LoopEndLoop): FinalResultsView["cards"][number] {
