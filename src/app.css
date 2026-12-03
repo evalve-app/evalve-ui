@@ -496,6 +496,19 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .rs-run-tag { margin-left: var(--spacing-2); }
 .rs-run-detail { max-width: 280px; margin: var(--spacing-1) 0 0; color: var(--text-muted-foreground); font-size: 12px; line-height: 16px; }
 .rs-footer { margin: var(--spacing-3) 0 0; color: var(--text-muted-foreground); font-size: 12px; line-height: 16px; }
+/* The detail of an Experiment of a backend Loop (ExperimentDetailPanel.tsx), in a row below the Experiment. */
+.rs-toggles { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--spacing-1); }
+.results-table tr.rs-detail-row > td { background: var(--surface-muted); text-align: left; white-space: normal; }
+.rs-detail { display: flex; flex-direction: column; gap: var(--spacing-4); max-width: 960px; }
+.rs-detail-block { display: flex; flex-direction: column; gap: var(--spacing-1-5); }
+.rs-detail-block .field-hint { margin: 0; }
+.rs-detail-title { color: var(--text-muted-foreground); font: 500 11px/16px var(--font-sans); letter-spacing: 0.04em; text-transform: uppercase; }
+.rs-detail-fields { display: flex; flex-direction: column; gap: var(--spacing-1); margin: 0; font-size: 13px; line-height: 18px; }
+.rs-detail-fields div { display: flex; flex-wrap: wrap; gap: var(--spacing-3); }
+.rs-detail-fields dt { min-width: 120px; color: var(--text-muted-foreground); }
+.rs-detail-fields dd { margin: 0; overflow-wrap: anywhere; }
+.rs-detail-list { margin: 0; padding-left: var(--spacing-5); font-size: 13px; line-height: 18px; }
+.rs-detail-prompt { max-height: 360px; overflow: auto; }
 
 /* Loop page: Final results section (FinalResultsSection.tsx) */
 .final-results { display: flex; flex-direction: column; gap: var(--spacing-4); }

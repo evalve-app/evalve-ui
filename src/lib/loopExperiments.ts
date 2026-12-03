@@ -5,7 +5,8 @@
 // the order of the cases. The Skill Loop keeps its Results table (`resultsTable`
 // in loopResults.ts).
 import type { LoopDetail } from "../api/evalve";
-import { meanText } from "./format";
+import { diffLines, type DiffLine } from "./diff";
+import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
 import { experimentName, lapSummary } from "./loops";
@@ -38,13 +39,36 @@ export type RunRow = {
   confirmation: boolean; // Runs n+1 to 2n: after the first n complete Runs
 };
 
-// What an Experiment opens to show, next to "Show runs". sc-659 adds the
-// prompt and the model, the diff against the base, the sessions that did
-// worse, the cost of each session and the removed evaluators here.
+// One line of the prompt of an Experiment, in its diff against the base. A
+// removed line has no new number, an added line has no old number.
+export type PromptLine = { kind: DiffLine["kind"]; oldNumber: number | null; newNumber: number | null; sign: "+" | "−" | " "; text: string };
+
+// The prompt of an Experiment, against the prompt of its base.
+export type DetailPrompt =
+  // `countLine` gives the numbers of added, removed and unchanged lines.
+  | { kind: "diff"; lines: PromptLine[]; countLine: string }
+  // The prompt with no diff: the Control Experiment's, one that did not change,
+  // or one whose base prompt is not known. `note` says why there is no diff.
+  | { kind: "full"; text: string; note: string | null }
+  // The backend does not know the prompt.
+  | { kind: "unknown"; note: string };
+
+// What an Experiment opens to show, next to "Show runs".
 export type ExperimentDetail = {
   // The field that the Experiment changed: "System prompt", or "Model" with the
   // proposed model as a tooltip. Null for the Control Experiment.
   edit: { label: string; title: string | null } | null;
+  prompt: DetailPrompt;
+  model: string; // the model, "old → new" when it changed, or a note when it is not known
+  // "Sessions that did worse": each session that passed in fewer of the first n
+  // Runs than in the Control Experiment, by case name, in case order. `note`
+  // stands in for an empty list. Null for the Control Experiment.
+  worse: { sessions: string[]; note: string | null } | null;
+  // The recorded cost of each session, in case order: "$0.420 · 6 Runs | Control $0.300 · 5 Runs".
+  // The Control Experiment shows its own cost once.
+  costs: { sessionId: string; name: string; text: string }[];
+  // The Control Experiment only: "Removed: name — reason" for each evaluator that applies to no session.
+  removed: string[];
 };
 
 // The badge of an Experiment's state. `tone` is a Badge variant.
@@ -77,6 +101,7 @@ type Context = {
   casePlace: (id: string) => number; // the place in case order; a session with no case goes last
   n: number | null; // Runs in a set of an Experiment, from the Loop settings
   base: number | null; // the Experiment that gets the Base tag; null once the Loop ended
+  experiment: (n: number) => Experiment | undefined; // an Experiment of the Loop by its number
 };
 
 const CONTROL = "Control Experiment";
@@ -131,6 +156,10 @@ function sessionSquare(s: Session, ctx: Context): SessionSquare {
   return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)}: ${label}` };
 }
 
+// The sessions of an Experiment in case order. The backend gives the cohort
+// order, which a stable sort keeps for the sessions with no case.
+const inCaseOrder = (sessions: Session[], ctx: Context) => [...sessions].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
@@ -166,9 +195,84 @@ function editLabel(e: Experiment): ExperimentDetail["edit"] {
   return { label: keys.map((k) => EDIT_LABEL[k]).join(" and "), title: edit.model ?? null };
 }
 
-// The detail of one Experiment.
-function experimentDetail(e: Experiment): ExperimentDetail {
-  return { edit: editLabel(e) };
+// The prompt and the model with which an Experiment ran: its override, or the
+// Control Experiment's prompt and model from the Loop settings for the Control
+// Experiment and for a field that the override does not give. Null when the
+// backend does not know it.
+function ranWith(e: Experiment | undefined, ctx: Context): { prompt: string | null; model: string | null } {
+  const override = e && e.number !== 0 ? e.override : {};
+  const { control_prompt, control_model } = ctx.loop.setup;
+  return { prompt: override.system_prompt ?? control_prompt ?? null, model: override.model ?? control_model ?? null };
+}
+
+// A final newline ends the last line. It is not one more empty line.
+const withoutFinalNewline = (text: string) => (text.endsWith("\n") ? text.slice(0, -1) : text);
+
+// The full prompt, with its diff against the prompt of the base.
+function promptDiff(before: string, after: string): DetailPrompt {
+  let oldNumber = 0;
+  let newNumber = 0;
+  const lines = diffLines(withoutFinalNewline(before), withoutFinalNewline(after)).map((l): PromptLine => {
+    if (l.kind === "add") return { kind: l.kind, oldNumber: null, newNumber: ++newNumber, sign: "+", text: l.text };
+    if (l.kind === "del") return { kind: l.kind, oldNumber: ++oldNumber, newNumber: null, sign: "−", text: l.text };
+    return { kind: l.kind, oldNumber: ++oldNumber, newNumber: ++newNumber, sign: " ", text: l.text };
+  });
+  const count = (kind: DiffLine["kind"]) => lines.filter((l) => l.kind === kind).length;
+  const added = count("add");
+  return { kind: "diff", lines, countLine: `${added} ${added === 1 ? "line" : "lines"} added · ${count("del")} removed · ${count("same")} unchanged` };
+}
+
+const NO_CONTROL_PROMPT = "The Control Experiment's prompt is not known yet";
+
+// The prompt of an Experiment against the prompt of its base. The Control
+// Experiment has no base (`before` undefined).
+function detailPrompt(after: string | null, before: string | null | undefined): DetailPrompt {
+  if (after == null) return { kind: "unknown", note: NO_CONTROL_PROMPT };
+  if (before === undefined) return { kind: "full", text: after, note: null };
+  if (before == null) return { kind: "full", text: after, note: NO_CONTROL_PROMPT };
+  if (before === after) return { kind: "full", text: after, note: "The same prompt as the base" };
+  return promptDiff(before, after);
+}
+
+// The model of an Experiment, with the model of its base when it changed.
+function detailModel(after: string | null, before: string | null | undefined): string {
+  if (after == null) return "The Control Experiment's model is not known yet";
+  return before == null || before === after ? after : `${before} → ${after}`;
+}
+
+// The sessions that did worse than in the Control Experiment. The backend
+// knows them after the first n complete Runs.
+function worseSessions(e: Experiment, ctx: Context): ExperimentDetail["worse"] {
+  if (e.number === 0) return null;
+  if (e.worse_sessions == null) return { sessions: [], note: ctx.n == null ? "Not known yet" : `Known after the first ${ctx.n} complete Runs` };
+  const sessions = [...e.worse_sessions].sort((a, b) => ctx.casePlace(a) - ctx.casePlace(b)).map(ctx.caseName);
+  return { sessions, note: sessions.length ? null : "No session did worse than in the Control Experiment" };
+}
+
+const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
+
+// The cost of each session, as the backend adds it up. The page divides nothing.
+function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
+  return inCaseOrder(e.sessions, ctx).map((s) => {
+    const own = `${formatCost(s.cost_usd)} · ${runCount(s.cost_runs)}`;
+    const text = e.number === 0 ? own : `${own} | Control ${formatCost(s.control_cost_usd)} · ${runCount(s.control_cost_runs)}`;
+    return { sessionId: s.session_id, name: ctx.caseName(s.session_id), text };
+  });
+}
+
+// The detail of one Experiment. Its base is an Experiment of the Loop, or the
+// Control Experiment, whose prompt and model come from the Loop settings.
+function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
+  const now = ranWith(e, ctx);
+  const before = e.number === 0 ? undefined : ranWith(ctx.experiment(e.base_experiment ?? 0), ctx);
+  return {
+    edit: editLabel(e),
+    prompt: detailPrompt(now.prompt, before?.prompt),
+    model: detailModel(now.model, before?.model),
+    worse: worseSessions(e, ctx),
+    costs: sessionCosts(e, ctx),
+    removed: e.number === 0 ? (e.removed_evaluators ?? []).map((r) => `Removed: ${r.evaluator} — ${r.reason}`) : [],
+  };
 }
 
 // One Experiment row.
@@ -183,10 +287,9 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
     badge: badge(e),
     winner: e.state === "passed",
     baseTag: e.number === ctx.base ? BASE_TAG : null,
-    // The backend gives the cohort order, which a stable sort keeps for the sessions with no case.
-    sessions: [...e.sessions].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id)).map((s) => sessionSquare(s, ctx)),
+    sessions: inCaseOrder(e.sessions, ctx).map((s) => sessionSquare(s, ctx)),
     runs: runRows(e, ctx),
-    detail: experimentDetail(e),
+    detail: experimentDetail(e, ctx),
   };
 }
 
@@ -202,6 +305,7 @@ export function experimentsSection({ loop, cases }: ExperimentsInput): Experimen
     casePlace: (id) => places.get(id) ?? cases.length,
     n,
     base: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
+    experiment: (number) => loop.experiments.find((e) => e.number === number),
   };
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);
   return {
