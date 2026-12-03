@@ -17,7 +17,6 @@ import { fileURLToPath } from "node:url";
 // Words such as "test", "client", and "metric" are not here: code uses them
 // for other things, so a search cannot judge them. The review judges those.
 const AVOID = [
-  "winner",
   "regression",
   "regressed",
   "baseline audit",

@@ -41,7 +41,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 | Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. A row opens nothing. "New investigation" gives a handoff prompt; it does not create anything |
 | Cohorts | `/agents/:id/cohorts` | Read-only list: newest version, session count, last change. A row opens the cohort page at `/cohorts/:cohortId?version=N`, which lists the sessions in one cohort version. "New cohort" gives a handoff prompt; it does not create anything |
 | Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId` |
-| Loop | `/agents/:id/loop` | List, New loop form, the loop page (Control evidence and target, Results, Final results, Agent diff), compare experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
+| Loop | `/agents/:id/loop` | List, New Loop form (automatic Runs and reliability, optional overrides, Experiment limit and workload preview), the Loop page (Control evidence and target, Results, Final results, Agent diff), compare Experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
 | Evaluators | `/evaluators` | Read-only list of all evaluators: name, description, scope (one agent or all agents), latest version. Click a column header to sort. A row opens nothing. "New evaluator" gives a handoff prompt; it does not create anything |
 | Workers | `/workers` | Read-only list of the live workers (the server leaves out workers that stopped sending heartbeats): status, claims, platform, last seen. Reloads every 15 s. Click a column header to sort. A row opens nothing |
 | Jobs | `/jobs` | Read-only list of the 50 newest jobs: kind, status, created, duration, first line of the error. Filter by status or by experiment run id. Open a row to see why a job failed: the traceback and the failing task. Reloads every 15 s. Nothing cancels a job |
@@ -52,6 +52,10 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 **CLI login page:** `/devices/verify` is built. Alyssa needs it before the app can replace the Kitaru UI, so tell her. It is not tested yet with a real `kitaru login`.
 
 The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Set target" and "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+
+### New Loop form (sc-621)
+
+The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, which defaults to 100%. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
 
 ### Control Experiment and target (sc-622)
 

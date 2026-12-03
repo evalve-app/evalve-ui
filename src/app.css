@@ -394,6 +394,14 @@ h1, h2, p { margin: 0; }
 .setup-check-help { color: var(--text-muted-foreground); font-size: 13px; line-height: 18px; }
 .setup-check-label.mono { font-family: var(--font-mono); font-size: 13px; }
 .setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-4); align-items: end; }
+.setup-rule-summary { align-items: start; margin: 0; }
+.setup-rule-summary dd { margin: 0; }
+.setup-rule-value { color: var(--text-foreground); font: 600 16px/24px var(--font-sans); }
+.setup-advanced { padding: var(--spacing-3); border: 1px solid var(--border-border); border-radius: var(--radius-md); }
+.setup-advanced summary { color: var(--text-foreground); cursor: pointer; font: 500 13px/18px var(--font-sans); }
+.setup-advanced[open] > div { margin-top: var(--spacing-3); }
+.setup-advanced .setup-grid { align-items: start; }
+.setup-hint.setup-problem:empty { display: none; }
 .setup-unit-input { position: relative; display: flex; align-items: center; }
 .setup-unit-input .setup-input { padding-right: 52px; }
 .setup-unit { position: absolute; right: var(--spacing-3); color: var(--text-muted-foreground); font-size: 12px; pointer-events: none; }

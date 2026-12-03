@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cohortVersionText, findSetupCohort, setupFields, setupRuleProblems } from "./loopSetup";
+import { cohortVersionText, findSetupCohort, newLoopRules, setupFields } from "./loopSetup";
 import { parseEvalveLoop, parseSettings } from "./loops";
 
 const cohort = { name: "Refund requests", version: "v3", caseCount: 23 };
@@ -99,22 +99,43 @@ describe("findSetupCohort", () => {
   });
 });
 
-describe("setupRuleProblems", () => {
-  it("finds no problem in rules that a loop can run", () => {
-    expect(setupRuleProblems({ greenRuns: 2, maxRuns: 10, budget: 5 })).toEqual([]);
-    expect(setupRuleProblems({ greenRuns: 3, maxRuns: 3, budget: 0.01 })).toEqual([]);
+describe("newLoopRules", () => {
+  const defaults = { n: "", k: "", target: "", maxExperiments: "6", budget: 5 };
+
+  it.each([[2, 10, 130n], [9, 10, 130n], [10, 5, 65n], [50, 5, 65n], [51, 3, 39n]])("previews automatic Runs for a cohort with %i cases", (caseCount, n, maxCompleteRuns) => {
+    const rules = newLoopRules(defaults, caseCount);
+    expect(rules).toMatchObject({ n, k: 3, target: "1.0000", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
+    expect(Object.values(rules.errors).filter(Boolean)).toEqual([]);
   });
 
-  it("refuses a cap on runs that is below the number of green runs, or not a whole number", () => {
-    const problem = "Maximum total runs must be a whole number that is not less than the consecutive green runs.";
-    expect(setupRuleProblems({ greenRuns: 3, maxRuns: 2, budget: 5 })).toEqual([problem]);
-    expect(setupRuleProblems({ greenRuns: 1, maxRuns: 2.5, budget: 5 })).toEqual([problem]);
-    expect(setupRuleProblems({ greenRuns: 1.5, maxRuns: 4, budget: 5 })).toEqual([problem]);
+  it("updates workload for a custom Run count and Experiment limit", () => {
+    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "80.55%", maxExperiments: "2" }, 20)).toMatchObject({
+      defaultN: 5, n: 4, k: 2, target: "0.8055", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
+    });
   });
 
-  it("refuses a loop budget that is not above zero", () => {
-    expect(setupRuleProblems({ greenRuns: 2, maxRuns: 10, budget: 0 })).toEqual(["Enter a loop budget above 0 USD."]);
-    expect(setupRuleProblems({ greenRuns: 2, maxRuns: 10, budget: NaN })).toEqual(["Enter a loop budget above 0 USD."]);
+  it("lets the Teammate resolve a mismatch, even if it comes from switching cohorts", () => {
+    expect(newLoopRules({ ...defaults, n: "2" }, 20).errors.compatibility).toBe("Choose at least 3 Runs per Experiment, or lower the number of reliability attempts.");
+    const customK = { ...defaults, k: "4" };
+    expect(newLoopRules(customK, 50).errors.compatibility).toBeNull();
+    expect(newLoopRules(customK, 51)).toMatchObject({
+      n: 3, k: 4, errors: { compatibility: "Choose at least 4 Runs per Experiment, or lower the number of reliability attempts." },
+    });
+    expect(newLoopRules({ ...customK, n: "4" }, 51).errors.compatibility).toBeNull();
+  });
+
+  it("does not assume a Run count before choosing a cohort or a limit", () => {
+    expect(newLoopRules(defaults, null)).toMatchObject({ n: null, maxCompleteRuns: null });
+    expect(newLoopRules({ ...defaults, maxExperiments: "" }, 20)).toMatchObject({
+      maxExperiments: null, maxCompleteRuns: null, errors: { maxExperiments: expect.any(String) },
+    });
+  });
+
+  it("rejects invalid overrides and a zero budget without substituting defaults", () => {
+    expect(newLoopRules({ ...defaults, n: "2.5", k: "0", target: "101", budget: 0 }, 20)).toMatchObject({
+      n: null, k: null, target: null,
+      errors: { n: expect.any(String), k: expect.any(String), target: expect.any(String), budget: "Enter a Loop budget above 0 USD." },
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input } from "../../../design-system/components";
-import { ABSENT, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, DEFAULT_TARGET_PERCENT, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { ChangeField } from "../../../lib/loops";
 
 // An item that a person can select in the editable card.
@@ -10,6 +10,7 @@ export type SetupOption<Id extends string = string> = { id: Id; label: string; h
 // the function that takes a change.
 export type SetupEdit = {
   values: SetupValues;
+  rules: NewLoopRules;
   onChange: (change: Partial<SetupValues>) => void;
   locked?: boolean; // after Approve: the card is dimmed and refuses edits
   nameTaken: boolean;
@@ -86,47 +87,113 @@ export function SetupCard(props: { fields: SetupFields } | { edit: SetupEdit }) 
             <CheckList items={fields?.changes ?? []} />
           )}
         </Section>
-        <Section title="Success" hint={fields?.rules ? "The target is a mean pass^k. An Experiment that reaches it gets a new set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
-          <div className="setup-grid">
-            {edit ? (
-              <NumberField label="Consecutive green runs" unit="runs" value={edit.values.greenRuns} min={1} onChange={(greenRuns) => set?.({ greenRuns })} />
-            ) : fields?.rules ? (
-              <>
-                <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
-                <UnitField label="k" unit="Runs" value={fields.rules.k} />
-                <UnitField label="Target score" unit="" value={fields.rules.target} />
-              </>
-            ) : (
-              <UnitField label="Consecutive green runs" unit="runs" value={fields?.greenRuns ?? ABSENT} />
-            )}
-          </div>
-        </Section>
-        <Section title="Stopping" hint={fields?.rules ? "The Experiment limit excludes the Control Experiment. The budget is for the full Loop." : "The cap counts runs, and it includes the runs of the control experiment and retries. The budget is for the full loop."}>
-          <div className="setup-grid">
-            {edit ? (
-              <>
-                <NumberField label="Maximum total runs" unit="runs" value={edit.values.maxRuns} min={1} onChange={(maxRuns) => set?.({ maxRuns })} />
-                <NumberField label="Loop budget" unit="USD" value={edit.values.budget} min={0} step={0.01} onChange={(budget) => set?.({ budget })} />
-              </>
-            ) : (
-              <>
-                <UnitField label={fields?.rules ? "Maximum Experiments" : "Maximum total runs"} unit={fields?.rules ? "Experiments" : "runs"} value={fields?.rules?.maxExperiments ?? fields?.maxRuns ?? ABSENT} />
-                <UnitField label="Loop budget" unit="USD" value={fields?.budget ?? ABSENT} />
-              </>
-            )}
-          </div>
-        </Section>
+        {edit ? <NewLoopSettings edit={edit} /> : fields ? <SavedLoopSettings fields={fields} /> : null}
       </div>
     </fieldset>
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function SavedLoopSettings({ fields }: { fields: SetupFields }) {
+  return (
+    <>
+      <Section title="Success" hint={fields.rules ? "The target is a mean pass^k. An Experiment that reaches it gets a new set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
+        <div className="setup-grid">
+          {fields.rules ? (
+            <>
+              <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
+              <UnitField label="k" unit="Runs" value={fields.rules.k} />
+              <UnitField label="Target score" unit="" value={fields.rules.target} />
+            </>
+          ) : <UnitField label="Consecutive green runs" unit="runs" value={fields.greenRuns} />}
+        </div>
+      </Section>
+      <Section title="Stopping" hint={fields.rules ? "The Experiment limit excludes the Control Experiment. The budget is for the full Loop." : "The cap counts runs, and it includes the runs of the control experiment and retries. The budget is for the full loop."}>
+        <div className="setup-grid">
+          <UnitField label={fields.rules ? "Maximum Experiments" : "Maximum total runs"} unit={fields.rules ? "Experiments" : "runs"} value={fields.rules?.maxExperiments ?? fields.maxRuns} />
+          <UnitField label="Loop budget" unit="USD" value={fields.budget} />
+        </div>
+      </Section>
+    </>
+  );
+}
+
+function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdit }) {
+  const compatibilityId = useId();
+  const { errors } = rules;
+  const compatibility = errors.compatibility ? compatibilityId : undefined;
+  const attempts = rules.k === 1 ? "attempt" : "attempts";
+  return (
+    <>
+      <Section title="Evaluation">
+        <dl className="setup-grid setup-rule-summary">
+          <div>
+            <dt className="setup-label">Runs per Experiment</dt>
+            <dd className="setup-rule-value">
+              {rules.n ?? ABSENT}
+              {!rules.nOverride && rules.n !== null ? <span className="setup-hint"> (Automatic)</span> : null}
+            </dd>
+            <dd className="setup-hint">Each Run replays every session in the cohort once.</dd>
+          </div>
+          <div>
+            <dt className="setup-label">Reliability</dt>
+            <dd className="setup-rule-value">{rules.k !== null ? `Across ${rules.k} ${attempts}` : ABSENT}</dd>
+            <dd className="setup-hint">How often all of those attempts at the same session would pass, averaged across the cohort.</dd>
+          </div>
+        </dl>
+        <details className="setup-advanced">
+          <summary>Advanced settings</summary>
+          <div className="setup-section">
+            <p className="setup-hint">Leave a field blank to use its default.</p>
+            <div className="setup-grid">
+              <RuleInput label="Runs per Experiment" value={values.n} placeholder={rules.defaultN === null ? "Automatic" : `${rules.defaultN} (Automatic)`} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
+              <RuleInput label="Reliability attempts" value={values.k} placeholder={`${DEFAULT_RELIABILITY_ATTEMPTS} (Default)`} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
+            </div>
+            <RuleInput label="Target score (%)" value={values.target} placeholder={`${DEFAULT_TARGET_PERCENT}% (Default)`} decimal onChange={(target) => onChange({ target })} error={errors.target} help="Set this before Control if you know what is good enough. An improvement must reach the target again on fresh Runs." />
+          </div>
+        </details>
+        <div aria-live="polite" id={compatibilityId} className="setup-hint setup-problem">{errors.compatibility}</div>
+      </Section>
+      <Section title="Stopping" hint="The Experiment limit excludes the Control Experiment. The budget is for the full Loop.">
+        <div className="setup-grid">
+          <RuleInput label="Experiment limit" value={values.maxExperiments} onChange={(maxExperiments) => onChange({ maxExperiments })} error={errors.maxExperiments} />
+          <NumberField label="Loop budget" unit="USD" value={values.budget} min={0} step={0.01} onChange={(budget) => onChange({ budget })} />
+        </div>
+        <p className="setup-hint" aria-live="polite">
+          {rules.maxCompleteRuns === null ? null : <>Up to <strong>{rules.maxCompleteRuns.toLocaleString("en-US")} complete Runs</strong>, including Control and any confirmation Runs.</>}
+        </p>
+      </Section>
+    </>
+  );
+}
+
+function RuleInput({ label, value, onChange, placeholder, error, relatedErrorId, decimal, help }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  error: string | null;
+  relatedErrorId?: string;
+  decimal?: boolean;
+  help?: string;
+}) {
+  const id = useId();
+  const description = [help && `${id}-help`, error && `${id}-error`, relatedErrorId].filter(Boolean).join(" ");
+  return (
+    <div className="setup-field">
+      <label className="setup-label" htmlFor={id}>{label}</label>
+      <Input id={id} className="setup-input" inputMode={decimal ? "decimal" : "numeric"} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} invalid={!!(error || relatedErrorId)} aria-describedby={description || undefined} />
+      {help ? <span className="setup-hint" id={`${id}-help`}>{help}</span> : null}
+      {error ? <span className="setup-hint setup-problem" id={`${id}-error`}>{error}</span> : null}
+    </div>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="setup-section">
       <div className="setup-section-head">
         <h3 className="setup-section-title">{title}</h3>
-        <p className="setup-hint">{hint}</p>
+        {hint ? <p className="setup-hint">{hint}</p> : null}
       </div>
       {children}
     </section>

@@ -8,31 +8,42 @@ describe("buildEvalveLoopPrompt", () => {
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
     evaluators: [{ ref: "refund_policy@3" }],
     allowed_changes: ["system_prompt", "model"],
-    required_consecutive_greens: 2,
-    max_runs: 7,
+    target: "1.0000",
+    max_experiments: 6,
     budget_usd: "1.25",
   };
-  const prompt = buildEvalveLoopPrompt({ dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.2.2" }, parameters);
-  const block = (language: string) => prompt.split("```" + language + "\n")[1]?.split("\n```")[0];
+  const context = { dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.2.2", n: 5, k: 3 };
+  const prompt = buildEvalveLoopPrompt(context, parameters);
+  const block = (language: string, handoff = prompt) => handoff.split("```" + language + "\n")[1]?.split("\n```")[0];
 
   it("carries the Loop parameters as one JSON block with the field names of the Loop API", () => {
     expect(JSON.parse(block("json") ?? "null")).toEqual(parameters);
     expect(prompt.match(/```json/g)).toHaveLength(1);
-    expect(prompt).toContain('"max_runs": 7');
-    expect(prompt).not.toContain("max_attempts");
+    expect(prompt).toContain("5 Runs per Experiment, reliability across 3 attempts");
+    expect(prompt).toContain("leave it out of the start call");
+    for (const removed of ["required_consecutive_greens", "max_runs", "max_attempts"]) expect(prompt).not.toContain(removed);
   });
 
-  it("leaves out the fields that the coding agent finds in the agent project", () => {
-    const sent = Object.keys(JSON.parse(block("json") ?? "{}"));
-    expect(sent).toEqual(["name", "hypothesis", "cohort_version_id", "evaluators", "allowed_changes", "required_consecutive_greens", "max_runs", "budget_usd"]);
-    expect(prompt).toContain("Find `tool_policy`, the `params` and `connection_id` of each evaluator, `allowed_models`, `agent_version`, `control_model` and `control_estimate_usd` in this project.");
+  it("sends explicit Overrides and leaves the optional Control selectors to the coding agent", () => {
+    const override = buildEvalveLoopPrompt({ ...context, n: 4, k: 2 }, { ...parameters, n: 4, k: 2, target: "0.8055" });
+    expect(JSON.parse(block("json", override) ?? "{}")).toEqual({ ...parameters, n: 4, k: 2, target: "0.8055" });
+    expect(override).toContain("4 Runs per Experiment, reliability across 2 attempts");
+    expect(prompt).toContain("If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector.");
+    expect(prompt).toContain("supply only the selector or selectors needed to identify it");
     expect(prompt).not.toContain("allow_live_tools");
+  });
+
+  it("requires confirmation of every allowed model only when models may change", () => {
+    expect(prompt).toContain("Confirm each model name with me before starting the Loop");
+    const promptsOnly = buildEvalveLoopPrompt(context, { ...parameters, allowed_changes: ["system_prompt"] });
+    expect(promptsOnly).toContain("Use an empty `allowed_models` list");
+    expect(promptsOnly).not.toContain("Confirm each model name");
   });
 
   it("tells the coding agent to run the Loop with the tools of the Evalve MCP only", () => {
     expect(prompt).toContain("Use only the `evalve_*` tools");
     for (const tool of ["evalve_loop_start", "evalve_loop_status", "evalve_loop_propose_experiment"]) expect(prompt).toContain(tool);
-    expect(prompt).toContain("report the outcome and the winning change");
+    expect(prompt).toContain("report the outcome and the Winner or Best Experiment if the backend names one");
   });
 
   it("has the install fallback, with the backend version and the backend URL of the dashboard", () => {
@@ -48,13 +59,13 @@ describe("buildEvalveLoopPrompt", () => {
 
   it("has no Loop rules, no download of the hosted runner and no Kitaru server URL", () => {
     for (const absent of ["green", "consecutive green", "retry", "loop.py", "skills/evalve-loop", "sha256", "SKILL.md", "server_url", "urlopen", "python3"]) {
-      expect(prompt.replace('"required_consecutive_greens"', "")).not.toContain(absent);
+      expect(prompt).not.toContain(absent);
     }
   });
 
   it("leaves out an absent hypothesis", () => {
     const { hypothesis: _absent, ...rest } = parameters;
-    const short = buildEvalveLoopPrompt({ dashboardOrigin: "http://localhost:5173", backendVersion: "0.2.1" }, rest);
+    const short = buildEvalveLoopPrompt({ ...context, dashboardOrigin: "http://localhost:5173", backendVersion: "0.2.1" }, rest);
     expect(short).not.toContain("hypothesis");
     expect(short).toContain("--server http://localhost:5173/evalve");
     expect(short).toContain("@v0.2.1#");

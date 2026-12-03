@@ -3,37 +3,45 @@
 // handoff prompt has no rules.
 
 // The Loop parameters that a person selects on the New Loop page, with the
-// field names of the Loop API. The coding agent finds the other fields of
-// `evalve_loop_start` in the agent project. The handoff prompt names the
-// `control_*` fields too: the backend refuses a start with no cost estimate
-// when the cohort has no recorded cost.
+// field names of the Loop API. Omit the automatic values so that the backend
+// applies its own defaults. The coding agent finds the remaining fields.
 export type LoopParameters = {
   name: string;
   hypothesis?: string;
   cohort_version_id: string;
   evaluators: { ref: string }[]; // each `name@version`
   allowed_changes: ("system_prompt" | "model")[];
-  required_consecutive_greens: number;
-  max_runs: number;
+  n?: number;
+  k?: number;
+  target: string; // a decimal from 0 to 1, including the default of 1
+  max_experiments: number;
   budget_usd: string; // a decimal string, as the backend sends money
 };
 
 // - `dashboardOrigin`: the Evalve backend is at `/evalve` on the origin of the dashboard.
 // - `backendVersion`: `version` of `GET /evalve/health`. The Evalve MCP has a Git tag for each backend version.
-export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion }: { dashboardOrigin: string; backendVersion: string }, parameters: LoopParameters): string {
+export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }: { dashboardOrigin: string; backendVersion: string; n: number; k: number }, parameters: LoopParameters): string {
   const server = new URL("/evalve", dashboardOrigin).href;
+  const modelInstructions = parameters.allowed_changes.includes("model")
+    ? "Find `allowed_models` in the agent project. Confirm each model name with me before starting the Loop, even if you found it in the project."
+    : "Use an empty `allowed_models` list because model changes are disabled.";
   return [
     "Run this Evalve Loop from the root of the agent project. Use only the `evalve_*` tools of the Evalve MCP to run it.",
     "",
-    "Loop parameters",
+    `Loop parameters (${n} Runs per Experiment, reliability across ${k} ${k === 1 ? "attempt" : "attempts"})`,
     "",
     "```json",
     JSON.stringify(parameters, null, 2),
     "```",
     "",
-    "Find `tool_policy`, the `params` and `connection_id` of each evaluator, `allowed_models`, `agent_version`, `control_model` and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
+    "If `n` or `k` is absent from the JSON, leave it out of the start call so that the backend applies its default. Use the `target` exactly as supplied.",
     "",
-    "Call `evalve_loop_start` with these parameters and the values that you found. Then follow the tool descriptions: call `evalve_loop_status` each minute, and send a change with `evalve_loop_propose_experiment` when the next action is `needs_change`. When the Loop ends, report the outcome and the winning change.",
+    "Find `tool_policy`, the `params` and `connection_id` of each evaluator, `agent_version` and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
+    modelInstructions,
+    "",
+    "`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.",
+    "",
+    "Call `evalve_loop_start` with these parameters and the values that you found. Then follow the tool descriptions: call `evalve_loop_status` each minute, and send a change with `evalve_loop_propose_experiment` when the next action is `needs_change`. When the Loop ends, report the outcome and the Winner or Best Experiment if the backend names one.",
     "",
     "If the `evalve_*` tools are missing, stop and tell me to run these two commands in this project. Then I set `KITARU_API_KEY` and start you again.",
     "",

@@ -4,7 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
-import { scorePercent } from "./loopTarget";
+import { parseTarget, scorePercent } from "./loopTarget";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -57,18 +57,49 @@ export type SetupValues = {
   cohortVersionId: string;
   evaluators: string[]; // the names of the gating evaluators
   changes: ChangeField[];
-  greenRuns: number;
-  maxRuns: number;
+  n: string;
+  k: string;
+  target: string;
+  maxExperiments: string;
   budget: number; // USD
 };
 
-// The problems in the Success and Stopping rules of a new loop. Empty when a loop can run with them.
-export function setupRuleProblems({ greenRuns, maxRuns, budget }: Pick<SetupValues, "greenRuns" | "maxRuns" | "budget">): string[] {
-  const problems: string[] = [];
-  if (!Number.isSafeInteger(greenRuns) || !Number.isSafeInteger(maxRuns) || maxRuns < greenRuns) problems.push("Maximum total runs must be a whole number that is not less than the consecutive green runs.");
-  if (!Number.isFinite(budget) || budget <= 0) problems.push("Enter a loop budget above 0 USD.");
-  return problems;
+export const DEFAULT_RELIABILITY_ATTEMPTS = 3;
+export const DEFAULT_TARGET_PERCENT = "100";
+
+// Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
+function automaticRuns(caseCount: number): number {
+  return caseCount < 10 ? 10 : caseCount <= 50 ? 5 : 3;
 }
+
+function positiveInteger(text: string): number | null {
+  const value = Number(text);
+  return /^\d+$/.test(text.trim()) && Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+export function newLoopRules(values: Pick<SetupValues, "n" | "k" | "target" | "maxExperiments" | "budget">, caseCount: number | null) {
+  const nOverride = values.n.trim() !== "";
+  const kOverride = values.k.trim() !== "";
+  const defaultN = caseCount === null ? null : automaticRuns(caseCount);
+  const n = nOverride ? positiveInteger(values.n) : defaultN;
+  const k = kOverride ? positiveInteger(values.k) : DEFAULT_RELIABILITY_ATTEMPTS;
+  const target = parseTarget(values.target.trim() || DEFAULT_TARGET_PERCENT);
+  const maxExperiments = positiveInteger(values.maxExperiments);
+  const errors = {
+    n: nOverride && n === null ? "Enter a whole number of Runs greater than zero." : null,
+    k: k === null ? "Enter a whole number of reliability attempts greater than zero." : null,
+    compatibility: n !== null && k !== null && n < k
+      ? `Choose at least ${k} Runs per Experiment, or lower the number of reliability attempts.`
+      : null,
+    target: target.error,
+    maxExperiments: maxExperiments === null ? "Enter an Experiment limit of at least 1, as a whole number." : null,
+    budget: !Number.isFinite(values.budget) || values.budget <= 0 ? "Enter a Loop budget above 0 USD." : null,
+  };
+  const maxCompleteRuns = n === null || maxExperiments === null ? null : BigInt(n) * (1n + 2n * BigInt(maxExperiments));
+  return { defaultN, n, k, nOverride, kOverride, target: target.target, maxExperiments, maxCompleteRuns, errors };
+}
+
+export type NewLoopRules = ReturnType<typeof newLoopRules>;
 
 const list = (items: string[] | null | undefined): string[] => (items?.length ? items : [ABSENT]);
 
