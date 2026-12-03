@@ -3,8 +3,8 @@ import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { getCurrentAccount, listExperiments } from "../../../api/client";
-import { getBackendVersion, listAllLoops } from "../../../api/evalve";
-import { evaluatorsQuery } from "../../../lib/queries";
+import { getBackendVersion } from "../../../api/evalve";
+import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
 import { buildEvalveLoopPrompt } from "../../../lib/evalveLoopHandoff";
@@ -42,13 +42,12 @@ export function NewLoopPage() {
   // The install command of the handoff prompt needs the backend version. Without it, Approve is not available.
   const health = useQuery({ queryKey: ["evalve-backend-version"], queryFn: getBackendVersion });
   // The name check: the running Loops of this agent, from each account.
-  const runningLoops = useQuery({ queryKey: ["evalve-loops-all", agentId, { status: "running" }], queryFn: () => listAllLoops(agentId, { status: "running" }) });
+  const runningLoops = useQuery(allLoopsQuery(agentId, { status: "running" }));
   const me = useQuery({ queryKey: ["me"], queryFn: getCurrentAccount });
   const myId = me.data?.id;
   // After the copy, the page waits for the coding agent to start the Loop. There is no time limit.
   const myLoops = useQuery({
-    queryKey: ["evalve-loops-all", agentId, { ownerAccountId: myId }],
-    queryFn: () => listAllLoops(agentId, { ownerAccountId: myId }),
+    ...allLoopsQuery(agentId, { ownerAccountId: myId }),
     enabled: !!myId,
     refetchInterval: approval === "copied" ? POLL_MS : false,
   });
