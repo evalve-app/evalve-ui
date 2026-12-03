@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import type { LoopDetail } from "../../../api/evalve";
@@ -17,19 +17,18 @@ export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy 
   const deadline = wait?.deadline ?? null;
   const now = useNow(1000);
   const elapsed = deadlinePassed(deadline, now);
-  const checkedDeadline = useRef<string | null>(null);
-  const { busy, phase, uncertainty, checkStatus } = control;
+  const { busy, phase, uncertainty, checkedDeadline, checkStatus } = control;
+  // Local zero prompts a status check even when the browser clock is ahead.
+  const needsDeadlineCheck = elapsed && checkedDeadline !== deadline;
   useEffect(() => {
-    if (!elapsed || !deadline || checkedDeadline.current === deadline || busy || cancelBusy) return;
-    checkedDeadline.current = deadline;
-    void checkStatus(true);
-  }, [elapsed, deadline, busy, cancelBusy, checkStatus]);
+    if (needsDeadlineCheck && !busy && !cancelBusy) void checkStatus(deadline);
+  }, [needsDeadlineCheck, deadline, busy, cancelBusy, checkStatus]);
 
   // A completed Control's backend evidence remains here in every later state,
   // independently of whether Kitaru's experiment/results requests succeed.
   if (mean == null || !experiment) return null;
   const awaitingTarget = wait?.kind === "target" && loop.setup.target == null;
-  const needsRecovery = phase === "unknown" && (uncertainty === "expiry" ? elapsed && wait !== null : awaitingTarget);
+  const needsRecovery = phase === "unknown" && (uncertainty === "expiry" ? wait !== null : awaitingTarget);
   const status = targetWaitText(loop);
   return (
     <section className="panel control-target" aria-label="Control Experiment and target">
@@ -56,15 +55,15 @@ export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy 
                 <p className="field-hint">Deadline: {formatDateTime(deadline)}. Setting the target does not restart this wait.</p>
               </>
             ) : null}
-            {phase === "checking" || (elapsed && !needsRecovery) ? <p role="status">Checking Loop status…</p> : null}
+            {phase === "checking" || needsDeadlineCheck ? <p role="status">Checking Loop status…</p> : null}
             {needsRecovery ? (
               <Alert variant="warning" title="We couldn't confirm the Loop's current status">
                 <p>The evidence below is the last known state.</p>
-                <Button variant="outline" onClick={() => void checkStatus(elapsed)} disabled={busy || cancelBusy}>Retry status check</Button>
+                <Button variant="outline" onClick={() => void checkStatus(uncertainty === "expiry" ? deadline : null)} disabled={busy || cancelBusy}>Retry status check</Button>
               </Alert>
             ) : null}
             {awaitingTarget ? canSetTarget(loop, viewer) ? (
-              <TargetForm mean={mean} control={control} disabled={busy || cancelBusy || elapsed || needsRecovery} />
+              <TargetForm mean={mean} control={control} disabled={busy || cancelBusy || needsDeadlineCheck || needsRecovery} />
             ) : <p className="field-hint">{viewer === null ? "Checking the Loop owner…" : "Only the Loop owner can set the target"}</p> : null}
           </div>
         </div>
