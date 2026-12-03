@@ -19,11 +19,12 @@ export type BackendLoopDetail = {
   isLoading: boolean; // the backend has not answered yet
   error: Error | null; // the Loop could not load
   cohortVersionId: string | null;
-  cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load
+  cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load, and when they could not load
+  casesFailed: boolean; // the cases could not load, so the page names each session by its id
 };
 
 // A backend Loop with its results from Kitaru, for the Compare page (sc-652).
-export type BackendLoopData = LoopResults & Omit<BackendLoopDetail, "cases" | "cohortVersionId" | "outcome" | "isLoading" | "error">;
+export type BackendLoopData = LoopResults & Omit<BackendLoopDetail, "cases" | "casesFailed" | "cohortVersionId" | "outcome" | "isLoading" | "error">;
 
 const NO_OUTCOME: LoopOutcome = { kind: "running", title: null, idleDeadline: null };
 
@@ -59,7 +60,7 @@ export function useBackendLoopDetail(loopId: string, opts: { pollPaused?: boolea
   const outcome = useMemo(() => (loop ? detailOutcome(loop) : NO_OUTCOME), [loop]);
   const setup = useMemo(() => (loop ? backendSetup(loop.setup) : null), [loop]);
   const notFound = detail.error instanceof ApiError && detail.error.status === 404;
-  return { loop, setup, outcome, notFound, isLoading: detail.isPending && !notFound, error: notFound ? null : detail.error, cohortVersionId, cases };
+  return { loop, setup, outcome, notFound, isLoading: detail.isPending && !notFound, error: notFound ? null : detail.error, cohortVersionId, cases, casesFailed: sessions.isError };
 }
 
 // The Compare page of a backend Loop: the Loop, with the runs and the results

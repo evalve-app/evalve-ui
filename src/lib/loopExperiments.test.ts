@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { cohortCases, experimentsSection, shownRuns, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, evidenceWarning, experimentsSection, shownRuns, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -435,5 +435,18 @@ describe("the Runs whose evidence the page loads", () => {
   it("loads each Run with a result of each Experiment that shows its Runs", () => {
     expect(shownRuns(l, [1])).toEqual([{ experiment: 1, run: 1 }, { experiment: 1, run: 2 }]);
     expect(shownRuns(l, [2, 0]).map((r) => [r.experiment, r.run])).toEqual([[0, 1], [0, 2], [0, 3], [2, 1], [2, 2], [2, 3]]);
+  });
+});
+
+describe("the warnings of a backend Loop page", () => {
+  it("says that the page shows session ids when the cases of the cohort could not load", () => {
+    expect(casesWarning(true)).toBe("Could not load the names of the cohort's sessions, so the page shows their ids.");
+    expect(casesWarning(false)).toBeNull();
+  });
+
+  it("counts the Runs whose result sessions could not load", () => {
+    expect(evidenceWarning(0)).toBeNull();
+    expect(evidenceWarning(1)).toBe("Could not load the result sessions of 1 Run, so their squares have no links.");
+    expect(evidenceWarning(3)).toBe("Could not load the result sessions of 3 Runs, so their squares have no links.");
   });
 });

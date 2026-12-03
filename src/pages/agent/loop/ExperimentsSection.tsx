@@ -2,7 +2,7 @@ import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "../../../design-system/components";
-import type { EvaluatorColumn, ExperimentRow, ExperimentsView, SessionSquare } from "../../../lib/loopExperiments";
+import { evidenceWarning, type EvaluatorColumn, type ExperimentRow, type ExperimentsView, type SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
 import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
 
@@ -54,11 +54,7 @@ export function ExperimentsSection({
           ))}
         </div>
       ) : null}
-      {evidenceFailed ? (
-        <p className="field-hint field-hint-warning">
-          Could not load the result sessions of {evidenceFailed} {evidenceFailed === 1 ? "Run" : "Runs"}, so their squares have no links.
-        </p>
-      ) : null}
+      {evidenceFailed ? <p className="field-hint field-hint-warning">{evidenceWarning(evidenceFailed)}</p> : null}
       <div className="results-wrap">
         <table className="results-table">
           <thead>

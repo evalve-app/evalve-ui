@@ -9,6 +9,7 @@ import { diffLines, type DiffLine } from "./diff";
 import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
+import { runCount } from "./loopEnd";
 import { experimentName, lapSummary } from "./loops";
 
 type Experiment = LoopDetail["experiments"][number];
@@ -309,8 +310,6 @@ function worseSessions(e: Experiment, ctx: Context): ExperimentDetail["worse"] {
   return { sessions, note: sessions.length ? null : "No session did worse than in the Control Experiment" };
 }
 
-const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
-
 // The cost of each session, as the backend adds it up. The page divides nothing.
 function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
   return inCaseOrder(e.sessions, ctx).map((s) => {
@@ -383,6 +382,16 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
     legend: [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }],
     runLegend: RUN_LEGEND,
   };
+}
+
+// The warning of a page whose cohort sessions could not load: the page names each session by its id.
+export function casesWarning(failed: boolean): string | null {
+  return failed ? "Could not load the names of the cohort's sessions, so the page shows their ids." : null;
+}
+
+// The warning of the Experiments section when the evidence of `failed` Runs could not load.
+export function evidenceWarning(failed: number): string | null {
+  return failed ? `Could not load the result sessions of ${runCount(failed)}, so their squares have no links.` : null;
 }
 
 // The Runs whose evidence the page loads: each Run with a result of each
