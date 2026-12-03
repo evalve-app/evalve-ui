@@ -120,8 +120,12 @@ export type EvalveSetup = {
   evaluators: string[] | null; // each one is "<name>@<version>"
   allowedChanges: string[] | null;
   allowedModels: string[] | null;
-  requiredGreens: number;
+  requiredGreens: number | null;
   maxAttempts: number | null; // the cap on the total number of runs
+  n?: number | null;
+  k?: number;
+  target?: string | null;
+  maxExperiments?: number;
   budgetUsd: string | null; // a decimal string, such as "5.00"
 };
 type EvalveLoop = { requiredGreens: number; setup: EvalveSetup; result: EvalveResult | null };

@@ -39,17 +39,18 @@ export const WAITS_FOR_AGENT = "Waits for the coding agent";
 const AGENT_STARTS_RUN: ReadonlySet<NextAction> = new Set(["start_control", "resume_start", "replay", "retry"]);
 
 function greensDetail(greens: number | null): string {
-  if (greens == null) return "Every case passed.";
+  if (greens == null) return "The Experiment reached the Loop target.";
   return `Every case passed in ${greens} consecutive ${greens === 1 ? "run" : "runs"}.`;
 }
 
 export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
   if (loop.status === "running") {
+    if (loop.nextAction === "needs_target") return { kind: "running", title: "Waiting for your target", idleDeadline: loop.idleDeadline };
     if (loop.nextAction === "needs_change") return { kind: "running", title: WAITS_FOR_CHANGE, idleDeadline: loop.idleDeadline };
     if (loop.nextAction && AGENT_STARTS_RUN.has(loop.nextAction)) return { kind: "running", title: WAITS_FOR_AGENT, idleDeadline: null };
     return { kind: "running", title: null, idleDeadline: null };
   }
-  if (loop.status === "cancelled") return { kind: "canceled", title: loop.outcome === "stopped_by_user" ? "Canceled by the Loop owner" : loop.reason };
+  if (loop.status === "cancelled") return { kind: "canceled", title: loop.outcome === "stopped_idle" ? "Loop stopped: the wait limit expired" : loop.outcome === "stopped_by_user" ? "Canceled by the Loop owner" : loop.reason };
   if (loop.status === "failed") return { kind: "failed", title: loop.reason };
 
   const completed = (passed: boolean, lap: number | null, title: string, detail: string): LoopOutcome => ({ kind: "completed", passed, winnerLap: lap, title, detail });
@@ -60,8 +61,8 @@ export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
     }
     case "already_passing":
       return completed(true, 0, passedTitle(0), CONTROL_PASSED_DETAIL);
-    case "max_runs":
-      return completed(false, null, "Run limit reached", "The Loop used all of its runs.");
+    case "max_experiments":
+      return completed(false, null, "Experiment limit reached", "The Loop used all of its changed Experiments.");
     case "budget_reached":
       return completed(false, null, "Budget reached", "The Loop reached its budget.");
     case "stopped_idle":

@@ -53,6 +53,9 @@
   "src/lib/loopStatus.ts": {
     "winner": 3
   },
+  "src/lib/loopTarget.test.ts": {
+    "winner": 1
+  },
   "src/lib/loops.test.ts": {
     "winner": 7,
     "round 0": 8,
@@ -90,6 +93,9 @@
   },
   "src/pages/agent/loop/CaseCell.tsx": {
     "trial": 2
+  },
+  "src/pages/agent/loop/ControlTargetSection.tsx": {
+    "baseline session": 1
   },
   "src/pages/agent/loop/LapViews.tsx": {
     "winner": 11,

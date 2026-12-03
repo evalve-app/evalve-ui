@@ -1,5 +1,5 @@
 import { listAgents, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
-import { getLoop } from "../api/evalve";
+import { getLoop, getLoopRun } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
 // Queries that more than one page uses. Every caller takes its options from
@@ -24,7 +24,12 @@ export const workersQuery = () => ({ queryKey: ["workers"], queryFn: listWorkers
 
 // One backend Loop. The Loop page reads it, and "Cancel Loop" puts its answer here.
 // API: GET /evalve/v1/loops/{loop_id}
-export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId], queryFn: () => getLoop(loopId) });
+export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId], queryFn: ({ signal }: { signal: AbortSignal }) => getLoop(loopId, signal) });
+
+export const loopRunQuery = (loopId: string, experiment: number, run: number) => ({
+  queryKey: ["evalve-loop-run", loopId, experiment, run],
+  queryFn: ({ signal }: { signal: AbortSignal }) => getLoopRun(loopId, experiment, run, signal),
+});
 
 // The start of the key of each Loop list (LoopListTab.tsx). After "Cancel
 // Loop", each list with this start reads its data again.

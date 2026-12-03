@@ -43,6 +43,7 @@ function combineExperiments(results: UseQueryResult<Experiment>[]) {
 export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPaused?: boolean }): BackendLoopData {
   const detail = useQuery({
     ...loopQuery(loopId),
+    enabled: !opts.pollPaused,
     refetchInterval: (q) => (!opts.pollPaused && q.state.data?.status === "running" ? LOOP_POLL_MS : false),
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
   });
