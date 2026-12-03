@@ -2,7 +2,7 @@ import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "../../../design-system/components";
-import type { EvaluatorColumn, ExperimentRow, ExperimentsView, SessionSquare } from "../../../lib/loopExperiments";
+import { evidenceWarning, type EvaluatorColumn, type ExperimentRow, type ExperimentsView, type SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
 import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
 
@@ -54,11 +54,7 @@ export function ExperimentsSection({
           ))}
         </div>
       ) : null}
-      {evidenceFailed ? (
-        <p className="field-hint field-hint-warning">
-          Could not load the result sessions of {evidenceFailed} {evidenceFailed === 1 ? "Run" : "Runs"}, so their squares have no links.
-        </p>
-      ) : null}
+      {evidenceFailed ? <p className="field-hint field-hint-warning">{evidenceWarning(evidenceFailed)}</p> : null}
       <div className="results-wrap">
         <table className="results-table">
           <thead>
@@ -145,7 +141,7 @@ export function ExperimentsSection({
         </table>
       </div>
       <p className="rs-footer">
-        "Show detail" shows the model and the prompt of the Experiment against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
+        "Show detail" shows the field that the Experiment changed, its model and its prompt against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
       </p>
     </section>
   );

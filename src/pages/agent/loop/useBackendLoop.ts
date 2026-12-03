@@ -19,11 +19,12 @@ export type BackendLoopDetail = {
   isLoading: boolean; // the backend has not answered yet
   error: Error | null; // the Loop could not load
   cohortVersionId: string | null;
-  cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load
+  cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load, and when they could not load
+  casesFailed: boolean; // the cases could not load, so the page names each session by its id
 };
 
 // A backend Loop with its results from Kitaru, for the Compare page (sc-652).
-export type BackendLoopData = LoopResults & Omit<BackendLoopDetail, "cases" | "cohortVersionId" | "outcome" | "isLoading" | "error">;
+export type BackendLoopData = LoopResults & Omit<BackendLoopDetail, "cases" | "casesFailed" | "cohortVersionId" | "outcome" | "isLoading" | "error">;
 
 const NO_OUTCOME: LoopOutcome = { kind: "running", title: null, idleDeadline: null };
 
@@ -59,15 +60,15 @@ export function useBackendLoopDetail(loopId: string, opts: { pollPaused?: boolea
   const outcome = useMemo(() => (loop ? detailOutcome(loop) : NO_OUTCOME), [loop]);
   const setup = useMemo(() => (loop ? backendSetup(loop.setup) : null), [loop]);
   const notFound = detail.error instanceof ApiError && detail.error.status === 404;
-  return { loop, setup, outcome, notFound, isLoading: detail.isPending && !notFound, error: notFound ? null : detail.error, cohortVersionId, cases };
+  return { loop, setup, outcome, notFound, isLoading: detail.isPending && !notFound, error: notFound ? null : detail.error, cohortVersionId, cases, casesFailed: sessions.isError };
 }
 
 // The Compare page of a backend Loop: the Loop, with the runs and the results
 // of its Experiments from Kitaru. The Kitaru experiments are the ones that the
 // backend names. While the Loop runs, the page polls the backend and the runs.
 export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPaused?: boolean }): BackendLoopData {
-  const base = useBackendLoopDetail(loopId, opts);
-  const { loop, outcome, notFound } = base;
+  const backend = useBackendLoopDetail(loopId, opts);
+  const { loop, outcome, notFound } = backend;
   const status = loop?.status;
   const pollMs = status === "running" ? LOOP_POLL_MS : false;
 
@@ -109,8 +110,8 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
 
   const results = useLoopResults({
     experiments: ordered,
-    experimentsPending: base.isLoading || experiments.pending,
-    experimentsError: (base.error ?? experiments.error) as Error | null,
+    experimentsPending: backend.isLoading || experiments.pending,
+    experimentsError: (backend.error ?? experiments.error) as Error | null,
     lapLimit: opts.lapLimit,
     criteria: null,
     gatingEvaluators,
@@ -121,10 +122,10 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
   return {
     ...results,
     totalLaps: loop?.experiments.length ?? 0,
-    cohortVersionId: base.cohortVersionId ?? results.cohortVersionId,
+    cohortVersionId: backend.cohortVersionId ?? results.cohortVersionId,
     isLoading: results.isLoading && !notFound,
     loop,
-    setup: base.setup,
+    setup: backend.setup,
     notFound,
   };
 }

@@ -5,11 +5,12 @@
 // the order of the cases. The Skill Loop keeps its Results table (`resultsTable`
 // in loopResults.ts).
 import type { LoopDetail, RunDetail } from "../api/evalve";
-import { diffLines, type DiffLine } from "./diff";
+import { promptDiff, type PromptDiffLine } from "./diff";
 import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
-import { experimentName, lapSummary } from "./loops";
+import { runCount } from "./loopEnd";
+import { CHANGE_FIELD_LABELS, experimentName, lapSummary, type ChangeField } from "./loops";
 
 type Experiment = LoopDetail["experiments"][number];
 type Session = Experiment["sessions"][number];
@@ -58,14 +59,10 @@ export type RunRow = {
   evaluators: EvaluatorColumn[]; // one for each gating evaluator
 };
 
-// One line of the prompt of an Experiment, in its diff against the base. A
-// removed line has no new number, an added line has no old number.
-export type PromptLine = { kind: DiffLine["kind"]; oldNumber: number | null; newNumber: number | null; sign: "+" | "−" | " "; text: string };
-
 // The prompt of an Experiment, against the prompt of its base.
 export type DetailPrompt =
   // `countLine` gives the numbers of added, removed and unchanged lines.
-  | { kind: "diff"; lines: PromptLine[]; countLine: string }
+  | { kind: "diff"; lines: PromptDiffLine[]; countLine: string }
   // The prompt with no diff: the Control Experiment's, one that did not change,
   // or one whose base prompt is not known. `note` says why there is no diff.
   | { kind: "full"; text: string; note: string | null }
@@ -123,7 +120,7 @@ type Context = {
   evaluators: string[]; // the refs of the gating evaluators, "name@version", with the removed ones
   removed: Set<string>; // the refs of the evaluators removed after the Control Experiment
   resultSessions: (experiment: number, run: number) => Map<string, string | null>; // empty until the evidence of the Run loads
-  base: number | null; // the Experiment that gets the Base tag; null once the Loop ended
+  baseTagged: number | null; // the Experiment that gets the Base tag; null once the Loop ended
   experiment: (n: number) => Experiment | undefined; // an Experiment of the Loop by its number
 };
 
@@ -146,7 +143,9 @@ const GROUP: Record<NonNullable<Session["group"]>, { state: SessionSquareState; 
 const NOT_COUNTED = { state: "not-counted", label: "Not counted" } as const;
 const NO_GROUP = { state: "no-group", label: "No group yet" } as const;
 
-const EDIT_LABEL: Record<string, string> = { system_prompt: "System prompt", model: "Model" };
+// The fields that the detail shows, and so the fields that an edit label names.
+const EDIT_FIELDS = ["system_prompt", "model"] as const satisfies readonly ChangeField[];
+type EditField = (typeof EDIT_FIELDS)[number];
 
 const BASE_TAG = { label: "Base", title: "The next change builds on this Experiment" };
 
@@ -179,9 +178,12 @@ function sessionSquare(s: Session, ctx: Context): SessionSquare {
   return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)}: ${label}` };
 }
 
-// The sessions of an Experiment in case order. The backend gives the cohort
-// order, which a stable sort keeps for the sessions with no case.
-const inCaseOrder = (sessions: Session[], ctx: Context) => [...sessions].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+// Sessions in case order; `id` gives the session of an item. The backend gives
+// the cohort order, which a stable sort keeps for the sessions with no case.
+function inCaseOrder<T>(items: readonly T[], ctx: Context, id: (item: T) => string): T[] {
+  return [...items].sort((a, b) => ctx.casePlace(id(a)) - ctx.casePlace(id(b)));
+}
+const sessionId = (s: { session_id: string }) => s.session_id;
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
@@ -213,7 +215,7 @@ const RUN_LEGEND: ExperimentsView["runLegend"] = [
 // The column of each gating evaluator in one Run of Experiment `e`. An
 // evaluator removed after the Control Experiment did not run in a later Experiment.
 function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[] {
-  const sessions = [...(r.result?.sessions ?? [])].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+  const sessions = inCaseOrder(r.result?.sessions ?? [], ctx, sessionId);
   const links = ctx.resultSessions(e.number, r.number);
   return ctx.evaluators.map((ref) => {
     const column = { ref, name: ref.split("@")[0] };
@@ -224,12 +226,12 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
 
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
 function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
-  const base = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
+  const common = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
   const res = r.result;
-  if (!res) return { ...base, text: "Running", detail: null };
-  if (res.outcome === "complete") return { ...base, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
+  if (!res) return { ...common, text: "Running", detail: null };
+  if (res.outcome === "complete") return { ...common, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
   const detail = res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null);
-  return { ...base, text: "Incomplete", detail };
+  return { ...common, text: "Incomplete", detail };
 }
 
 // The Run rows of an Experiment, in number order. An incomplete Run gets a
@@ -245,41 +247,34 @@ function runRows(e: Experiment, ctx: Context): RunRow[] {
     });
 }
 
-// The field that the Experiment changed, from its proposed edit, or from its
-// override for an older Experiment that has no proposed edit (sc-614).
-function editLabel(e: Experiment): ExperimentDetail["edit"] {
-  if (e.number === 0) return null;
-  const edit = e.proposed_edit ?? e.override;
-  const keys = Object.keys(edit).filter((k) => EDIT_LABEL[k]);
-  if (!keys.length) return null;
-  return { label: keys.map((k) => EDIT_LABEL[k]).join(" and "), title: edit.model ?? null };
+// The prompt and the model with which an Experiment ran. Null when the backend does not know it.
+type RanWith = Record<EditField, string | null>;
+
+// The field that the Experiment changed, from its proposed edit. An older
+// Experiment has no proposed edit (sc-614): its override gives both fields
+// after a later change, so the label names each field of the override that
+// differs from what the base ran with.
+function editLabel(e: Experiment, before: RanWith): ExperimentDetail["edit"] {
+  const fields = e.proposed_edit
+    ? EDIT_FIELDS.filter((f) => e.proposed_edit?.[f] != null)
+    : EDIT_FIELDS.filter((f) => e.override[f] != null && e.override[f] !== before[f]);
+  if (!fields.length) return null;
+  const model = fields.includes("model") ? ((e.proposed_edit ?? e.override).model ?? null) : null;
+  return { label: fields.map((f) => CHANGE_FIELD_LABELS[f]).join(" and "), title: model };
 }
 
-// The prompt and the model with which an Experiment ran: its override, or the
-// Control Experiment's prompt and model from the Loop settings for the Control
-// Experiment and for a field that the override does not give. Null when the
-// backend does not know it.
-function ranWith(e: Experiment | undefined, ctx: Context): { prompt: string | null; model: string | null } {
-  const override = e && e.number !== 0 ? e.override : {};
-  const { control_prompt, control_model } = ctx.loop.setup;
-  return { prompt: override.system_prompt ?? control_prompt ?? null, model: override.model ?? control_model ?? null };
-}
-
-// A final newline ends the last line. It is not one more empty line.
-const withoutFinalNewline = (text: string) => (text.endsWith("\n") ? text.slice(0, -1) : text);
-
-// The full prompt, with its diff against the prompt of the base.
-function promptDiff(before: string, after: string): DetailPrompt {
-  let oldNumber = 0;
-  let newNumber = 0;
-  const lines = diffLines(withoutFinalNewline(before), withoutFinalNewline(after)).map((l): PromptLine => {
-    if (l.kind === "add") return { kind: l.kind, oldNumber: null, newNumber: ++newNumber, sign: "+", text: l.text };
-    if (l.kind === "del") return { kind: l.kind, oldNumber: ++oldNumber, newNumber: null, sign: "−", text: l.text };
-    return { kind: l.kind, oldNumber: ++oldNumber, newNumber: ++newNumber, sign: " ", text: l.text };
-  });
-  const count = (kind: DiffLine["kind"]) => lines.filter((l) => l.kind === kind).length;
-  const added = count("add");
-  return { kind: "diff", lines, countLine: `${added} ${added === 1 ? "line" : "lines"} added · ${count("del")} removed · ${count("same")} unchanged` };
+// What an Experiment ran with: its override, and for a field that the
+// override does not give, what its base ran with, along the base chain. The
+// Control Experiment ran with the Control prompt and Control model of the
+// Loop settings. A base always has a lower number, which ends the chain.
+function ranWith(number: number, ctx: Context): RanWith {
+  if (number === 0) return { system_prompt: ctx.loop.setup.control_prompt ?? null, model: ctx.loop.setup.control_model ?? null };
+  const e = ctx.experiment(number);
+  if (!e) return { system_prompt: null, model: null };
+  const base = e.base_experiment != null && e.base_experiment < number ? e.base_experiment : 0;
+  const missing = EDIT_FIELDS.some((f) => e.override[f] == null);
+  const before = missing ? ranWith(base, ctx) : null;
+  return { system_prompt: e.override.system_prompt ?? before?.system_prompt ?? null, model: e.override.model ?? before?.model ?? null };
 }
 
 const NO_CONTROL_PROMPT = "The Control Experiment's prompt is not known yet";
@@ -291,7 +286,8 @@ function detailPrompt(after: string | null, before: string | null | undefined): 
   if (before === undefined) return { kind: "full", text: after, note: null };
   if (before == null) return { kind: "full", text: after, note: NO_CONTROL_PROMPT };
   if (before === after) return { kind: "full", text: after, note: "The same prompt as the base" };
-  return promptDiff(before, after);
+  const { lines, countLine } = promptDiff(before, after);
+  return { kind: "diff", lines, countLine };
 }
 
 // The model of an Experiment, with the model of its base when it changed.
@@ -305,15 +301,13 @@ function detailModel(after: string | null, before: string | null | undefined): s
 function worseSessions(e: Experiment, ctx: Context): ExperimentDetail["worse"] {
   if (e.number === 0) return null;
   if (e.worse_sessions == null) return { sessions: [], note: ctx.n == null ? "Not known yet" : `Known after the first ${ctx.n} complete Runs` };
-  const sessions = [...e.worse_sessions].sort((a, b) => ctx.casePlace(a) - ctx.casePlace(b)).map(ctx.caseName);
+  const sessions = inCaseOrder(e.worse_sessions, ctx, (id) => id).map(ctx.caseName);
   return { sessions, note: sessions.length ? null : "No session did worse than in the Control Experiment" };
 }
 
-const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
-
 // The cost of each session, as the backend adds it up. The page divides nothing.
 function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
-  return inCaseOrder(e.sessions, ctx).map((s) => {
+  return inCaseOrder(e.sessions, ctx, sessionId).map((s) => {
     const own = `${formatCost(s.cost_usd)} · ${runCount(s.cost_runs)}`;
     const text = e.number === 0 ? own : `${own} | Control ${formatCost(s.control_cost_usd)} · ${runCount(s.control_cost_runs)}`;
     return { sessionId: s.session_id, name: ctx.caseName(s.session_id), text };
@@ -323,11 +317,11 @@ function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
 // The detail of one Experiment. Its base is an Experiment of the Loop, or the
 // Control Experiment, whose prompt and model come from the Loop settings.
 function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
-  const now = ranWith(e, ctx);
-  const before = e.number === 0 ? undefined : ranWith(ctx.experiment(e.base_experiment ?? 0), ctx);
+  const now = ranWith(e.number, ctx);
+  const before = e.number === 0 ? undefined : ranWith(e.base_experiment ?? 0, ctx);
   return {
-    edit: editLabel(e),
-    prompt: detailPrompt(now.prompt, before?.prompt),
+    edit: before ? editLabel(e, before) : null,
+    prompt: detailPrompt(now.system_prompt, before?.system_prompt),
     model: detailModel(now.model, before?.model),
     worse: worseSessions(e, ctx),
     costs: sessionCosts(e, ctx),
@@ -346,12 +340,15 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
     badge: badge(e),
     winner: e.state === "passed",
-    baseTag: e.number === ctx.base ? BASE_TAG : null,
-    sessions: inCaseOrder(e.sessions, ctx).map((s) => sessionSquare(s, ctx)),
+    baseTag: e.number === ctx.baseTagged ? BASE_TAG : null,
+    sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
     runs: runRows(e, ctx),
     detail: experimentDetail(e, ctx),
   };
 }
+
+// The key of one Run of one Experiment, for a map.
+const runKey = (experiment: number, run: number) => `${experiment}:${run}`;
 
 // The view model of the Experiments section of a backend Loop.
 export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsInput): ExperimentsView {
@@ -363,7 +360,7 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   const removed = (loop.experiments.find((e) => e.number === 0)?.removed_evaluators ?? []).map((r) => r.evaluator);
   // The result session of each session in a Run, from its evidence. A session with two replays keeps the first.
   const resultSessions = new Map(
-    evidence.map((d) => [`${d.experiment_number}:${d.number}`, new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
+    evidence.map((d) => [runKey(d.experiment_number, d.number), new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
   );
   // While the Loop runs, the next change builds on the best Experiment, or on the Control Experiment when no Experiment did better.
   const ctx: Context = {
@@ -373,8 +370,8 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
     n,
     evaluators: [...gating, ...removed.filter((ref) => !gating.includes(ref))],
     removed: new Set(removed),
-    resultSessions: (experiment, run) => resultSessions.get(`${experiment}:${run}`) ?? new Map(),
-    base: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
+    resultSessions: (experiment, run) => resultSessions.get(runKey(experiment, run)) ?? new Map(),
+    baseTagged: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
     experiment: (number) => loop.experiments.find((e) => e.number === number),
   };
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);
@@ -383,6 +380,16 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
     legend: [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }],
     runLegend: RUN_LEGEND,
   };
+}
+
+// The warning of a page whose cohort sessions could not load: the page names each session by its id.
+export function casesWarning(failed: boolean): string | null {
+  return failed ? "Could not load the names of the cohort's sessions, so the page shows their ids." : null;
+}
+
+// The warning of the Experiments section when the evidence of `failed` Runs could not load.
+export function evidenceWarning(failed: number): string | null {
+  return failed ? `Could not load the result sessions of ${runCount(failed)}, so their squares have no links.` : null;
 }
 
 // The Runs whose evidence the page loads: each Run with a result of each

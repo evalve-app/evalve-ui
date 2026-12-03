@@ -41,13 +41,13 @@ export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy 
       <div className="control-target-body">
         <div className="control-target-overview">
           <div>
-            <span className="field-label">Starting score</span>
+            <span className="field-label">Control Experiment's mean pass^k</span>
             <p className="control-target-score">{meanText(mean)}</p>
             <p className="field-hint">Mean pass^{loop.setup.k}: measures passing consistently across {loop.setup.k} Runs, averaged across sessions. Higher is better. Sessions with no applicable evaluator are excluded.</p>
           </div>
           <div>
             {status ? <p className="control-target-action" role="status">{status}</p> : null}
-            {loop.setup.target != null ? <p>Target score: <strong>{meanText(loop.setup.target)}</strong></p> : null}
+            {loop.setup.target != null ? <p>Target: <strong>{meanText(loop.setup.target)}</strong></p> : null}
             {deadline && loop.status === "running" ? (
               <>
                 <p className="field-hint">{wait?.kind === "target" ? "Time left to set the target and submit the first change" : "Time left to submit the first change"}</p>
@@ -82,7 +82,7 @@ function TargetForm({ mean, control, disabled }: { mean: string; control: LoopTa
   };
   return (
     <form className="control-target-form" onSubmit={submit} noValidate>
-      <label className="field-label" htmlFor={id}>Target score</label>
+      <label className="field-label" htmlFor={id}>Target</label>
       <div className="control-target-input">
         <Input id={id} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} disabled={disabled} aria-describedby={`${id}-help${control.problem ? ` ${id}-error` : ""}`} invalid={!!control.problem} autoComplete="off" />
         <Button type="submit" disabled={disabled}>{control.phase === "saving" ? "Saving…" : "Set target"}</Button>
@@ -116,7 +116,7 @@ function ControlSessions({ loopId, experiment, cases }: { loopId: string; experi
             })}
             {excluded.length ? (
               <tbody className="muted">
-                <tr><th scope="rowgroup" colSpan={3}>Not included in score · {excluded.length}</th></tr>
+                <tr><th scope="rowgroup" colSpan={3}>Not included in the mean · {excluded.length}</th></tr>
                 {excluded.map((session) => <SessionRow key={session.session_id} loopId={loopId} experiment={experiment} session={session} name={names.get(session.session_id)} />)}
               </tbody>
             ) : null}

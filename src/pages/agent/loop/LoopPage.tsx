@@ -11,7 +11,7 @@ import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopEnd } from "../../../lib/loopEnd";
-import { experimentsSection } from "../../../lib/loopExperiments";
+import { casesWarning, experimentsSection } from "../../../lib/loopExperiments";
 import { loopOutcomeText, type LoopOutcome } from "../../../lib/loopStatus";
 import { targetWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
@@ -58,6 +58,8 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
     () => (detail && !preview ? experimentsSection({ loop: detail, cases: loop.cases, evidence: evidence.details }) : null),
     [detail, preview, loop.cases, evidence.details],
   );
+  // Without the cases, each part of the page names a session by its id.
+  const casesNote = casesWarning(loop.casesFailed);
   // The name of a session of the cohort, for the sessions that did worse. The id while the cases load.
   const sessionName = (id: string) => loop.cases.find((c) => c.id === id)?.name ?? id;
   // False when the Loop ends, so the button, the question and the alert go away together.
@@ -120,6 +122,8 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
           {loop.error.message}
         </Alert>
       ) : null}
+
+      {detail && casesNote ? <p className="field-hint field-hint-warning">{casesNote}</p> : null}
 
       {detail && !experiments?.rows.length ? (
         <div className="empty-state">

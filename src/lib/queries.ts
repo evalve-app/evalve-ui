@@ -1,5 +1,5 @@
 import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
-import { getLoop, getLoopRun } from "../api/evalve";
+import { getLoop, getLoopRun, listAllLoops } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
 // Queries that more than one page uses. Every caller takes its options from
@@ -33,6 +33,15 @@ export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId
 export const loopRunQuery = (loopId: string, experiment: number, run: number) => ({
   queryKey: ["evalve-loop-run", loopId, experiment, run],
   queryFn: ({ signal }: { signal: AbortSignal }) => getLoopRun(loopId, experiment, run, signal),
+});
+
+// Every backend Loop of one agent, from each page of the list. `opts` narrows
+// it to one owner or one status. The Experiments tab reads it for the Loop
+// names, and the New Loop page for the name check and to find the Loop it started.
+// API: GET /evalve/v1/loops
+export const allLoopsQuery = (agentId: string, opts: Parameters<typeof listAllLoops>[1] = {}) => ({
+  queryKey: ["evalve-loops-all", agentId, opts],
+  queryFn: () => listAllLoops(agentId, opts),
 });
 
 // The start of the key of each Loop list (LoopListTab.tsx). After "Cancel

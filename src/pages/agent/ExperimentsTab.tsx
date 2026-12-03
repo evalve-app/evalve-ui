@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronDown, FlaskConical, RefreshCw, Search } from "lucide-react";
 import { listExperimentRuns, listExperiments, type Experiment, type ExperimentRun } from "../../api/client";
-import { listAllLoops } from "../../api/evalve";
 import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { formatCost, formatDateTime, formatPercent, formatRelative } from "../../lib/format";
 import { changedFields } from "../../lib/experiments";
@@ -12,6 +11,7 @@ import { CONTROL_DELTA_TITLE, controlDeltaPoints, COST_NOT_LOADED, REPLAY_COST_T
 import { runStatus } from "../../lib/loopResults";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
 import { runCostQuery } from "../../lib/runCostQuery";
+import { allLoopsQuery } from "../../lib/queries";
 import { Delta, PassRate } from "./PassRate";
 import { useEmptyPreview } from "../../lib/emptyPreview";
 
@@ -49,7 +49,7 @@ export function ExperimentsTab() {
   });
 
   // Without the Loop list (it loads, or it failed), a backend Loop shows the start of its id.
-  const loops = useQuery({ queryKey: ["evalve-loops-all", agentId, {}], queryFn: () => listAllLoops(agentId) });
+  const loops = useQuery(allLoopsQuery(agentId));
 
   const labels = useMemo(() => experimentLabels(experiments.data ?? [], loops.data), [experiments.data, loops.data]);
   const controls = useMemo(() => controlExperiments(labels), [labels]);
