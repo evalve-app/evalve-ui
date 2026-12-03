@@ -95,6 +95,12 @@ describe("the Experiment rows of a backend Loop", () => {
     expect(rows.map((r) => r.winner)).toEqual([false, false, true]);
   });
 
+  it("marks the Control Experiment as the winner when the Loop ends as already passing", () => {
+    // The backend keeps a finished Control Experiment `complete`, even when it met the target.
+    expect(row(loop([experiment(0, { state: "complete" })], { outcome: "already_passing" }), 0).winner).toBe(true);
+    expect(row(loop([experiment(0, { state: "complete" })]), 0).winner).toBe(false);
+  });
+
   it('gives the Control Experiment no "Below target" badge', () => {
     expect(row(loop([experiment(0, { state: "complete" })]), 0).badge).toBeNull();
     expect(row(loop([experiment(0, { state: "running" })], { status: "running" }), 0).badge?.label).toBe("Running");

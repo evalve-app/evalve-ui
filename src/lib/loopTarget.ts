@@ -76,6 +76,13 @@ export const FIRST_CHANGE_TEXT = "Waiting for the coding agent's first change";
 export const WAIT_EXPIRED_TEXT = "Loop stopped: the wait limit expired";
 export const ALREADY_PASSING_TEXT = "The Control Experiment already met the target";
 
+// The complete Runs of the Control Experiment, in order. Together they decide
+// which evaluations count in each Run of the Loop, so the backend changes the
+// evidence of a Run each time this list grows (`counted_evaluators`).
+export function completeRuns(control: ControlExperiment | null): ControlExperiment["runs"] {
+  return control?.runs.filter((run) => run.result?.outcome === "complete") ?? [];
+}
+
 // A running Loop that waits for the coding agent to submit the change of
 // Experiment 1, with the backend's deadline for it. Null in every other state.
 export function firstChangeWait(loop: Pick<LoopDetail, "status" | "next" | "needs">): { deadline: string | null } | null {

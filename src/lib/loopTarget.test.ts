@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { boundedRequest, controlExperiment, controlView, deadlinePassed, evaluatorVerdict, firstChangeWait, reachesAfterRounding, meanDecimal, roundingNote, timeLeft } from "./loopTarget";
+import { boundedRequest, completeRuns, controlExperiment, controlView, deadlinePassed, evaluatorVerdict, firstChangeWait, reachesAfterRounding, meanDecimal, roundingNote, timeLeft } from "./loopTarget";
 
 const DEADLINE = "2026-12-04T12:00:00Z";
 const firstChange = { experiment: 1, idle_deadline: DEADLINE } as LoopDetail["needs"];
@@ -179,5 +179,18 @@ describe("Control evaluator labels", () => {
     expect(evaluatorVerdict({ counts: true, passed: null })).toBe("N/A");
     expect(evaluatorVerdict({ passed: true })).toBe("Passed");
     expect(evaluatorVerdict({ passed: false })).toBe("Failed");
+  });
+});
+
+describe("the complete Runs of the Control Experiment", () => {
+  const withRuns = (...outcomes: ("complete" | "incomplete" | null)[]) =>
+    ({ ...control("0.6"), runs: outcomes.map((outcome, i) => ({ number: i + 1, result: outcome ? { outcome } : null })) }) as unknown as LoopDetail["experiments"][number];
+
+  it("keeps only the Runs with a complete result, which decide what counts in the evidence of every Run", () => {
+    expect(completeRuns(withRuns("complete", "incomplete", null, "complete")).map((run) => run.number)).toEqual([1, 4]);
+  });
+
+  it("is empty before the Control Experiment", () => {
+    expect(completeRuns(null)).toEqual([]);
   });
 });

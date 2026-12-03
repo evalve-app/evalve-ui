@@ -4,7 +4,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button } from "../../../design-system/components";
 import { formatDateTime } from "../../../lib/format";
-import { controlExperiment, controlView, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
+import { completeRuns, controlExperiment, controlView, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
 import { loopRunQuery } from "../../../lib/queries";
 import { useNow } from "../../../lib/useNow";
 import type { CaseInfo } from "./useLoopResults";
@@ -119,8 +119,8 @@ function SessionRow({ loopId, experiment, session, name }: { loopId: string; exp
 }
 
 function ControlEvaluators({ loopId, experiment, sessionId }: { loopId: string; experiment: ControlExperiment; sessionId: string }) {
-  const runs = experiment.runs.filter((run) => run.result?.outcome === "complete");
-  const results = useQueries({ queries: runs.map((run) => ({ ...loopRunQuery(loopId, 0, run.number), staleTime: Infinity, retry: false })) });
+  const runs = completeRuns(experiment);
+  const results = useQueries({ queries: runs.map((run) => ({ ...loopRunQuery(loopId, 0, run.number, runs.length), retry: false })) });
   return (
     <div className="control-target-evaluators">
       {results.map((result, index) => {

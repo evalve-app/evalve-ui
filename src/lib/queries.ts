@@ -1,3 +1,4 @@
+import { keepPreviousData } from "@tanstack/react-query";
 import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
 import { getLoop, getLoopRun, listAllLoops } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
@@ -30,9 +31,17 @@ export const workersQuery = () => ({ queryKey: ["workers"], queryFn: listWorkers
 // API: GET /evalve/v1/loops/{loop_id}
 export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId], queryFn: ({ signal }: { signal: AbortSignal }) => getLoop(loopId, signal) });
 
-export const loopRunQuery = (loopId: string, experiment: number, run: number) => ({
-  queryKey: ["evalve-loop-run", loopId, experiment, run],
+// One Run of a backend Loop, with its evidence. Which evaluations count in it
+// follows the complete Runs of the Control Experiment (`completeRuns` in
+// loopTarget.ts), so their number is in the key: the Run is read again when the
+// Control Experiment collects another Run, and else it does not change.
+// API: GET /evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}
+export const loopRunQuery = (loopId: string, experiment: number, run: number, controlRuns: number) => ({
+  queryKey: ["evalve-loop-run", loopId, experiment, run, controlRuns],
   queryFn: ({ signal }: { signal: AbortSignal }) => getLoopRun(loopId, experiment, run, signal),
+  staleTime: Infinity,
+  // Keep the evidence shown while the new read loads.
+  placeholderData: keepPreviousData,
 });
 
 // Every backend Loop of one agent, from each page of the list. `opts` narrows

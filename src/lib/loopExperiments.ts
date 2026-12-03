@@ -99,7 +99,7 @@ export type ExperimentRow = {
   base: string | null; // "Base: Experiment 1"; null for the Control Experiment
   change: string; // the reason for the change
   badge: ExperimentBadge | null; // null: the Control Experiment that is complete
-  winner: boolean; // the Experiment passed: "★ Winner"
+  winner: boolean; // the Experiment passed, or the Control Experiment of an `already_passing` Loop: "★ Winner"
   baseTag: { label: string; title: string } | null; // while the Loop runs: the next change builds on this Experiment
   sessions: SessionSquare[]; // the "Sessions" column, in case order
   runs: RunRow[]; // what "Show runs" lists, in number order
@@ -345,7 +345,8 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
     base: baseText(e),
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
     badge: badge(e),
-    winner: e.state === "passed",
+    // The backend keeps a finished Control Experiment `complete`, even when it met the target.
+    winner: e.state === "passed" || (e.number === 0 && ctx.loop.outcome === "already_passing"),
     baseTag: e.number === ctx.baseTagged ? BASE_TAG : null,
     sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
     runs: runRows(e, ctx),
