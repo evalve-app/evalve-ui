@@ -4,7 +4,7 @@
 // them into words: it has no rule of its own. Kitaru gives only the names and
 // the order of the cases. The Skill Loop keeps its Results table (`resultsTable`
 // in loopResults.ts).
-import type { LoopDetail } from "../api/evalve";
+import type { LoopDetail, RunDetail } from "../api/evalve";
 import { meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
@@ -13,10 +13,14 @@ import { experimentName, lapSummary } from "./loops";
 type Experiment = LoopDetail["experiments"][number];
 type Session = Experiment["sessions"][number];
 type Run = Experiment["runs"][number];
+type RunSession = NonNullable<Run["result"]>["sessions"][number];
 
 export type ExperimentsInput = {
   loop: LoopDetail;
   cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load
+  // The Runs whose evidence has loaded: the Runs that "Show runs" shows (see `shownRuns`).
+  // Their squares link to the result sessions.
+  evidence?: RunDetail[];
 };
 
 // What the square of a session shows: its group, "not-counted" (grey) when no
@@ -27,8 +31,22 @@ export type SessionSquareState = "pass" | "inconsistent" | "fail" | "not-counted
 // One session of the cohort in one Experiment. `label` names the case and its group.
 export type SessionSquare = { sessionId: string; state: SessionSquareState; label: string };
 
+// What the square of one session and one evaluator in a Run shows.
+export type RunSquareState = "pass" | "fail" | "not-counted" | "unscored";
+
+// One session of the cohort in one Run, for one evaluator. `resultSessionId` is
+// the session of its replay, for the link; null until the evidence of the Run loads.
+export type RunSquare = { sessionId: string; state: RunSquareState; label: string; resultSessionId: string | null };
+
+// The column of one gating evaluator in a Run row.
+export type EvaluatorColumn = {
+  ref: string; // "policy@1", the key of the evaluation
+  name: string; // "policy"
+  removed: string | null; // why the column has no squares
+  squares: RunSquare[]; // in case order
+};
+
 // One Run of an Experiment, in the open row. A Run has no colour (see "Run" in GLOSSARY.md).
-// sc-658 adds the evaluator squares and the links to the result sessions here.
 export type RunRow = {
   number: number;
   name: string; // "Run #1"
@@ -36,6 +54,7 @@ export type RunRow = {
   text: string; // "17 of 20 sessions passed", "Incomplete", or "Running" while the Run has no result
   detail: string | null; // why a Run is incomplete
   confirmation: boolean; // Runs n+1 to 2n: after the first n complete Runs
+  evaluators: EvaluatorColumn[]; // one for each gating evaluator
 };
 
 // What an Experiment opens to show, next to "Show runs". sc-659 adds the
@@ -68,6 +87,7 @@ export type ExperimentRow = {
 export type ExperimentsView = {
   rows: ExperimentRow[]; // in number order
   legend: { state: SessionSquareState; label: string }[];
+  runLegend: { state: RunSquareState; label: string }[]; // the squares of the Run rows
 };
 
 // What the Loop knows that each row needs.
@@ -76,6 +96,9 @@ type Context = {
   caseName: (id: string) => string; // the id while the cases load
   casePlace: (id: string) => number; // the place in case order; a session with no case goes last
   n: number | null; // Runs in a set of an Experiment, from the Loop settings
+  evaluators: string[]; // the refs of the gating evaluators, "name@version", with the removed ones
+  removed: Set<string>; // the refs of the evaluators removed after the Control Experiment
+  resultSessions: (experiment: number, run: number) => Map<string, string | null>; // empty until the evidence of the Run loads
   base: number | null; // the Experiment that gets the Base tag; null once the Loop ended
 };
 
@@ -133,9 +156,46 @@ function sessionSquare(s: Session, ctx: Context): SessionSquare {
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
+// The square of one session and one evaluator in a Run. A session that the Run
+// could not score is hatched in each column, as it made the Run incomplete.
+// Else only an evaluation that counts colours it, and then only a pass is
+// green: an N/A of an evaluator that applies counts as a fail (see "Applies" in GLOSSARY.md).
+function runSquare(s: RunSession, column: { ref: string; name: string }, links: Map<string, string | null>, ctx: Context): RunSquare {
+  const [state, text] = runSquareState(s, s.evaluations[column.ref]);
+  return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)} · ${column.name}: ${text}`, resultSessionId: links.get(s.session_id) ?? null };
+}
+
+function runSquareState(s: RunSession, evaluation: RunSession["evaluations"][string] | undefined): [RunSquareState, string] {
+  if (s.result === "unscored") return ["unscored", "No score"];
+  if (!evaluation?.counts) return ["not-counted", "Not counted"];
+  if (evaluation.passed === true) return ["pass", "Pass"];
+  return ["fail", evaluation.n_a ? "N/A, which counts as a fail" : "Fail"];
+}
+
+const REMOVED = "Removed after the Control Experiment";
+
+const RUN_LEGEND: ExperimentsView["runLegend"] = [
+  { state: "pass", label: "Pass" },
+  { state: "fail", label: "Fail, or N/A where the evaluator applies" },
+  { state: "not-counted", label: "Not counted" },
+  { state: "unscored", label: "No score" },
+];
+
+// The column of each gating evaluator in one Run of Experiment `e`. An
+// evaluator removed after the Control Experiment did not run in a later Experiment.
+function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[] {
+  const sessions = [...(r.result?.sessions ?? [])].sort((a, b) => ctx.casePlace(a.session_id) - ctx.casePlace(b.session_id));
+  const links = ctx.resultSessions(e.number, r.number);
+  return ctx.evaluators.map((ref) => {
+    const column = { ref, name: ref.split("@")[0] };
+    if (e.number !== 0 && ctx.removed.has(ref)) return { ...column, removed: REMOVED, squares: [] };
+    return { ...column, removed: null, squares: sessions.map((s) => runSquare(s, column, links, ctx)) };
+  });
+}
+
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
-function runRow(r: Run, confirmation: boolean): RunRow {
-  const base = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation };
+function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
+  const base = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
   const res = r.result;
   if (!res) return { ...base, text: "Running", detail: null };
   if (res.outcome === "complete") return { ...base, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
@@ -150,7 +210,7 @@ function runRows(e: Experiment, ctx: Context): RunRow[] {
   return [...e.runs]
     .sort((a, b) => a.number - b.number)
     .map((r) => {
-      const row = runRow(r, ctx.n != null && complete >= ctx.n);
+      const row = runRow(e, r, ctx.n != null && complete >= ctx.n, ctx);
       if (r.result?.outcome === "complete") complete += 1;
       return row;
     });
@@ -191,23 +251,44 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
 }
 
 // The view model of the Experiments section of a backend Loop.
-export function experimentsSection({ loop, cases }: ExperimentsInput): ExperimentsView {
+export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsInput): ExperimentsView {
   const names = new Map(cases.map((c) => [c.id, c.name]));
   const places = new Map(cases.map((c, i) => [c.id, i]));
   const n = loop.setup.n ?? null;
+  // The backend takes a removed evaluator out of the Loop settings when the Loop goes on to a change, and reports it on the Control Experiment.
+  const gating = loop.setup.evaluators.map((e) => e.ref);
+  const removed = (loop.experiments.find((e) => e.number === 0)?.removed_evaluators ?? []).map((r) => r.evaluator);
+  // The result session of each session in a Run, from its evidence. A session with two replays keeps the first.
+  const resultSessions = new Map(
+    evidence.map((d) => [`${d.experiment_number}:${d.number}`, new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
+  );
   // While the Loop runs, the next change builds on the best Experiment, or on the Control Experiment when no Experiment did better.
   const ctx: Context = {
     loop,
     caseName: (id) => names.get(id) ?? id,
     casePlace: (id) => places.get(id) ?? cases.length,
     n,
+    evaluators: [...gating, ...removed.filter((ref) => !gating.includes(ref))],
+    removed: new Set(removed),
+    resultSessions: (experiment, run) => resultSessions.get(`${experiment}:${run}`) ?? new Map(),
     base: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
   };
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);
   return {
     rows: experiments.map((e) => experimentRow(e, ctx)),
     legend: [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }],
+    runLegend: RUN_LEGEND,
   };
+}
+
+// The Runs whose evidence the page loads: each Run with a result of each
+// Experiment in `open`, the Experiments that show their Runs. The evidence of a
+// Run comes with its result, so a Run with no result has none to load yet.
+export function shownRuns(loop: LoopDetail, open: number[]): { experiment: number; run: number }[] {
+  return [...loop.experiments]
+    .filter((e) => open.includes(e.number))
+    .sort((a, b) => a.number - b.number)
+    .flatMap((e) => e.runs.filter((r) => r.result).map((r) => ({ experiment: e.number, run: r.number })));
 }
 
 // The cases of the cohort of a backend Loop, from its recorded sessions: in the

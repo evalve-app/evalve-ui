@@ -23,6 +23,12 @@
   "src/lib/experiments.ts": {
     "pass rate": 1
   },
+  "src/lib/loopExperiments.test.ts": {
+    "baseline session": 1
+  },
+  "src/lib/loopExperiments.ts": {
+    "baseline session": 1
+  },
   "src/lib/loopResults.test.ts": {
     "regressed": 2,
     "baseline audit": 1,

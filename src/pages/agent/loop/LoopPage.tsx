@@ -23,6 +23,7 @@ import { SetupCard } from "./SetupCard";
 import { useBackendLoopDetail, type BackendLoopDetail } from "./useBackendLoop";
 import { useCancelLoop } from "./useCancelLoop";
 import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
+import { useRunEvidence } from "./useRunEvidence";
 import { ControlTargetSection } from "./ControlTargetSection";
 import { useLoopTarget } from "./useLoopTarget";
 
@@ -49,8 +50,14 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
   // The poll of the Loop owner takes the Loop lock, which the cancel needs. No poll while the cancel is in progress.
   const loop = useBackendLoopDetail(loopId, { pollPaused: cancel.isPending || target.busy });
   const detail = loop.loop;
+  // The Experiments whose Runs show. The evidence of their Runs loads, for the links of the squares.
+  const [openRuns, setOpenRuns] = useState<number[]>([]);
+  const evidence = useRunEvidence(loopId, detail, openRuns);
   // "Preview empty states" shows the Loop with no Experiments.
-  const experiments = useMemo(() => (detail && !preview ? experimentsSection({ loop: detail, cases: loop.cases }) : null), [detail, preview, loop.cases]);
+  const experiments = useMemo(
+    () => (detail && !preview ? experimentsSection({ loop: detail, cases: loop.cases, evidence: evidence.details }) : null),
+    [detail, preview, loop.cases, evidence.details],
+  );
   // The name of a session of the cohort, for the sessions that did worse. The id while the cases load.
   const sessionName = (id: string) => loop.cases.find((c) => c.id === id)?.name ?? id;
   // False when the Loop ends, so the button, the question and the alert go away together.
@@ -126,7 +133,7 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
 
       {detail && experiments?.rows.length ? (
         <>
-          <ExperimentsSection view={experiments} />
+          <ExperimentsSection view={experiments} open={openRuns} onOpenChange={setOpenRuns} evidenceFailed={evidence.failed} />
           {/* Each ended Loop shows how it ended. A Canceled or Failed Loop says that it did not finish. */}
           <FinalResultsSection view={loopEnd(detail, sessionName)} />
         </>

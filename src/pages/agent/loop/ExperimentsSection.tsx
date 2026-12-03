@@ -1,18 +1,30 @@
-import { Fragment, useState } from "react";
+import { Fragment, type Dispatch, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "../../../design-system/components";
-import type { ExperimentRow, ExperimentsView, SessionSquare } from "../../../lib/loopExperiments";
+import type { EvaluatorColumn, ExperimentRow, ExperimentsView, SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
 
 // The Experiments section of a backend Loop: one row for each Experiment, which
 // opens to one row for each of its Runs. The view model (`experimentsSection`
 // in loopExperiments.ts) makes all the text from the Loop detail. This
 // component only lays it out. A Skill Loop has the Results table (ResultsSection.tsx).
-export function ExperimentsSection({ view }: { view: ExperimentsView }) {
+// `open`: the Experiments whose Runs show; all closed at first. The page keeps
+// it, as it loads the evidence of the Runs that show. `evidenceFailed`: the
+// number of those Runs whose evidence could not load.
+export function ExperimentsSection({
+  view,
+  open,
+  onOpenChange,
+  evidenceFailed,
+}: {
+  view: ExperimentsView;
+  open: number[];
+  onOpenChange: Dispatch<SetStateAction<number[]>>;
+  evidenceFailed: number;
+}) {
   const { agentId = "" } = useParams();
-  const [open, setOpen] = useState<number[]>([]); // the Experiments whose Runs show; all closed at first
-  const toggle = (n: number) => setOpen((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
+  const toggle = (n: number) => onOpenChange((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
 
   return (
     <section className="panel" aria-label="Experiments">
@@ -29,6 +41,20 @@ export function ExperimentsSection({ view }: { view: ExperimentsView }) {
           </span>
         ))}
       </div>
+      {open.length ? (
+        <div className="rs-legend" aria-label="The squares of a Run">
+          {view.runLegend.map((entry) => (
+            <span key={entry.state}>
+              <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {evidenceFailed ? (
+        <p className="field-hint field-hint-warning">
+          Could not load the result sessions of {evidenceFailed} {evidenceFailed === 1 ? "Run" : "Runs"}, so their squares have no links.
+        </p>
+      ) : null}
       <div className="results-wrap">
         <table className="results-table">
           <thead>
@@ -83,11 +109,13 @@ export function ExperimentsSection({ view }: { view: ExperimentsView }) {
                             {run.name}
                             {run.confirmation ? <span className="rs-kind rs-run-tag">Confirmation</span> : null}
                           </td>
-                          <td colSpan={3}>
+                          <td>
                             {run.text}
                             {run.detail ? <p className="rs-run-detail">{run.detail}</p> : null}
                           </td>
-                          <td />
+                          <td colSpan={3}>
+                            <RunEvaluators columns={run.evaluators} />
+                          </td>
                         </tr>
                       ))
                     : null}
@@ -97,7 +125,9 @@ export function ExperimentsSection({ view }: { view: ExperimentsView }) {
           </tbody>
         </table>
       </div>
-      <p className="rs-footer">"Show runs" lists each Run of the Experiment, with how many sessions passed. A session to which no evaluator applies is in neither count.</p>
+      <p className="rs-footer">
+        "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
+      </p>
     </section>
   );
 }
@@ -142,6 +172,38 @@ function Squares({ squares }: { squares: SessionSquare[] }) {
     <div className="rs-squares">
       {squares.map((sq) => (
         <span key={sq.sessionId} className={`rs-square ${sq.state}`} role="img" title={sq.label} aria-label={sq.label} />
+      ))}
+    </div>
+  );
+}
+
+// One column for each gating evaluator of a Run, with one square for each
+// session. A square links to the result session of its replay once the
+// evidence of the Run loads.
+function RunEvaluators({ columns }: { columns: EvaluatorColumn[] }) {
+  return (
+    <div className="rs-run-evaluators">
+      {columns.map((col) => (
+        <div key={col.ref} className="rs-run-evaluator">
+          <span className="rs-run-evaluator-name" title={col.ref}>
+            {col.name}
+          </span>
+          {col.removed ? (
+            <span className="rs-run-detail">{col.removed}</span>
+          ) : col.squares.length ? (
+            <div className="rs-squares">
+              {col.squares.map((sq) =>
+                sq.resultSessionId ? (
+                  <Link key={sq.sessionId} to={`/sessions/${sq.resultSessionId}`} target="_blank" rel="noreferrer" className={`rs-square ${sq.state}`} title={sq.label} aria-label={sq.label} />
+                ) : (
+                  <span key={sq.sessionId} className={`rs-square ${sq.state}`} role="img" title={sq.label} aria-label={sq.label} />
+                ),
+              )}
+            </div>
+          ) : (
+            <span className="muted">—</span>
+          )}
+        </div>
       ))}
     </div>
   );

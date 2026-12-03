@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { cohortCases, experimentsSection } from "./loopExperiments";
+import { cohortCases, experimentsSection, shownRuns, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -155,6 +155,17 @@ describe("the legend of the Experiments section", () => {
   });
 });
 
+describe("the legend of the Run squares", () => {
+  it("names each square of an evaluation", () => {
+    expect(section(loop([experiment(0)])).runLegend).toEqual([
+      { state: "pass", label: "Pass" },
+      { state: "fail", label: "Fail, or N/A where the evaluator applies" },
+      { state: "not-counted", label: "Not counted" },
+      { state: "unscored", label: "No score" },
+    ]);
+  });
+});
+
 describe("the Run rows of an Experiment", () => {
   const runsOf = (runs: Run[], n: number | null = N) => {
     const l = loop([experiment(1, { runs })]);
@@ -221,5 +232,108 @@ describe("the cases of a backend Loop, from the cohort", () => {
       { session: { id: "s2", name: null, number: 2 } },
     ];
     expect(cohortCases(sessions)).toEqual([{ id: "s1", name: "refund-1" }, { id: "s2", name: "#2" }, { id: "s3", name: "refund-3" }]);
+  });
+});
+
+describe("the evaluator squares of a Run", () => {
+  type RunSession = Result["sessions"][number];
+  const evaluation = (passed: boolean | null, over: { counts?: boolean; n_a?: boolean } = {}) => ({ passed, counts: true, n_a: false, ...over });
+  const runSession = (id: string, evaluations: RunSession["evaluations"], over: Partial<RunSession> = {}): RunSession => ({ session_id: id, result: "pass", cost_usd: "0.1", evaluations, ...over });
+  const twoEvaluators = (l: LoopDetail) => ({ ...l, setup: { ...l.setup, evaluators: [{ ref: "policy@1" }, { ref: "tone@2" }] } });
+  const columns = (sessions: RunSession[]) => section(twoEvaluators(loop([experiment(1, { runs: [run(1, result({ sessions }))] })]))).rows[0].runs[0].evaluators;
+  const states = (sessions: RunSession[]) => columns(sessions).map((c) => [c.name, c.squares.map((sq) => [sq.sessionId, sq.state])]);
+
+  it("has one column for each gating evaluator, with a square for each session in case order", () => {
+    const sessions = [runSession("s2", { "policy@1": evaluation(true), "tone@2": evaluation(false) }), runSession("s1", { "policy@1": evaluation(false), "tone@2": evaluation(true) })];
+    expect(columns(sessions).map((c) => [c.ref, c.name, c.removed])).toEqual([["policy@1", "policy", null], ["tone@2", "tone", null]]);
+    expect(states(sessions)).toEqual([
+      ["policy", [["s1", "fail"], ["s2", "pass"]]],
+      ["tone", [["s1", "pass"], ["s2", "fail"]]],
+    ]);
+  });
+
+  it("shows grey for a result that does not count, whatever the evaluator gave", () => {
+    const sessions = [runSession("s1", { "policy@1": evaluation(true, { counts: false }), "tone@2": evaluation(false, { counts: false }) }, { result: "not_counted" })];
+    expect(states(sessions)).toEqual([["policy", [["s1", "not-counted"]]], ["tone", [["s1", "not-counted"]]]]);
+  });
+
+  it("shows red for an N/A of an evaluator that applies, and grey for one that does not", () => {
+    const sessions = [runSession("s1", { "policy@1": evaluation(null, { n_a: true }), "tone@2": evaluation(null, { n_a: true, counts: false }) }, { result: "fail" })];
+    expect(states(sessions)).toEqual([["policy", [["s1", "fail"]]], ["tone", [["s1", "not-counted"]]]]);
+  });
+
+  it("names each square by its case, its evaluator and what the evaluation gave", () => {
+    const sessions = [
+      runSession("s1", { "policy@1": evaluation(true), "tone@2": evaluation(false) }, { result: "fail" }),
+      runSession("s2", { "policy@1": evaluation(null, { n_a: true }), "tone@2": evaluation(true, { counts: false }) }, { result: "fail" }),
+    ];
+    expect(columns(sessions).map((c) => c.squares.map((sq) => sq.label))).toEqual([
+      ["refund-1 · policy: Pass", "refund-2 · policy: N/A, which counts as a fail"],
+      ["refund-1 · tone: Fail", "refund-2 · tone: Not counted"],
+    ]);
+  });
+
+  // A session with two replays has evaluations, but the Run could not score it.
+  it("hatches each square of a session that the Run could not score, whatever the evaluator gave", () => {
+    const sessions = [runSession("s1", {}, { result: "unscored" }), runSession("s2", { "policy@1": evaluation(true), "tone@2": evaluation(false) }, { result: "unscored" })];
+    expect(states(sessions)).toEqual([["policy", [["s1", "unscored"], ["s2", "unscored"]]], ["tone", [["s1", "unscored"], ["s2", "unscored"]]]]);
+    expect(columns(sessions)[0].squares[0].label).toBe("refund-1 · policy: No score");
+  });
+
+  it("has columns with no squares for a Run with no result yet", () => {
+    const l = twoEvaluators(loop([experiment(1, { runs: [run(1, null)] })]));
+    expect(section(l).rows[0].runs[0].evaluators.map((c) => [c.name, c.squares])).toEqual([["policy", []], ["tone", []]]);
+  });
+
+  // The removed evaluator leaves the Loop settings when the Loop goes on to a change.
+  it('shows "Removed after the Control Experiment" and no squares in the column of a removed evaluator after the Control Experiment', () => {
+    const sessions = [runSession("s1", { "policy@1": evaluation(true), "tone@2": evaluation(null, { n_a: true, counts: false }) })];
+    const control = experiment(0, { runs: [run(1, result({ sessions }))], removed_evaluators: [{ evaluator: "tone@2", reason: "It applies to no session." }] });
+    const later = experiment(1, { runs: [run(1, result({ sessions: [runSession("s1", { "policy@1": evaluation(true) })] }))] });
+    const rows = section(loop([control, later])).rows;
+    const cols = (r: number) => rows[r].runs[0].evaluators.map((c) => [c.name, c.removed, c.squares.map((sq) => sq.state)]);
+    expect(cols(0)).toEqual([["policy", null, ["pass"]], ["tone", null, ["not-counted"]]]);
+    expect(cols(1)).toEqual([["policy", null, ["pass"]], ["tone", "Removed after the Control Experiment", []]]);
+  });
+
+  describe("the links of the squares", () => {
+    type RunDetail = NonNullable<ExperimentsInput["evidence"]>[number];
+    type Evidence = NonNullable<RunDetail["evidence"]>[number];
+    const caseEvidence = (baseline: string, resultSession: string | null): Evidence => ({
+      baseline_session_id: baseline, result_session_id: resultSession, case: baseline, cost_usd: "0.1", counts: true, error: null, evaluations: {}, passed: true, replay_id: `replay-${baseline}`, replay_status: "completed", reply: null, result_status: "completed",
+    });
+    const detail = (experimentNumber: number, number: number, evidence: Evidence[] | null): RunDetail => ({
+      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
+    });
+    const sessions = [runSession("s1", { "policy@1": evaluation(true) }), runSession("s2", { "policy@1": evaluation(false) }, { result: "fail" })];
+    const l = loop([experiment(0, { runs: [run(1, result({ sessions }))] }), experiment(1, { runs: [run(1, result({ sessions })), run(2, result({ sessions }))] })]);
+    const links = (evidence?: RunDetail[]) => experimentsSection({ loop: l, cases, evidence }).rows.map((r) => r.runs.map((run) => run.evaluators[0].squares.map((sq) => [sq.state, sq.resultSessionId])));
+
+    it("has no links before the evidence of a Run loads, and the same colours", () => {
+      expect(links()).toEqual([[[["pass", null], ["fail", null]]], [[["pass", null], ["fail", null]], [["pass", null], ["fail", null]]]]);
+    });
+
+    it("links each square of a Run whose evidence loaded to its result session", () => {
+      const evidence = [detail(1, 2, [caseEvidence("s2", "result-2"), caseEvidence("s1", "result-1")])];
+      expect(links(evidence)).toEqual([[[["pass", null], ["fail", null]]], [[["pass", null], ["fail", null]], [["pass", "result-1"], ["fail", "result-2"]]]]);
+    });
+
+    it("has no link for a session whose replay has no result session yet, or that the evidence does not list", () => {
+      const evidence = [detail(0, 1, [caseEvidence("s1", null)]), detail(1, 1, null)];
+      expect(links(evidence)).toEqual([[[["pass", null], ["fail", null]]], [[["pass", null], ["fail", null]], [["pass", null], ["fail", null]]]]);
+    });
+  });
+});
+
+describe("the Runs whose evidence the page loads", () => {
+  const l = loop([experiment(0), experiment(1, { runs: [run(1), run(2, result({ outcome: "incomplete" })), run(3, null)] }), experiment(2)]);
+
+  it("loads nothing while no Experiment shows its Runs", () => {
+    expect(shownRuns(l, [])).toEqual([]);
+  });
+
+  it("loads each Run with a result of each Experiment that shows its Runs", () => {
+    expect(shownRuns(l, [1])).toEqual([{ experiment: 1, run: 1 }, { experiment: 1, run: 2 }]);
+    expect(shownRuns(l, [2, 0]).map((r) => [r.experiment, r.run])).toEqual([[0, 1], [0, 2], [0, 3], [2, 1], [2, 2], [2, 3]]);
   });
 });
