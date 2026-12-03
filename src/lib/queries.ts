@@ -1,5 +1,6 @@
-import { listAgents, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
-import { getLoop, getLoopRun } from "../api/evalve";
+import { keepPreviousData } from "@tanstack/react-query";
+import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
+import { getLoop, getLoopRun, listAllLoops } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
 // Queries that more than one page uses. Every caller takes its options from
@@ -18,6 +19,10 @@ export const agentOwnSettingsQuery = (sessionId: string) => ({
   queryFn: async () => agentOwnSettings(await listSessionNodes(sessionId)),
 });
 
+// The recorded sessions of one cohort version: its cases.
+// API: GET /api/v1/ui/sessions
+export const cohortSessionsQuery = (cohortVersionId: string) => ({ queryKey: ["cohort-sessions", cohortVersionId], queryFn: () => listCohortSessions(cohortVersionId) });
+
 // The live workers.
 // API: GET /api/v1/workers
 export const workersQuery = () => ({ queryKey: ["workers"], queryFn: listWorkers });
@@ -26,9 +31,26 @@ export const workersQuery = () => ({ queryKey: ["workers"], queryFn: listWorkers
 // API: GET /evalve/v1/loops/{loop_id}
 export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId], queryFn: ({ signal }: { signal: AbortSignal }) => getLoop(loopId, signal) });
 
-export const loopRunQuery = (loopId: string, experiment: number, run: number) => ({
-  queryKey: ["evalve-loop-run", loopId, experiment, run],
+// One Run of a backend Loop, with its evidence. Which evaluations count in it
+// follows the complete Runs of the Control Experiment (`completeRuns` in
+// loopTarget.ts), so their number is in the key: the Run is read again when the
+// Control Experiment collects another Run, and else it does not change.
+// API: GET /evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}
+export const loopRunQuery = (loopId: string, experiment: number, run: number, controlRuns: number) => ({
+  queryKey: ["evalve-loop-run", loopId, experiment, run, controlRuns],
   queryFn: ({ signal }: { signal: AbortSignal }) => getLoopRun(loopId, experiment, run, signal),
+  staleTime: Infinity,
+  // Keep the evidence shown while the new read loads.
+  placeholderData: keepPreviousData,
+});
+
+// Every backend Loop of one agent, from each page of the list. `opts` narrows
+// it to one owner or one status. The Experiments tab reads it for the Loop
+// names, and the New Loop page for the name check and to find the Loop it started.
+// API: GET /evalve/v1/loops
+export const allLoopsQuery = (agentId: string, opts: Parameters<typeof listAllLoops>[1] = {}) => ({
+  queryKey: ["evalve-loops-all", agentId, opts],
+  queryFn: () => listAllLoops(agentId, opts),
 });
 
 // The start of the key of each Loop list (LoopListTab.tsx). After "Cancel

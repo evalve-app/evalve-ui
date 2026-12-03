@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw } from "lucide-react";
@@ -11,27 +11,28 @@ import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopEnd } from "../../../lib/loopEnd";
-import { loopOutcomeText } from "../../../lib/loopStatus";
+import { casesWarning, experimentsSection } from "../../../lib/loopExperiments";
+import { loopOutcomeText, type LoopOutcome } from "../../../lib/loopStatus";
 import { firstChangeWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
 import { useNow } from "../../../lib/useNow";
-import { AgentDiffSection } from "./AgentDiffSection";
+import { ExperimentsSection } from "./ExperimentsSection";
 import { FinalResultsSection } from "./FinalResultsSection";
-import { LAP_PAGE } from "./LapViews";
 import { LoopStatus } from "./LoopStatus";
-import { ResultsSection } from "./ResultsSection";
 import { SetupCard } from "./SetupCard";
-import { useBackendLoop, type BackendLoopData } from "./useBackendLoop";
+import { useBackendLoopDetail, type BackendLoopDetail } from "./useBackendLoop";
 import { useCancelLoop } from "./useCancelLoop";
 import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
+import { useRunEvidence } from "./useRunEvidence";
 import { ControlTargetSection } from "./ControlTargetSection";
 import { useLoopStatusCheck } from "./useLoopStatusCheck";
 
 // One backend Loop, at loop/:loopId. The Evalve backend gives its status, its
-// outcome and its winning Experiment; the results of each run come from Kitaru.
-// A backend Loop has the MVP view only: the setup card, Results, Final
-// results and Agent diff. Each viewer sees the same page; only the Loop owner's
-// session moves the Loop, and only the Loop owner gets "Cancel Loop".
+// outcome, and every number and square of its Experiments; Kitaru gives only
+// the names and the order of the cases. The page has the setup card, the
+// Control target, the Experiments and the Final results. Each viewer sees the
+// same page; only the Loop owner's session moves the Loop, and only the Loop
+// owner gets "Cancel Loop".
 export function LoopPage() {
   const { agentId = "", loopId = "" } = useParams();
   const viewer = useViewerAccountId();
@@ -41,17 +42,24 @@ export function LoopPage() {
 function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId: string; viewer: string | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [lapLimit, setLapLimit] = useState(LAP_PAGE);
   const preview = useEmptyPreview().on;
   const cancel = useCancelLoop(loopId);
   const statusCheck = useLoopStatusCheck(loopId);
   // True while the page asks "Cancel this Loop?".
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   // The poll of the Loop owner takes the Loop lock, which the cancel needs. No poll while the cancel is in progress.
-  const real = useBackendLoop(loopId, { lapLimit, pollPaused: cancel.isPending || statusCheck.busy });
-  const loop = preview ? { ...real, laps: [], totalLaps: 0, winnerLap: null, isLoading: false, backendExperiments: [] } : real;
+  const loop = useBackendLoopDetail(loopId, { pollPaused: cancel.isPending || statusCheck.busy });
   const detail = loop.loop;
-  const completed = detail?.status === "completed";
+  // The Experiments whose Runs show. The evidence of their Runs loads, for the links of the squares.
+  const [openRuns, setOpenRuns] = useState<number[]>([]);
+  const evidence = useRunEvidence(loopId, detail, openRuns);
+  // "Preview empty states" shows the Loop with no Experiments.
+  const experiments = useMemo(
+    () => (detail && !preview ? experimentsSection({ loop: detail, cases: loop.cases, evidence: evidence.details }) : null),
+    [detail, preview, loop.cases, evidence.details],
+  );
+  // Without the cases, each part of the page names a session by its id.
+  const casesNote = casesWarning(loop.casesFailed);
   // The name of a session of the cohort, for the sessions that did worse. The id while the cases load.
   const sessionName = (id: string) => loop.cases.find((c) => c.id === id)?.name ?? id;
   // False when the Loop ends, so the button, the question and the alert go away together.
@@ -66,7 +74,7 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
         </button>
         {detail ? (
           <LoopHeader
-            loop={loop}
+            outcome={loop.outcome}
             detail={detail}
             viewer={viewer}
             // A read of the Loop takes the Loop lock, so "Refresh" waits for the cancel.
@@ -94,6 +102,8 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
         </Alert>
       ) : null}
 
+      {loop.isLoading ? <p className="field-hint">Loading the Loop…</p> : null}
+
       {loop.notFound ? (
         <div className="empty-state">
           <p className="empty-title">No Loop with this id</p>
@@ -113,7 +123,9 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
         </Alert>
       ) : null}
 
-      {detail && !loop.isLoading && loop.totalLaps === 0 ? (
+      {detail && casesNote ? <p className="field-hint field-hint-warning">{casesNote}</p> : null}
+
+      {detail && !experiments?.rows.length ? (
         <div className="empty-state">
           <p className="empty-title">No experiments yet</p>
           <p className="empty-text">The control experiment shows here once the Evalve backend starts it.</p>
@@ -123,12 +135,11 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
       {detail ? <LoopSetupCard agentId={agentId} loop={loop} detail={detail} /> : null}
       {detail ? <ControlTargetSection loop={detail} cases={loop.cases} statusCheck={statusCheck} cancelBusy={cancel.isPending} /> : null}
 
-      {loop.backendExperiments.length > 0 ? (
+      {detail && experiments?.rows.length ? (
         <>
-          <ResultsSection loop={loop} backend={loop.backendExperiments} onShowOlder={() => setLapLimit(lapLimit + LAP_PAGE)} />
+          <ExperimentsSection view={experiments} open={openRuns} onOpenChange={setOpenRuns} evidenceFailed={evidence.failed} />
           {/* Each ended Loop shows how it ended. A Canceled or Failed Loop says that it did not finish. */}
-          {detail ? <FinalResultsSection view={loopEnd(detail, sessionName)} /> : null}
-          {completed ? <AgentDiffSection loop={loop} /> : null}
+          <FinalResultsSection view={loopEnd(detail, sessionName)} />
         </>
       ) : null}
     </div>
@@ -136,14 +147,14 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
 }
 
 function LoopHeader({
-  loop,
+  outcome,
   detail,
   viewer,
   cancelControl,
   refreshDisabled,
   onRefresh,
 }: {
-  loop: BackendLoopData;
+  outcome: LoopOutcome;
   detail: LoopDetail;
   viewer: string | null;
   cancelControl: ReactNode; // "Cancel Loop", or null for a viewer who cannot cancel this Loop
@@ -151,7 +162,6 @@ function LoopHeader({
   onRefresh: () => void;
 }) {
   const owner = useOwnerLabel(detail.owner_account_id);
-  const outcome = loop.outcome;
   const endedAt = loopEndedAt(detail);
   // A sign only: a Loop that waits for the coding agent has no wait limit, so
   // a paused or closed coding agent leaves it waiting. The warning changes nothing.
@@ -248,7 +258,7 @@ function CancelLoop({ confirming, busy, onAsk, onKeep, onConfirm }: { confirming
 
 // The read-only setup card of the Loop. It gets the name and the version of
 // the cohort from the cohorts of the agent.
-function LoopSetupCard({ agentId, loop, detail }: { agentId: string; loop: BackendLoopData; detail: LoopDetail }) {
+function LoopSetupCard({ agentId, loop, detail }: { agentId: string; loop: BackendLoopDetail; detail: LoopDetail }) {
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const cohort = findSetupCohort(cohorts.data ?? [], versionsByCohort, loop.cohortVersionId);
   return <SetupCard fields={setupFields({ slug: detail.slug, hypothesis: detail.setup.hypothesis ?? "", evalve: loop.setup, settings: null, cohort })} />;

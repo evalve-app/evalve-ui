@@ -11,13 +11,16 @@ import { CONTROL_DELTA_TITLE, controlDeltaPoints, COST_NOT_LOADED, REPLAY_COST_T
 import { runStatus } from "../../lib/loopResults";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
 import { runCostQuery } from "../../lib/runCostQuery";
+import { allLoopsQuery } from "../../lib/queries";
 import { Delta, PassRate } from "./PassRate";
 import { useEmptyPreview } from "../../lib/emptyPreview";
 
 const COLUMNS = 7;
 
 // Experiments for one agent: what each one changes and how its runs did.
-// - An experiment of a Loop shows the Loop and its number as the name (see experimentLabels.ts).
+// - An experiment of a Loop shows the Loop and its number as the name (see
+//   experimentLabels.ts). The name of a backend Loop comes from the Loop list
+//   of the Evalve backend.
 // - "Latest result" is the pass rate of the latest run: the cases that passed
 //   every evaluator, with the evaluators that failed a case under it. The
 //   change next to it is from the recorded sessions, or for an experiment of a
@@ -27,7 +30,7 @@ const COLUMNS = 7;
 // - "Show runs" opens an experiment in the list: one line for each of its runs.
 // API: GET /experiments?filter=agent_id, GET /experiment-runs?filter=experiment_id in [...],
 // and for each run that is not running, its results (see runAggregatesQuery.ts)
-// and its cost (see runCostQuery.ts).
+// and its cost (see runCostQuery.ts). For the Loop names: GET /evalve/v1/loops?agent_id.
 export function ExperimentsTab() {
   const { agentId = "" } = useParams();
   const navigate = useNavigate();
@@ -45,7 +48,10 @@ export function ExperimentsTab() {
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === "running") ? 3000 : false),
   });
 
-  const labels = useMemo(() => experimentLabels(experiments.data ?? []), [experiments.data]);
+  // Without the Loop list (it loads, or it failed), a backend Loop shows the start of its id.
+  const loops = useQuery(allLoopsQuery(agentId));
+
+  const labels = useMemo(() => experimentLabels(experiments.data ?? [], loops.data), [experiments.data, loops.data]);
   const controls = useMemo(() => controlExperiments(labels), [labels]);
   // The runs of each experiment, oldest first. The last one is the latest run.
   const runsOf = useMemo(() => runsByExperiment(runs.data ?? []), [runs.data]);

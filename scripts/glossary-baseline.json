@@ -11,16 +11,38 @@
   "src/lib/experimentLabels.test.ts": {
     "round 0": 1
   },
+  "src/lib/experimentRuns.test.ts": {
+    "pass rate": 3
+  },
+  "src/lib/experimentRuns.ts": {
+    "pass rate": 6
+  },
+  "src/lib/experiments.test.ts": {
+    "pass rate": 7
+  },
+  "src/lib/experiments.ts": {
+    "pass rate": 1
+  },
+  "src/lib/loopExperiments.test.ts": {
+    "baseline session": 1
+  },
+  "src/lib/loopExperiments.ts": {
+    "baseline session": 1
+  },
   "src/lib/loopResults.test.ts": {
     "regressed": 2,
     "baseline audit": 1,
     "baseline session": 2,
     "round 0": 1,
-    "trial": 1
+    "trial": 1,
+    "mixed": 10,
+    "pass rate": 18
   },
   "src/lib/loopResults.ts": {
     "regressed": 2,
-    "baseline session": 1
+    "baseline session": 1,
+    "mixed": 8,
+    "pass rate": 19
   },
   "src/lib/loopRules.test.ts": {
     "trial": 1
@@ -29,7 +51,8 @@
     "regression": 1,
     "regressed": 4,
     "baseline session": 1,
-    "trial": 2
+    "trial": 2,
+    "pass rate": 1
   },
   "src/lib/loopSetup.test.ts": {
     "round 0": 2,
@@ -53,10 +76,17 @@
     "gate evaluator": 1
   },
   "src/lib/runAggregates.test.ts": {
-    "baseline session": 1
+    "baseline session": 1,
+    "pass rate": 3
   },
   "src/lib/runAggregates.ts": {
     "baseline session": 3
+  },
+  "src/lib/skillLoopResults.test.ts": {
+    "pass rate": 2
+  },
+  "src/lib/skillLoopResults.ts": {
+    "pass rate": 2
   },
   "src/pages/SessionPage.tsx": {
     "baseline session": 2
@@ -64,10 +94,15 @@
   "src/pages/agent/ExperimentPage.tsx": {
     "regressed": 4,
     "baseline session": 2,
-    "rerun": 6
+    "rerun": 6,
+    "pass rate": 1
+  },
+  "src/pages/agent/ExperimentsTab.tsx": {
+    "pass rate": 8
   },
   "src/pages/agent/PassRate.tsx": {
-    "baseline session": 1
+    "baseline session": 1,
+    "pass rate": 6
   },
   "src/pages/agent/loop/CaseCell.tsx": {
     "trial": 2
@@ -79,7 +114,15 @@
     "regression": 1,
     "regressed": 5,
     "trial": 8,
-    "judge": 1
+    "judge": 1,
+    "mixed": 1,
+    "pass rate": 5
+  },
+  "src/pages/agent/loop/ResultsSection.tsx": {
+    "pass rate": 4
+  },
+  "src/pages/agent/loop/SetupCard.tsx": {
+    "pass rate": 1
   },
   "src/pages/agent/loop/SkillLoopPage.tsx": {
     "regression": 2,

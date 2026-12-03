@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import {
-  listCohortSessions,
   listExperimentRuns,
   listRunReplays,
   type Experiment,
@@ -13,6 +12,7 @@ import { runReplays, runResults, type CaseInfo, type EvaluatorReplays, type RunC
 import { caseStats, gate, meanPassK, type Gate, type Stats } from "../../../lib/loopRules";
 import { isActiveRun, type Criteria } from "../../../lib/loops";
 import type { LoopOutcome } from "../../../lib/loopStatus";
+import { cohortSessionsQuery } from "../../../lib/queries";
 import { runAggregatesQuery } from "../../../lib/runAggregatesQuery";
 
 export type { CaseInfo };
@@ -90,11 +90,7 @@ export function useLoopResults({ experiments, experimentsPending, experimentsErr
   const reps = useQueries({ queries: scored.map((r) => ({ queryKey: ["replays", r.id, r.status], queryFn: () => listRunReplays(r.id) })) });
 
   const cohortVersionId = runs.data?.[0]?.cohort_version_id ?? null;
-  const baseline = useQuery({
-    queryKey: ["cohort-sessions", cohortVersionId],
-    queryFn: () => listCohortSessions(cohortVersionId!),
-    enabled: !!cohortVersionId,
-  });
+  const baseline = useQuery({ ...cohortSessionsQuery(cohortVersionId ?? ""), enabled: !!cohortVersionId });
 
   // A stable key that changes whenever any per-run result arrives.
   const resultsKey = [...aggs, ...reps].map((q) => `${q.dataUpdatedAt}:${q.errorUpdatedAt}`).join(",");

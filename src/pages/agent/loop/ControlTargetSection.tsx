@@ -4,7 +4,7 @@ import { useQueries } from "@tanstack/react-query";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button } from "../../../design-system/components";
 import { formatDateTime } from "../../../lib/format";
-import { controlExperiment, controlView, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
+import { completeRuns, controlExperiment, controlView, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
 import { loopRunQuery } from "../../../lib/queries";
 import { useNow } from "../../../lib/useNow";
 import type { CaseInfo } from "./useLoopResults";
@@ -38,13 +38,13 @@ export function ControlTargetSection({ loop, cases, statusCheck, cancelBusy }: {
       <div className="control-target-body">
         <div className="control-target-overview">
           <div>
-            <span className="field-label">Starting score</span>
+            <span className="field-label">Control Experiment's mean pass^k</span>
             <p className="control-target-score">{view.score}</p>
             <p className="field-hint">Mean pass^{loop.setup.k}: measures passing consistently across {loop.setup.k} Runs, averaged across sessions. Higher is better. Sessions with no applicable evaluator are excluded.</p>
           </div>
           <div>
             {view.nextStep ? <p className="control-target-action" role="status">{view.nextStep}</p> : null}
-            <p>Target score: <strong>{view.target}</strong></p>
+            <p>Target: <strong>{view.target}</strong></p>
             {view.note ? <p className="field-hint">{view.note}</p> : null}
             {deadline ? (
               <>
@@ -91,7 +91,7 @@ function ControlSessions({ loopId, experiment, cases }: { loopId: string; experi
             })}
             {excluded.length ? (
               <tbody className="muted">
-                <tr><th scope="rowgroup" colSpan={3}>Not included in score · {excluded.length}</th></tr>
+                <tr><th scope="rowgroup" colSpan={3}>Not counted · {excluded.length}</th></tr>
                 {excluded.map((session) => <SessionRow key={session.session_id} loopId={loopId} experiment={experiment} session={session} name={names.get(session.session_id)} />)}
               </tbody>
             ) : null}
@@ -119,8 +119,8 @@ function SessionRow({ loopId, experiment, session, name }: { loopId: string; exp
 }
 
 function ControlEvaluators({ loopId, experiment, sessionId }: { loopId: string; experiment: ControlExperiment; sessionId: string }) {
-  const runs = experiment.runs.filter((run) => run.result?.outcome === "complete");
-  const results = useQueries({ queries: runs.map((run) => ({ ...loopRunQuery(loopId, 0, run.number), staleTime: Infinity, retry: false })) });
+  const runs = completeRuns(experiment);
+  const results = useQueries({ queries: runs.map((run) => ({ ...loopRunQuery(loopId, 0, run.number, runs.length), retry: false })) });
   return (
     <div className="control-target-evaluators">
       {results.map((result, index) => {

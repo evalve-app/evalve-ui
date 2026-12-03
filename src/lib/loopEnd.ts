@@ -6,7 +6,7 @@
 import type { LoopDetail } from "../api/evalve";
 import { formatLongDuration } from "./format";
 import { experimentName } from "./loops";
-import { roundingNote, scorePercent } from "./loopTarget";
+import { meanDecimal, roundingNote } from "./loopTarget";
 
 // What the Final results section shows. The Final results of a Skill Loop fit it.
 export type FinalResultsView = {
@@ -44,11 +44,11 @@ const NOTE_TITLE = "Nothing was changed in your agent";
 const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
 
-// A mean of the backend as a percentage, the same as the Control Experiment
-// section shows it (see `scorePercent`). A missing value is "—". With its
+// A mean of the backend with two decimals, the same as the Control Experiment
+// section shows it (see `meanDecimal`). A missing value is "—". With its
 // target, a mean below the target never shows the same text as the target.
 export function meanText(mean: string | null | undefined, target?: string): string {
-  return mean == null ? "—" : scorePercent(mean, target);
+  return mean == null ? "—" : meanDecimal(mean, target);
 }
 
 // The rounding notes of the means that met the target, each with its card label.
@@ -59,7 +59,7 @@ function roundingNotes(target: string, means: [label: string, mean: string | nul
   });
 }
 
-const runs = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
+export const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
 
 // The complete Runs of an Experiment.
 const completeRuns = (e: Experiment) => e.runs.filter((r) => r.result?.outcome === "complete").length;
@@ -90,8 +90,8 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
   const byNumber = (n: number) => loop.experiments.find((e) => e.number === n);
   const control = byNumber(0);
   const n = loop.setup.n;
-  const firstRuns = n == null ? "First Runs" : `First ${runs(n)}`;
-  const confirmation = n == null ? "Confirmation Runs" : `Confirmation ${runs(n)}`;
+  const firstRuns = n == null ? "First Runs" : `First ${runCount(n)}`;
+  const confirmation = n == null ? "Confirmation Runs" : `Confirmation ${runCount(n)}`;
   const target = loop.setup.target;
 
   if (loop.outcome === "passed") {
@@ -107,7 +107,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       ],
       worse: worseLine(byNumber(w.experiment), sessionName),
       rounding: roundingNotes(target, [[firstRuns, w.mean], [confirmation, w.confirmation_mean]]),
-      note: { title: NOTE_TITLE, text: `${NOTE_TEXT} The change of the winner is below.` },
+      note: { title: NOTE_TITLE, text: `${NOTE_TEXT} The change of the winner is in the Experiments section.` },
     };
   }
 
@@ -117,7 +117,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       badge: PASSED,
       line: `The Control Experiment already met the target.${ran}`,
       cards: [
-        { label: CONTROL, value: meanText(controlMean, target), sub: n == null ? "mean" : `mean over ${runs(n)}` },
+        { label: CONTROL, value: meanText(controlMean, target), sub: n == null ? "mean" : `mean over ${runCount(n)}` },
         { label: "Target", value: meanText(target), sub: "set when the Loop started" },
       ],
       rounding: roundingNotes(target, [[CONTROL, controlMean]]),
@@ -134,8 +134,8 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
         badge: NOT_PASSED,
         line: `${limit}. Best Experiment: ${name}.${ran}`,
         cards: [
-          { label: name, value: meanText(best.mean), sub: `mean over ${runs(best.runs)}` },
-          { label: CONTROL, value: meanText(best.control_mean), sub: `mean over ${runs(best.control_runs)}` },
+          { label: name, value: meanText(best.mean), sub: `mean over ${runCount(best.runs)}` },
+          { label: CONTROL, value: meanText(best.control_mean), sub: `mean over ${runCount(best.control_runs)}` },
           experimentsCard(loop),
         ],
         worse: worseLine(byNumber(best.experiment), sessionName),
@@ -146,7 +146,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
     return {
       badge: NOT_PASSED,
       line: `${why}${ran}`,
-      cards: [{ label: CONTROL, value: meanText(control?.mean), sub: `mean over ${runs(control ? completeRuns(control) : 0)}` }, experimentsCard(loop)],
+      cards: [{ label: CONTROL, value: meanText(control?.mean), sub: `mean over ${runCount(control ? completeRuns(control) : 0)}` }, experimentsCard(loop)],
       note: { title: NOTE_TITLE, text: NOTE_TEXT },
     };
   }

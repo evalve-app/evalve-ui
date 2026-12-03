@@ -79,6 +79,12 @@ describe("setupFields", () => {
       budget: "—",
     });
   });
+  it("shows the rules of a backend Loop, with the target as two decimals", () => {
+    const evalve = { name: "Refunds", cohortVersionId: "cv", agentVersionId: null, evaluators: [], allowedChanges: [], allowedModels: [], requiredGreens: null, maxAttempts: null, n: 5, k: 3, maxExperiments: 4, budgetUsd: "5" };
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: "0.8250" }, settings: null, cohort: null }).rules).toEqual({ n: "5", k: "3", target: "0.83", maxExperiments: "4" });
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: "1" }, settings: null, cohort: null }).rules?.target).toBe("1.00");
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: null }, settings: null, cohort: null }).rules?.target).toBe("Not set");
+  });
 });
 
 describe("findSetupCohort", () => {
@@ -99,28 +105,18 @@ describe("findSetupCohort", () => {
   });
 });
 
-describe("parseTarget", () => {
-  it.each([["80", "0.8000"], ["80.5", "0.8050"], ["80.55", "0.8055"], [" 80.55% ", "0.8055"], ["100", "1.0000"], ["0.01", "0.0001"], ["0", "0.0000"]])("converts %s to the exact API decimal %s", (value, target) => {
-    expect(parseTarget(value)).toEqual({ target, error: null });
-  });
-
-  it.each(["", " ", "80.555", "NaN", "Infinity", "1e2", "-1", "100.01", "80,5", "80%%"])("rejects invalid or unsupported input %s", (value) => {
-    expect(parseTarget(value).error).toBeTruthy();
-  });
-});
-
 describe("newLoopRules", () => {
   const defaults = { n: "", k: "", target: "", maxExperiments: "6", budget: 5 };
 
   it.each([[2, 10, 130n], [9, 10, 130n], [10, 5, 65n], [50, 5, 65n], [51, 3, 39n]])("previews automatic Runs for a cohort with %i cases", (caseCount, n, maxCompleteRuns) => {
     const rules = newLoopRules(defaults, caseCount);
-    expect(rules).toMatchObject({ n, k: 3, target: "1.0000", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
+    expect(rules).toMatchObject({ n, k: 3, target: "1.00", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
     expect(Object.values(rules.errors).filter(Boolean)).toEqual([]);
   });
 
   it("updates workload for a custom Run count and Experiment limit", () => {
-    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "80.55%", maxExperiments: "2" }, 20)).toMatchObject({
-      defaultN: 5, n: 4, k: 2, target: "0.8055", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
+    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "0.821", maxExperiments: "2" }, 20)).toMatchObject({
+      defaultN: 5, n: 4, k: 2, target: "0.83", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
     });
   });
 
@@ -142,7 +138,7 @@ describe("newLoopRules", () => {
   });
 
   it("rejects invalid overrides and a zero budget without substituting defaults", () => {
-    expect(newLoopRules({ ...defaults, n: "2.5", k: "0", target: "101", budget: 0 }, 20)).toMatchObject({
+    expect(newLoopRules({ ...defaults, n: "2.5", k: "0", target: "80%", budget: 0 }, 20)).toMatchObject({
       n: null, k: null, target: null,
       errors: { n: expect.any(String), k: expect.any(String), target: expect.any(String), budget: "Enter a Loop budget above 0 USD." },
     });
@@ -153,5 +149,23 @@ describe("cohortVersionText", () => {
   it("names the cohort, the version and the number of cases", () => {
     expect(cohortVersionText({ name: "Refund requests", version: "v3", caseCount: 23 })).toBe("Refund requests · v3 (23 cases)");
     expect(cohortVersionText({ name: "Late fees", version: "2026-11", caseCount: 1 })).toBe("Late fees · 2026-11 (1 case)");
+  });
+});
+
+describe("the target input", () => {
+  it.each([["0.82", "0.82"], ["0.821", "0.83"], ["0.999", "1.00"], ["0.8200001", "0.83"], [" 0.5 ", "0.50"], ["1", "1.00"], ["1.000", "1.00"], ["0", "0.00"]])("rounds %s up to the target %s", (value, target) => {
+    expect(parseTarget(value)).toEqual({ target, error: null });
+  });
+
+  it.each(["1.01", "1.001", "80", "100"])("rejects %s, a value above 1", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a target between 0 and 1." });
+  });
+
+  it.each(["80%", "0.8%", "80.55%"])("rejects the percentage %s", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." });
+  });
+
+  it.each(["", " ", "NaN", "Infinity", "1e-1", "-0.5", "0,5", "0.8.1"])("rejects invalid input %s", (value) => {
+    expect(parseTarget(value).target).toBeNull();
   });
 });

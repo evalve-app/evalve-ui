@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input } from "../../../design-system/components";
-import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, DEFAULT_TARGET_PERCENT, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, DEFAULT_TARGET, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { meanText } from "../../../lib/format";
 import type { ChangeField } from "../../../lib/loops";
 
 // An item that a person can select in the editable card.
@@ -102,7 +103,7 @@ function SavedLoopSettings({ fields }: { fields: SetupFields }) {
             <>
               <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
               <UnitField label="k" unit="Runs" value={fields.rules.k} />
-              <UnitField label="Target score" unit="" value={fields.rules.target} />
+              <UnitField label="Target" unit="" value={fields.rules.target} />
             </>
           ) : <UnitField label="Consecutive green runs" unit="runs" value={fields.greenRuns} />}
         </div>
@@ -148,7 +149,7 @@ function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdi
               <RuleInput label="Runs per Experiment" value={values.n} placeholder={rules.defaultN === null ? "Automatic" : `${rules.defaultN} (Automatic)`} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
               <RuleInput label="Reliability attempts" value={values.k} placeholder={`${DEFAULT_RELIABILITY_ATTEMPTS} (Default)`} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
             </div>
-            <RuleInput label="Target score (%)" value={values.target} placeholder={`${DEFAULT_TARGET_PERCENT}% (Default)`} decimal onChange={(target) => onChange({ target })} error={errors.target} help="Set this before Control if you know what is good enough. An improvement must reach the target again on fresh Runs." />
+            <RuleInput label="Target" value={values.target} placeholder={`${meanText(DEFAULT_TARGET)} (Default)`} decimal onChange={(target) => onChange({ target })} error={errors.target} help="A decimal between 0 and 1, rounded up to two decimals. Set this before Control if you know what is good enough. An improvement must reach the target again on fresh Runs." />
           </div>
         </details>
         <div aria-live="polite" id={compatibilityId} className="setup-hint setup-problem">{errors.compatibility}</div>

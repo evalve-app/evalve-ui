@@ -4,7 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
-import { scorePercent } from "./loopTarget";
+import { hundredthsText, meanText, toHundredths } from "./format";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -65,23 +65,19 @@ export type SetupValues = {
 };
 
 export const DEFAULT_RELIABILITY_ATTEMPTS = 3;
-export const DEFAULT_TARGET_PERCENT = "100";
+export const DEFAULT_TARGET = "1";
 
 // Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
 function automaticRuns(caseCount: number): number {
   return caseCount < 10 ? 10 : caseCount <= 50 ? 5 : 3;
 }
 
-// A target entered as a percentage with up to two decimals, as the API's
-// decimal string. Use integer hundredths of a percentage point, then build the
-// string without a floating-point division (80.55% becomes "0.8055").
+// Round the target entered at creation up to whole hundredths.
 export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
-  const text = value.trim().replace(/%$/, "").trim();
-  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return { target: null, error: "Enter a percentage with up to two decimal places, such as 80.55%." };
-  const [whole, fraction = ""] = text.split(".");
-  const hundredths = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  if (!Number.isSafeInteger(hundredths) || hundredths > 10_000) return { target: null, error: "Enter a target between 0% and 100%." };
-  return { target: `${Math.floor(hundredths / 10_000)}.${String(hundredths % 10_000).padStart(4, "0")}`, error: null };
+  const hundredths = toHundredths(value.trim(), "up");
+  if (hundredths == null) return { target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." };
+  if (hundredths > 100) return { target: null, error: "Enter a target between 0 and 1." };
+  return { target: hundredthsText(hundredths), error: null };
 }
 
 function positiveInteger(text: string): number | null {
@@ -95,7 +91,7 @@ export function newLoopRules(values: Pick<SetupValues, "n" | "k" | "target" | "m
   const defaultN = caseCount === null ? null : automaticRuns(caseCount);
   const n = nOverride ? positiveInteger(values.n) : defaultN;
   const k = kOverride ? positiveInteger(values.k) : DEFAULT_RELIABILITY_ATTEMPTS;
-  const target = parseTarget(values.target.trim() || DEFAULT_TARGET_PERCENT);
+  const target = parseTarget(values.target.trim() || DEFAULT_TARGET);
   const maxExperiments = positiveInteger(values.maxExperiments);
   const errors = {
     n: nOverride && n === null ? "Enter a whole number of Runs greater than zero." : null,
@@ -136,7 +132,7 @@ export function setupFields(loop: { slug: string; hypothesis: string; evalve: Ev
     ...(evalve?.maxExperiments != null ? { rules: {
       n: evalve.n == null ? ABSENT : String(evalve.n),
       k: evalve.k == null ? ABSENT : String(evalve.k),
-      target: evalve.target == null ? "Not set" : scorePercent(evalve.target),
+      target: evalve.target == null ? "Not set" : meanText(evalve.target),
       maxExperiments: String(evalve.maxExperiments),
     } } : {}),
   };

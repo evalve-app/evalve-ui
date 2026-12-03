@@ -2,21 +2,29 @@ import { useEffect, useMemo, useRef } from "react";
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { ApiError, getExperiment, type Experiment } from "../../../api/client";
 import type { LoopDetail } from "../../../api/evalve";
-import { backendExperiments, backendSetup, detailOutcome, gatingEvaluatorNames, LOOP_POLL_MS, type BackendExperiment } from "../../../lib/backendLoops";
+import { backendSetup, detailOutcome, gatingEvaluatorNames, LOOP_POLL_MS } from "../../../lib/backendLoops";
+import { cohortCases } from "../../../lib/loopExperiments";
+import type { CaseInfo } from "../../../lib/loopResults";
 import { lapSummary, type EvalveSetup } from "../../../lib/loops";
 import type { LoopOutcome } from "../../../lib/loopStatus";
-import { loopQuery } from "../../../lib/queries";
+import { cohortSessionsQuery, loopQuery } from "../../../lib/queries";
 import { useLoopResults, type LoopExperiment, type LoopResults } from "./useLoopResults";
 
-// A backend Loop: what the Evalve backend says about it, and its results from Kitaru.
-export type BackendLoopData = LoopResults & {
+// A backend Loop, as the Evalve backend knows it, with the cases of its cohort from Kitaru.
+export type BackendLoopDetail = {
   loop: LoopDetail | null; // null until the backend answers, and for a Loop that does not exist
   setup: EvalveSetup | null;
+  outcome: LoopOutcome;
   notFound: boolean; // the backend has no Loop with this id
-  // The Experiments of the page, newest `lapLimit` of them, as the backend knows
-  // them. The Results table has a row for each, also before Kitaru has its experiment.
-  backendExperiments: BackendExperiment[];
+  isLoading: boolean; // the backend has not answered yet
+  error: Error | null; // the Loop could not load
+  cohortVersionId: string | null;
+  cases: CaseInfo[]; // the cases of the cohort in case order; empty while they load, and when they could not load
+  casesFailed: boolean; // the cases could not load, so the page names each session by its id
 };
+
+// A backend Loop with its results from Kitaru, for the Compare page (sc-652).
+export type BackendLoopData = LoopResults & Omit<BackendLoopDetail, "cases" | "casesFailed" | "cohortVersionId" | "outcome" | "isLoading" | "error">;
 
 const NO_OUTCOME: LoopOutcome = { kind: "running", title: null, idleDeadline: null };
 
@@ -30,17 +38,15 @@ function combineExperiments(results: UseQueryResult<Experiment>[]) {
   };
 }
 
-// Everything the Loop page needs for one backend Loop. The status, the outcome
-// and the winning Experiment come from the backend. The Experiments of the Loop
-// are the Kitaru experiments that the backend names; their runs and results
-// come from Kitaru. While the Loop runs, the page polls the backend and the runs.
-// The status call of this page uses the dashboard session, so it only refreshes
-// the Loop: it records a finished Run and applies an end state, and it starts
-// no Run. Only a Bearer credential of the Loop owner (the coding agent) drives
-// the Loop and starts the next Run (sc-484).
+// Everything the Loop page needs for one backend Loop: what the Evalve backend
+// says about it, and the names and the order of its cases from Kitaru. While
+// the Loop runs, the page polls the backend. The status call of this page uses
+// the dashboard session, so it only refreshes the Loop: it records a finished
+// Run and applies an end state, and it starts no Run. Only a Bearer credential
+// of the Loop owner (the coding agent) drives the Loop and starts the next Run (sc-484).
 // `pollPaused` stops the poll of the backend: the status call of the Loop owner
 // takes the Loop lock, which a cancel call also needs (see useCancelLoop.ts).
-export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPaused?: boolean }): BackendLoopData {
+export function useBackendLoopDetail(loopId: string, opts: { pollPaused?: boolean } = {}): BackendLoopDetail {
   const detail = useQuery({
     ...loopQuery(loopId),
     enabled: !opts.pollPaused,
@@ -48,6 +54,21 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
   });
   const loop = detail.data ?? null;
+  const cohortVersionId = loop?.setup.cohort_version_id ?? null;
+  const sessions = useQuery({ ...cohortSessionsQuery(cohortVersionId ?? ""), enabled: !!cohortVersionId });
+  const cases = useMemo(() => cohortCases(sessions.data ?? []), [sessions.data]);
+  const outcome = useMemo(() => (loop ? detailOutcome(loop) : NO_OUTCOME), [loop]);
+  const setup = useMemo(() => (loop ? backendSetup(loop.setup) : null), [loop]);
+  const notFound = detail.error instanceof ApiError && detail.error.status === 404;
+  return { loop, setup, outcome, notFound, isLoading: detail.isPending && !notFound, error: notFound ? null : detail.error, cohortVersionId, cases, casesFailed: sessions.isError };
+}
+
+// The Compare page of a backend Loop: the Loop, with the runs and the results
+// of its Experiments from Kitaru. The Kitaru experiments are the ones that the
+// backend names. While the Loop runs, the page polls the backend and the runs.
+export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPaused?: boolean }): BackendLoopData {
+  const backend = useBackendLoopDetail(loopId, opts);
+  const { loop, outcome, notFound } = backend;
   const status = loop?.status;
   const pollMs = status === "running" ? LOOP_POLL_MS : false;
 
@@ -74,7 +95,6 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
     combine: combineExperiments,
   });
 
-  // The page counts each Experiment of the backend, with a Kitaru experiment or not.
   const page = useMemo(() => [...(loop?.experiments ?? [])].sort((a, b) => a.number - b.number).slice(-opts.lapLimit), [loop?.experiments, opts.lapLimit]);
   const ordered = useMemo<LoopExperiment[]>(
     () =>
@@ -86,16 +106,12 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
         .sort((a, b) => a.lap - b.lap),
     [page, experiments.byId],
   );
-  const rows = useMemo(() => backendExperiments(page), [page]);
-
-  const outcome = useMemo(() => (loop ? detailOutcome(loop) : NO_OUTCOME), [loop]);
   const gatingEvaluators = useMemo(() => (loop ? gatingEvaluatorNames(loop.setup) : undefined), [loop]);
-  const notFound = detail.error instanceof ApiError && detail.error.status === 404;
 
   const results = useLoopResults({
     experiments: ordered,
-    experimentsPending: detail.isPending || experiments.pending,
-    experimentsError: notFound ? null : ((detail.error ?? experiments.error) as Error | null),
+    experimentsPending: backend.isLoading || experiments.pending,
+    experimentsError: (backend.error ?? experiments.error) as Error | null,
     lapLimit: opts.lapLimit,
     criteria: null,
     gatingEvaluators,
@@ -106,11 +122,10 @@ export function useBackendLoop(loopId: string, opts: { lapLimit: number; pollPau
   return {
     ...results,
     totalLaps: loop?.experiments.length ?? 0,
-    cohortVersionId: loop?.setup.cohort_version_id ?? results.cohortVersionId,
+    cohortVersionId: backend.cohortVersionId ?? results.cohortVersionId,
     isLoading: results.isLoading && !notFound,
     loop,
-    setup: loop ? backendSetup(loop.setup) : null,
+    setup: backend.setup,
     notFound,
-    backendExperiments: rows,
   };
 }

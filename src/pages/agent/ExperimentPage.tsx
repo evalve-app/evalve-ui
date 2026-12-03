@@ -5,7 +5,6 @@ import { ArrowLeft, ChevronDown, Play, RefreshCw } from "lucide-react";
 import {
   getExperiment,
   listAgentVersions,
-  listCohortSessions,
   listExperimentRuns,
   listRunReplays,
   startExperimentRun,
@@ -21,6 +20,7 @@ import { baselineNote, caseName, changedFields, passCounts, toolPolicyLabel } fr
 import { runStatus } from "../../lib/loopResults";
 import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
+import { cohortSessionsQuery } from "../../lib/queries";
 import { runCostQuery } from "../../lib/runCostQuery";
 import { Delta } from "./PassRate";
 
@@ -161,7 +161,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
   const aggregates = useQuery({ ...runAggregatesQuery(run), refetchInterval: running ? 3000 : false });
   const cost = useQuery({ ...runCostQuery(run), enabled: !running });
   const replays = useQuery({ queryKey: ["replays", run.id, run.status], queryFn: () => listRunReplays(run.id) });
-  const baseline = useQuery({ queryKey: ["cohort-sessions", run.cohort_version_id], queryFn: () => listCohortSessions(run.cohort_version_id) });
+  const baseline = useQuery(cohortSessionsQuery(run.cohort_version_id));
   const cohortLabel = useCohortVersionLabel(agentId, run.cohort_version_id);
   const versions = useQuery({ queryKey: ["versions", agentId], queryFn: () => listAgentVersions(agentId) });
   const agentVersion = versions.data?.find((v) => v.id === run.agent_version_id);
