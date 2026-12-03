@@ -6,7 +6,7 @@
 import type { LoopDetail } from "../api/evalve";
 import { formatLongDuration } from "./format";
 import { experimentName } from "./loops";
-import { roundingNote, scorePercent } from "./loopTarget";
+import { meanDecimal, roundingNote } from "./loopTarget";
 
 // What the Final results section shows. The Final results of a Skill Loop fit it.
 export type FinalResultsView = {
@@ -44,11 +44,11 @@ const NOTE_TITLE = "Nothing was changed in your agent";
 const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
 
-// A mean of the backend as a percentage, the same as the Control Experiment
-// section shows it (see `scorePercent`). A missing value is "—". With its
+// A mean of the backend with two decimals, the same as the Control Experiment
+// section shows it (see `meanDecimal`). A missing value is "—". With its
 // target, a mean below the target never shows the same text as the target.
 export function meanText(mean: string | null | undefined, target?: string): string {
-  return mean == null ? "—" : scorePercent(mean, target);
+  return mean == null ? "—" : meanDecimal(mean, target);
 }
 
 // The rounding notes of the means that met the target, each with its card label.

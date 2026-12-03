@@ -14,7 +14,7 @@ export function controlExperiment(loop: Pick<LoopDetail, "experiments">): Contro
   return loop.experiments.find((experiment) => experiment.number === 0) ?? null;
 }
 
-// The backend sends each score and target as a decimal string with its full
+// The backend sends each mean and target as a decimal string with its full
 // precision ("0.79996", or many digits for a third). The helpers below work on
 // those digits, never on a float, so a display or a comparison cannot drift.
 
@@ -43,24 +43,17 @@ function compareDecimal(a: string, b: string): number {
   return difference < 0n ? -1 : difference > 0n ? 1 : 0;
 }
 
-// A 0–1 value as a percentage with `places` decimals, trailing zeros dropped.
-function percent(value: string, places: number): string {
-  const rounded = roundHalfUp(value, places + 2);
-  const [whole, fraction] = rounded.split(".");
-  const shifted = `${whole}${fraction.slice(0, 2)}.${fraction.slice(2)}`.replace(/^0+(?=\d)/, "");
-  return `${shifted.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")}%`;
-}
-
-// Presentation only: the backend owns all scores, groups and decisions.
-// A score shows with up to two decimals of a percentage. When a score below its
+// Presentation only: the backend owns all means, groups and decisions.
+// A mean pass^k or a target shows with two decimals, the same as the
+// Experiments section shows it (`meanText` in format.ts). When a mean below its
 // target would show the same text as the target, it gets just enough more
-// decimals to stay apart from it: 0.99996 against 1.0 is "99.996%", not "100%".
-export function scorePercent(score: string, target?: string | null): string {
-  const shown = percent(score, 2);
-  if (target == null || compareDecimal(score, target) >= 0 || shown !== percent(target, 2)) return shown;
+// decimals to stay apart from it: 0.99996 against 1.0 is "0.99996", not "1.00".
+export function meanDecimal(mean: string, target?: string | null): string {
+  const shown = roundHalfUp(mean, 2);
+  if (target == null || compareDecimal(mean, target) >= 0 || shown !== roundHalfUp(target, 2)) return shown;
   for (let places = 3; places <= 20; places++) {
-    const precise = percent(score, places);
-    if (precise !== shown) return precise;
+    const precise = roundHalfUp(mean, places);
+    if (compareDecimal(precise, shown) !== 0) return precise;
   }
   return shown;
 }
@@ -76,7 +69,7 @@ export function reachesAfterRounding(score: string, target: string): boolean {
 // comparison rounding made it qualify. Null when the score met the target as it is.
 export function roundingNote(score: string | null | undefined, target: string): string | null {
   if (score == null || compareDecimal(score, target) >= 0 || !reachesAfterRounding(score, target)) return null;
-  return `Met the target after rounding: ${scorePercent(score, target)} rounds to ${percent(roundHalfUp(score, 2), 2)} for the target check.`;
+  return `Met the target after rounding: ${meanDecimal(score, target)} rounds to ${roundHalfUp(score, 2)} for the target check.`;
 }
 
 export const FIRST_CHANGE_TEXT = "Waiting for the coding agent's first change";
@@ -108,8 +101,8 @@ export function controlView(loop: Pick<LoopDetail, "status" | "outcome" | "next"
   const wait = firstChangeWait(loop);
   const passing = loop.outcome === "already_passing";
   return {
-    score: scorePercent(control.mean, target),
-    target: scorePercent(target),
+    score: meanDecimal(control.mean, target),
+    target: meanDecimal(target),
     note: passing ? roundingNote(control.mean, target) : null,
     nextStep: passing ? ALREADY_PASSING_TEXT : loop.outcome === "stopped_idle" ? WAIT_EXPIRED_TEXT : wait ? FIRST_CHANGE_TEXT : null,
     deadline: wait?.deadline ?? null,

@@ -38,13 +38,13 @@ export function ControlTargetSection({ loop, cases, statusCheck, cancelBusy }: {
       <div className="control-target-body">
         <div className="control-target-overview">
           <div>
-            <span className="field-label">Starting score</span>
+            <span className="field-label">Control Experiment's mean pass^k</span>
             <p className="control-target-score">{view.score}</p>
             <p className="field-hint">Mean pass^{loop.setup.k}: measures passing consistently across {loop.setup.k} Runs, averaged across sessions. Higher is better. Sessions with no applicable evaluator are excluded.</p>
           </div>
           <div>
             {view.nextStep ? <p className="control-target-action" role="status">{view.nextStep}</p> : null}
-            <p>Target score: <strong>{view.target}</strong></p>
+            <p>Target: <strong>{view.target}</strong></p>
             {view.note ? <p className="field-hint">{view.note}</p> : null}
             {deadline ? (
               <>
@@ -91,7 +91,7 @@ function ControlSessions({ loopId, experiment, cases }: { loopId: string; experi
             })}
             {excluded.length ? (
               <tbody className="muted">
-                <tr><th scope="rowgroup" colSpan={3}>Not included in score · {excluded.length}</th></tr>
+                <tr><th scope="rowgroup" colSpan={3}>Not counted · {excluded.length}</th></tr>
                 {excluded.map((session) => <SessionRow key={session.session_id} loopId={loopId} experiment={experiment} session={session} name={names.get(session.session_id)} />)}
               </tbody>
             ) : null}
