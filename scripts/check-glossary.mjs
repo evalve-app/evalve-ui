@@ -34,6 +34,8 @@ const AVOID = [
   "grader",
   "gate evaluator",
   "scoring evaluator",
+  "mixed",
+  "pass rate",
 ];
 
 const root = fileURLToPath(new URL("..", import.meta.url));
