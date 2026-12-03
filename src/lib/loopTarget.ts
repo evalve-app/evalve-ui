@@ -1,6 +1,6 @@
 import { ApiError, UnauthorizedError } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { hundredthsText, toHundredths } from "./format";
+import { hundredthsText, meanText, toHundredths } from "./format";
 
 export const TARGET_REQUEST_TIMEOUT_MS = 15_000;
 
@@ -17,20 +17,20 @@ export function controlExperiment(loop: Pick<LoopDetail, "experiments">): Contro
 }
 
 // The lowest two-decimal target above the exact Control mean: "0.6650" gives
-// "0.67". A Loop still waiting for a target cannot have an exact mean of 1: that
-// would end already_passing. Its reported mean can nevertheless round to 1, so
-// the minimum is never above 1.
+// "0.67". Used only to explain a confirmed rejection; never above 1.
 function minimumTarget(controlMean: string): string | null {
   const below = toHundredths(controlMean, "down");
   return below == null ? null : hundredthsText(Math.min(below + 1, 100));
 }
 
-// Presentation only: the backend owns all means, groups and decisions.
+// Presentation only: the backend owns all means, groups and decisions. A Loop
+// still waiting for a target cannot have an exact mean of 1: that would end
+// already_passing. Its reported mean can nevertheless round to 1.
 export function targetHelp(controlMean: string): string {
-  const minimum = minimumTarget(controlMean);
-  return minimum == null
-    ? "Choose a target above the Control Experiment's mean pass^k. You cannot change it after setting it."
-    : `Choose a target of at least ${minimum}. You cannot change it after setting it.`;
+  const shown = meanText(controlMean);
+  return shown === "1.00"
+    ? "The Control Experiment's mean pass^k rounds to 1.00. You can set a target of 1.00. You cannot change it after setting it."
+    : `Choose a target above the Control Experiment's mean pass^k, ${shown}. You cannot change it after setting it.`;
 }
 
 // The Teammate types a decimal between 0 and 1. It is rounded up to two

@@ -34,15 +34,14 @@ describe("the target input", () => {
     expect(parseTarget(value).target).toBeNull();
   });
 
-  it("asks for the lowest two-decimal target above the exact Control mean", () => {
-    expect(targetHelp("0.6")).toBe("Choose a target of at least 0.61. You cannot change it after setting it.");
-    expect(targetHelp("0.6649")).toBe("Choose a target of at least 0.67. You cannot change it after setting it.");
-    expect(targetHelp("0.6650")).toBe("Choose a target of at least 0.67. You cannot change it after setting it.");
+  it("asks for a target above the Control mean, shown as two decimals", () => {
+    expect(targetHelp("0.6")).toBe("Choose a target above the Control Experiment's mean pass^k, 0.60. You cannot change it after setting it.");
+    expect(targetHelp("0.6650")).toBe("Choose a target above the Control Experiment's mean pass^k, 0.67. You cannot change it after setting it.");
   });
 
-  it("does not ask for an impossible target above 1 when a waiting Control mean rounds up", () => {
-    expect(targetHelp("0.9950")).toBe("Choose a target of at least 1.00. You cannot change it after setting it.");
-    expect(targetHelp("1.0000")).toBe("Choose a target of at least 1.00. You cannot change it after setting it.");
+  it("allows a target of 1.00 when a waiting Control mean rounds to 1", () => {
+    expect(targetHelp("0.9950")).toBe("The Control Experiment's mean pass^k rounds to 1.00. You can set a target of 1.00. You cannot change it after setting it.");
+    expect(targetHelp("1.0000")).toBe("The Control Experiment's mean pass^k rounds to 1.00. You can set a target of 1.00. You cannot change it after setting it.");
     expect(parseTarget("1").target).toBe("1.00");
   });
 
