@@ -25,11 +25,11 @@ function minimumTarget(controlMean: string): string | null {
   return below == null ? null : hundredthsText(Math.min(below + 1, 100));
 }
 
-// Presentation only: the backend owns all scores, groups and decisions.
+// Presentation only: the backend owns all means, groups and decisions.
 export function targetHelp(controlMean: string): string {
   const minimum = minimumTarget(controlMean);
   return minimum == null
-    ? "Choose a target above the starting score. You cannot change it after setting it."
+    ? "Choose a target above the Control Experiment's mean pass^k. You cannot change it after setting it."
     : `Choose a target of at least ${minimum}. You cannot change it after setting it.`;
 }
 
@@ -54,7 +54,7 @@ export function targetRejection(error: unknown, submitted: string, controlMean: 
   // perfectly valid submitted target.
   const minimum = minimumTarget(controlMean);
   if (error instanceof ApiError && error.status === 422 && minimum != null && Number(submitted) >= Number(controlMean) && Number(submitted) < 1) {
-    return `${message} The starting score shown is rounded. Minimum target: ${minimum}.`;
+    return `${message} The Control Experiment's mean pass^k shown is rounded. Minimum target: ${minimum}.`;
   }
   return message;
 }

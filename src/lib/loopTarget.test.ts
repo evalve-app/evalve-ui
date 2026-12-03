@@ -47,7 +47,7 @@ describe("the target input", () => {
   });
 
   it("explains a confirmed rejection at the boundary with the next supported target", () => {
-    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.66", "0.6600")).toBe("Choose a higher target. The starting score shown is rounded. Minimum target: 0.67.");
+    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.66", "0.6600")).toBe("Choose a higher target. The Control Experiment's mean pass^k shown is rounded. Minimum target: 0.67.");
   });
 
   it("does not invent a minimum from a lower rejected value or a non-validation error", () => {
