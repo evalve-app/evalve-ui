@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { casesWarning, cohortCases, evidenceWarning, experimentsSection, shownRuns, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -37,6 +37,12 @@ const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDe
 const cases = [{ id: "s1", name: "refund-1" }, { id: "s2", name: "refund-2" }, { id: "s3", name: "refund-3" }];
 const section = (l: LoopDetail) => experimentsSection({ loop: l, cases });
 const row = (l: LoopDetail, number: number) => section(l).rows.find((r) => r.number === number)!;
+// The diff that the detail panel builds when it opens.
+const opened = (prompt: DetailPrompt) => {
+  if (prompt.kind !== "diff") throw new Error(`expected a diff, got ${prompt.kind}`);
+  const { lines, countLine } = promptDiffOf(prompt);
+  return { lines, countLine };
+};
 
 describe("the Experiment rows of a backend Loop", () => {
   it("has one row for each Experiment, in number order", () => {
@@ -247,8 +253,9 @@ describe("the detail of an Experiment", () => {
 
   it("diffs the prompt against the base's override, line by line", () => {
     const l = loop([experiment(0), experiment(1, { override: { system_prompt: "Be kind.\nRefund." } }), experiment(2, { base_experiment: 1, override: { system_prompt: "Be kind.\nRefund in full.\n" } })]);
-    expect(row(l, 2).detail.prompt).toEqual({
-      kind: "diff",
+    const prompt = row(l, 2).detail.prompt;
+    expect(prompt).toEqual({ kind: "diff", before: "Be kind.\nRefund.", after: "Be kind.\nRefund in full.\n" });
+    expect(opened(prompt)).toEqual({
       lines: [
         { kind: "same", oldNumber: 1, newNumber: 1, sign: " ", text: "Be kind." },
         { kind: "del", oldNumber: 2, newNumber: null, sign: "−", text: "Refund." },
@@ -261,8 +268,9 @@ describe("the detail of an Experiment", () => {
   it("diffs against the Control prompt of the Loop settings when the base is the Control Experiment", () => {
     const l = loop([experiment(0, { override: { system_prompt: "Not this one." } }), experiment(1, { base_experiment: 0, override: { system_prompt: "Refund in full." } })]);
     l.setup.control_prompt = "Refund.";
-    expect(row(l, 1).detail.prompt).toEqual({
-      kind: "diff",
+    const prompt = row(l, 1).detail.prompt;
+    expect(prompt).toEqual({ kind: "diff", before: "Refund.", after: "Refund in full." });
+    expect(opened(prompt)).toEqual({
       lines: [
         { kind: "del", oldNumber: 1, newNumber: null, sign: "−", text: "Refund." },
         { kind: "add", oldNumber: null, newNumber: 1, sign: "+", text: "Refund in full." },
@@ -303,7 +311,15 @@ describe("the detail of an Experiment", () => {
     expect(row(l, 2).detail.prompt).toEqual({ kind: "full", text: "Refund.", note: "The same prompt as the base" });
     expect(row(l, 2).detail.model).toBe("claude-sonnet-5-5 → claude-opus-5-5");
     expect(row(l, 3).detail.model).toBe("claude-opus-5-5");
-    expect(row(l, 3).detail.prompt).toMatchObject({ kind: "diff", countLine: "1 line added · 1 removed · 0 unchanged" });
+    expect(opened(row(l, 3).detail.prompt).countLine).toBe("1 line added · 1 removed · 0 unchanged");
+  });
+
+  it("builds no prompt diff until the detail opens", () => {
+    const long = (word: string) => Array.from({ length: 3000 }, (_, i) => `${word} ${i}`).join("\n");
+    const l = loop([experiment(0), experiment(1, { override: { system_prompt: long("old") } }), experiment(2, { base_experiment: 1, override: { system_prompt: long("new") } })]);
+    const prompt = row(l, 2).detail.prompt;
+    expect(prompt).toEqual({ kind: "diff", before: long("old"), after: long("new") });
+    expect(prompt).not.toHaveProperty("lines");
   });
 
   it('shows a model change as "old → new"', () => {

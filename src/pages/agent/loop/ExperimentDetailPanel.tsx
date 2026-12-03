@@ -1,4 +1,4 @@
-import type { ExperimentDetail } from "../../../lib/loopExperiments";
+import { promptDiffOf, type ExperimentDetail } from "../../../lib/loopExperiments";
 import { PromptDiffLines } from "./PromptDiffLines";
 
 // What an Experiment of a backend Loop opens to show, next to "Show runs": the
@@ -8,6 +8,8 @@ import { PromptDiffLines } from "./PromptDiffLines";
 // the text. This component only lays it out.
 export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
   const { prompt } = detail;
+  // The panel shows only while its detail is open, so the diff is built then.
+  const diff = prompt.kind === "diff" ? promptDiffOf(prompt) : null;
   return (
     <div className="rs-detail">
       <dl className="rs-detail-fields">
@@ -27,7 +29,7 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
       <div className="agent-diff-card">
         <div className="agent-diff-card-head">
           <span className="agent-diff-card-title">System prompt</span>
-          {prompt.kind === "diff" ? <span className="agent-diff-counts">{prompt.countLine}</span> : null}
+          {diff ? <span className="agent-diff-counts">{diff.countLine}</span> : null}
         </div>
         {prompt.kind === "unknown" ? <p className="agent-diff-message muted">{prompt.note}</p> : null}
         {prompt.kind === "full" ? (
@@ -36,9 +38,7 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
             <pre className="code-block rs-detail-prompt">{prompt.text}</pre>
           </div>
         ) : null}
-        {prompt.kind === "diff" ? (
-          <PromptDiffLines lines={prompt.lines} className="rs-detail-prompt" />
-        ) : null}
+        {diff ? <PromptDiffLines lines={diff.lines} className="rs-detail-prompt" /> : null}
       </div>
 
       {detail.worse ? (

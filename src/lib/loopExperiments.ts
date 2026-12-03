@@ -5,7 +5,7 @@
 // the order of the cases. The Skill Loop keeps its Results table (`resultsTable`
 // in loopResults.ts).
 import type { LoopDetail, RunDetail } from "../api/evalve";
-import { promptDiff, type PromptDiffLine } from "./diff";
+import { cachedPromptDiff, type PromptDiff } from "./diff";
 import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
@@ -61,8 +61,9 @@ export type RunRow = {
 
 // The prompt of an Experiment, against the prompt of its base.
 export type DetailPrompt =
-  // `countLine` gives the numbers of added, removed and unchanged lines.
-  | { kind: "diff"; lines: PromptDiffLine[]; countLine: string }
+  // The prompt changed. The panel builds the diff when it opens (`promptDiffOf`):
+  // a long prompt costs nothing while its detail is closed.
+  | { kind: "diff"; before: string; after: string }
   // The prompt with no diff: the Control Experiment's, one that did not change,
   // or one whose base prompt is not known. `note` says why there is no diff.
   | { kind: "full"; text: string; note: string | null }
@@ -286,8 +287,13 @@ function detailPrompt(after: string | null, before: string | null | undefined): 
   if (before === undefined) return { kind: "full", text: after, note: null };
   if (before == null) return { kind: "full", text: after, note: NO_CONTROL_PROMPT };
   if (before === after) return { kind: "full", text: after, note: "The same prompt as the base" };
-  const { lines, countLine } = promptDiff(before, after);
-  return { kind: "diff", lines, countLine };
+  return { kind: "diff", before, after };
+}
+
+// The diff of a changed prompt, with its numbered lines and its count line.
+// Kept for the next render, so a Loop poll does not build it again.
+export function promptDiffOf(prompt: Extract<DetailPrompt, { kind: "diff" }>): PromptDiff {
+  return cachedPromptDiff(prompt.before, prompt.after);
 }
 
 // The model of an Experiment, with the model of its base when it changed.
