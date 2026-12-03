@@ -495,6 +495,15 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .rs-state-cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1-5); }
 .rs-run-tag { margin-left: var(--spacing-2); }
 .rs-run-detail { max-width: 280px; margin: var(--spacing-1) 0 0; color: var(--text-muted-foreground); font-size: 12px; line-height: 16px; }
+/* A backend Loop: the column of each gating evaluator in a Run row, with one square for each session and evaluator. */
+.rs-run-evaluators { display: flex; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-4); }
+.rs-run-evaluator { display: flex; flex-direction: column; gap: var(--spacing-1); min-width: 0; }
+.rs-run-evaluator-name { color: var(--text-muted-foreground); font: 500 11px/14px var(--font-sans); }
+.rs-run-evaluator .rs-run-detail { margin: 0; }
+/* The row of a Run is grey, so a square that does not count is darker there. */
+.rs-run .rs-square.not-counted { background: var(--tint-foreground-20); }
+/* A session that the Run could not score. */
+.rs-square.unscored { background: repeating-linear-gradient(135deg, var(--text-muted-foreground) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 0 1px var(--text-muted-foreground); }
 .rs-footer { margin: var(--spacing-3) 0 0; color: var(--text-muted-foreground); font-size: 12px; line-height: 16px; }
 /* The detail of an Experiment of a backend Loop (ExperimentDetailPanel.tsx), in a row below the Experiment. */
 .rs-toggles { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--spacing-1); }

@@ -11,6 +11,7 @@ export const evalve = createClient<paths>({ baseUrl: "", credentials: "same-orig
 
 export type LoopListItem = components["schemas"]["LoopListItem"];
 export type LoopDetail = components["schemas"]["LoopDetail"];
+export type RunDetail = components["schemas"]["RunDetail"];
 type LoopStatus = LoopListItem["status"];
 
 // A 401 takes the same sign-in path as a 401 from Kitaru. Each other failure is
