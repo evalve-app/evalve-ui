@@ -47,35 +47,31 @@ One change to the agent, tested by one or more Runs. Kitaru uses the same term f
 _Avoid_: Round, lap, candidate
 
 **Run**:
-One replay of each session in the cohort version, with a verdict or an N/A from each selected evaluator.
-_Avoid_: attempt
+One replay of each session in the cohort version, with a verdict or an N/A from each selected evaluator. A Run of a backend Loop has no colour: it shows how many sessions passed, or that it is incomplete.
+_Avoid_: attempt, green Run, red Run (for a backend Loop)
 
-**Green (Skill Loop)**:
-A Run that finished, in which each case passed every gating evaluator.
+**Incomplete (a Run)**:
+The condition of a Run that cannot be scored, because an evaluation is missing after an error. A Run of a Skill Loop is also incomplete when it did not finish.
+_Avoid_: failed Run, red Run
 
-**Red (Skill Loop)**:
-A Run that finished and was fully scored, in which one case or more failed a gating evaluator.
+**Verdict**:
+The pass or fail that an evaluation gives.
+_Avoid_: score, result (for the pass or fail)
 
-**Incomplete**:
-A Run that could not be fully scored: it did not finish, or a case has no result from a gating evaluator.
+**N/A**:
+An evaluation in which no result has a verdict.
+_Avoid_: empty verdict, skipped
 
-**Phase**:
-The role of a run inside an experiment: screen, trial, or confirmation.
-
-**Pass rate**:
-The share of cases that passed. For a run, a case passed when it passed every gating evaluator in that run. For an experiment, a case passed when it passed in every completed run of the experiment.
-_Avoid_: Score, success rate
-
-**Mixed (Skill Loop)**:
-A case is mixed in an experiment when it passed in some runs of the experiment and failed in others.
-_Avoid_: Flaky, unstable
+**Applies (an evaluator to a session)**:
+An evaluator applies to a session when it gave a verdict for that session in every Run of the Control Experiment. Only a verdict of an evaluator that applies counts; a result that does not count is shown in grey.
+_Avoid_: removed session, excluded session
 
 **Consistent pass**:
 A session that passed in every Run of an Experiment.
 
 **Inconsistent**:
 A session that passed in some Runs of an Experiment and failed in the others.
-_Avoid_: flaky, mixed (for a Loop of the Evalve backend)
+_Avoid_: Mixed, flaky, unstable
 
 **Consistent fail**:
 A session that passed in no Run of an Experiment.
@@ -83,6 +79,39 @@ A session that passed in no Run of an Experiment.
 **Mean pass^k**:
 The number by which a Loop judges an Experiment: the mean, over the sessions of the cohort, of the pass^k of each session.
 _Avoid_: pass rate, score (for this number)
+
+**Target**:
+The mean pass^k that an Experiment must reach to pass.
+_Avoid_: threshold, goal
+
+**Confirmation**:
+The second set of Runs that an Experiment gets after it reached the target.
+_Avoid_: validation, re-run
+
+**Base**:
+The Experiment on which a new Experiment makes its one change.
+_Avoid_: parent, baseline (the Control Experiment is the base only when no Experiment did better), base SHA (the commit at which the branch of a Loop starts is the start SHA)
+
+### Skill Loop words
+
+These words belong to the pages of a Skill Loop only. A backend Loop does not use them.
+
+**Green**:
+A Run of a Skill Loop that finished, in which each case passed every gating evaluator.
+
+**Red**:
+A Run of a Skill Loop that finished and was fully scored, in which one case or more failed a gating evaluator.
+
+**Phase**:
+The role of a run inside an experiment of a Skill Loop: screen, trial, or confirmation.
+
+**Pass rate**:
+The share of cases that passed in a Skill Loop. For a run, a case passed when it passed every gating evaluator in that run. For an experiment, a case passed when it passed in every completed run of the experiment.
+_Avoid_: Score, success rate, and "pass rate" for a backend Loop (say mean pass^k)
+
+**Got worse**:
+A case got worse when it passed in the control experiment and failed in a later experiment.
+_Avoid_: Regression, regressed
 
 ### Loops
 
@@ -122,7 +151,7 @@ The Loop owner, or the coding agent of the Loop owner, canceled the Loop on purp
 _Avoid_: Cancelled, stopped
 
 **Failed**:
-The Loop ended with an error and cannot continue, for example after two incomplete runs in a row. The backend gives the reason.
+The Loop ended with an error and cannot continue, for example after two incomplete Runs in a row in the Control Experiment. The backend gives the reason.
 _Avoid_: "Failed" for a loop that did not pass
 
 **Wait limit**:
@@ -137,29 +166,13 @@ _Avoid_: baseline, Round 0
 An evaluator whose result decides if a case passed in a loop. A case passes a run only when it passes every gating evaluator.
 _Avoid_: Gate evaluator, scoring evaluator
 
-**Target**:
-The mean pass^k that an Experiment must reach to pass.
-_Avoid_: threshold, goal
-
-**Confirmation**:
-The second set of Runs that an Experiment gets after it reached the target.
-_Avoid_: validation, re-run
-
-**Base**:
-The Experiment on which a new Experiment makes its one change.
-_Avoid_: parent, baseline (the Control Experiment is the base only when no Experiment did better), base SHA (the commit at which the branch of a Loop starts is the start SHA)
-
 **Winner**:
-The Experiment that passed.
-_Avoid_: best Experiment (for an Experiment that passed)
+The Experiment that passed. A Loop that did not pass has no winner. The Control Experiment can be the winner.
+_Avoid_: Winning experiment, best Experiment (for an Experiment that passed)
 
 **Best Experiment**:
-The Experiment with the highest mean pass^k, when it is higher than the Control Experiment's, in a Loop that a limit ended.
+The Experiment after the Control Experiment with the highest mean pass^k, when that mean is higher than the Control Experiment's. While a Loop runs, it is the base of the next change. A Loop that a limit ended reports it, and does not call it a winner.
 _Avoid_: winner (for an Experiment that did not pass)
-
-**Got worse (Skill Loop)**:
-A case got worse when it passed in the control experiment and failed in a later experiment.
-_Avoid_: Regression, regressed
 
 ### Coding agents
 
