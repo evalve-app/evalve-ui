@@ -86,7 +86,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
         experimentsCard(loop),
       ],
       worse: worseLine(byNumber(w.experiment), sessionName),
-      note: { title: NOTE_TITLE, text: `${NOTE_TEXT} The change of the winner is below.` },
+      note: { title: NOTE_TITLE, text: `${NOTE_TEXT} The change of the winner is in the Experiments section.` },
     };
   }
 

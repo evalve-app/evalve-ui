@@ -43,7 +43,7 @@ describe("the Final results of a backend Loop", () => {
     ]);
     expect(r.cards.map((c) => c.label)).not.toContain("Control Experiment");
     expect(r.worse).toEqual({ text: "1 session did worse than in the Control Experiment", sessions: [{ id: "s1", name: "refund-01" }] });
-    expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy. The change of the winner is below." });
+    expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy. The change of the winner is in the Experiments section." });
   });
 
   it("says that the Control Experiment already met the target, with its mean and the target", () => {

@@ -30,13 +30,13 @@
     "round 0": 1,
     "trial": 1,
     "mixed": 10,
-    "pass rate": 21
+    "pass rate": 18
   },
   "src/lib/loopResults.ts": {
     "regressed": 2,
     "baseline session": 1,
     "mixed": 8,
-    "pass rate": 25
+    "pass rate": 19
   },
   "src/lib/loopRules.test.ts": {
     "trial": 1

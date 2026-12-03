@@ -1,10 +1,9 @@
 import { Fragment, useState, type SyntheticEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "../../../design-system/components";
-import type { BackendExperiment } from "../../../lib/backendLoops";
 import { experimentName } from "../../../lib/loops";
-import { resultsTable, type LapResult, type ResultsCell, type ResultsRow, type ResultsRowBackend } from "../../../lib/loopResults";
+import { resultsTable, type ResultsCell, type ResultsRow } from "../../../lib/loopResults";
 import { LAP_PAGE } from "./LapViews";
 import type { LoopResults } from "./useLoopResults";
 
@@ -12,15 +11,13 @@ import type { LoopResults } from "./useLoopResults";
 // A table with one row for each lap and one column for each gating evaluator.
 // An open row shows one row for each completed run of the lap, in the same columns.
 // The view model (`resultsTable`) makes the rows. This component only lays them out.
-// A backend Loop gives `backend`: each row then shows the change and the Runs of its Experiment.
-export function ResultsSection({ loop, backend, onShowOlder }: { loop: LoopResults; backend?: BackendExperiment[]; onShowOlder: () => void }) {
-  const { agentId = "" } = useParams();
+// A Skill Loop has this table; a backend Loop has the Experiments section (ExperimentsSection.tsx).
+export function ResultsSection({ loop, onShowOlder }: { loop: LoopResults; onShowOlder: () => void }) {
   const [open, setOpen] = useState<number[]>([]); // the laps whose rows are open; all closed at first
-  const table = resultsTable({ laps: loop.laps, cases: loop.cases, criteria: loop.criteria, winnerLap: loop.winnerLap, cohortCaseCount: loop.cohortCaseCount, outcome: loop.outcome, backend });
+  const table = resultsTable({ laps: loop.laps, cases: loop.cases, criteria: loop.criteria, winnerLap: loop.winnerLap, cohortCaseCount: loop.cohortCaseCount, outcome: loop.outcome });
   const toggle = (lap: number) => setOpen((cur) => (cur.includes(lap) ? cur.filter((x) => x !== lap) : [...cur, lap]));
   // With no results in any lap, one column holds the text of each lap.
   const resultColumns = table.evaluators.length || 1;
-  // A run row of a backend Loop can open before any lap has results: it then fills the one column also.
   const evaluatorCells = (list: (ResultsCell | null)[]) =>
     table.evaluators.length ? (
       list.map((cell, i) => <td key={table.evaluators[i]}>{cell ? <EvaluatorCell cell={cell} /> : <span className="muted">—</span>}</td>)
@@ -80,7 +77,7 @@ export function ResultsSection({ loop, backend, onShowOlder }: { loop: LoopResul
                 <Fragment key={row.lap}>
                   <tr>
                     <td className="rs-experiment">
-                      {row.backend ? <BackendExperimentName agentId={agentId} name={row.name} backend={row.backend} /> : <ExperimentName id={`results-lap-${row.lap}-summary`} name={row.name} summary={row.summary} />}
+                      <ExperimentName id={`results-lap-${row.lap}-summary`} name={row.name} summary={row.summary} />
                       {row.winning ? (
                         <span className="winner-mark" role="img" aria-label="Winning experiment" title="Winning experiment">
                           ★
@@ -100,7 +97,6 @@ export function ResultsSection({ loop, backend, onShowOlder }: { loop: LoopResul
                     </td>
                     <td>
                       {row.result ? <LapResultBadge result={row.result} /> : hasResults ? <span className="muted">—</span> : null}
-                      {row.backend?.verdicts.length ? <RunVerdicts verdicts={row.backend.verdicts} /> : null}
                     </td>
                     <td>
                       {canOpen ? (
@@ -122,7 +118,6 @@ export function ResultsSection({ loop, backend, onShowOlder }: { loop: LoopResul
                           </td>
                           <td>
                             <LapResultBadge result={run.result} />
-                            {run.detail ? <p className="rs-run-detail">{run.detail}</p> : null}
                           </td>
                           <td />
                         </tr>
@@ -159,41 +154,6 @@ function ExperimentName({ id, name, summary }: { id: string; name: string; summa
         {summary}
       </span>
     </span>
-  );
-}
-
-// The name of a backend Experiment, a link to its Kitaru experiment once there
-// is one, then the kind of its override and the reason for its change.
-function BackendExperimentName({ agentId, name, backend }: { agentId: string; name: string; backend: ResultsRowBackend }) {
-  return (
-    <div className="rs-backend-name">
-      {backend.experimentId ? (
-        <Link to={`/agents/${agentId}/experiments/${backend.experimentId}`} className="inline-link">
-          {name}
-        </Link>
-      ) : (
-        <span>{name}</span>
-      )}
-      {backend.kind ? (
-        <span className="rs-kind" title={backend.kindTitle ?? undefined}>
-          {backend.kind}
-        </span>
-      ) : null}
-      <span className="rs-change" title={backend.change}>
-        {backend.change}
-      </span>
-    </div>
-  );
-}
-
-// One badge for each Run of a backend Experiment, oldest first.
-function RunVerdicts({ verdicts }: { verdicts: LapResult[] }) {
-  return (
-    <div className="rs-verdicts" aria-label="Runs">
-      {verdicts.map((v, i) => (
-        <LapResultBadge key={i} result={v} />
-      ))}
-    </div>
   );
 }
 

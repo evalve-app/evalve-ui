@@ -1,0 +1,225 @@
+import { describe, expect, it } from "vitest";
+import type { LoopDetail } from "../api/evalve";
+import { cohortCases, experimentsSection } from "./loopExperiments";
+
+type Experiment = LoopDetail["experiments"][number];
+type Run = Experiment["runs"][number];
+type Result = NonNullable<Run["result"]>;
+type Session = Experiment["sessions"][number];
+
+const N = 3;
+
+const result = (over: Partial<Result> = {}): Result => ({
+  run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_incomplete: false, run_error: null, sessions: [],
+  ...over,
+});
+const run = (number: number, r: Result | null = result()): Run => ({ number, run_id: r ? `run-${number}` : null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z" });
+const complete = (count: number, from = 1) => Array.from({ length: count }, (_, i) => run(from + i));
+const session = (id: string, over: Partial<Session> = {}): Session => ({
+  session_id: id, counts: true, group: "consistent_pass", pass_k: "1.0000", passes: N, runs: N, cost_usd: "0.3", cost_runs: N, control_cost_usd: "0.3", control_cost_runs: N,
+  ...over,
+});
+const experiment = (number: number, over: Partial<Experiment> = {}): Experiment => ({
+  number, name: `evalve-loop-exp-${number}`, experiment_id: `exp-${number}`, override: number === 0 ? {} : { system_prompt: `Prompt ${number}` },
+  change: number === 0 ? "" : `Change ${number}`, base_experiment: number === 0 ? null : number - 1, state: "complete", mean: "0.6000", confirmation_mean: null,
+  worse_sessions: number === 0 ? [] : null, sessions: [], runs: complete(N),
+  ...over,
+});
+const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDetail => ({
+  loop_id: "loop-657", name: "Refunds", slug: "refunds", agent_id: "agent", owner_account_id: "owner", status: "completed", outcome: "max_experiments", reason: null,
+  created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
+  setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false },
+  next: null, needs: null, needs_target: null,
+  spend: { recorded_usd: "1", accounted_usd: "1", budget_usd: "5" }, runs: { used: 6, max: 45 },
+  experiments, winner: null, best_experiment: null, no_experiment_did_better: false,
+  ...over,
+});
+const cases = [{ id: "s1", name: "refund-1" }, { id: "s2", name: "refund-2" }, { id: "s3", name: "refund-3" }];
+const section = (l: LoopDetail) => experimentsSection({ loop: l, cases });
+const row = (l: LoopDetail, number: number) => section(l).rows.find((r) => r.number === number)!;
+
+describe("the Experiment rows of a backend Loop", () => {
+  it("has one row for each Experiment, in number order", () => {
+    const rows = section(loop([experiment(2), experiment(0), experiment(1)])).rows;
+    expect(rows.map((r) => [r.number, r.name])).toEqual([[0, "Control"], [1, "1"], [2, "2"]]);
+  });
+
+  it("shows the mean as two decimals", () => {
+    expect(row(loop([experiment(0, { mean: "0.8250" })]), 0).mean).toBe("0.83");
+  });
+
+  it("shows the confirmation mean next to the mean", () => {
+    expect(row(loop([experiment(1, { state: "passed", mean: "0.9100", confirmation_mean: "0.8800" })]), 1).mean).toBe("0.91 · confirmed 0.88");
+  });
+
+  // "Run x of n": x is the Run of the first n complete Runs that runs now. An incomplete Run gets a retry, so it does not count.
+  it('shows "Run x of n" and no number while the Experiment has no mean', () => {
+    const runs = [run(1), run(2, result({ outcome: "incomplete" })), run(3, null)];
+    expect(row(loop([experiment(1, { state: "running", mean: null, runs })], { status: "running" }), 1).mean).toBe("Run 2 of 3");
+    expect(row(loop([experiment(1, { state: "running", mean: null, runs: [] })], { status: "running" }), 1).mean).toBe("Run 1 of 3");
+  });
+
+  it('counts only the complete Runs of an Experiment that ended with no mean', () => {
+    const runs = [run(1), run(2, result({ outcome: "incomplete" })), run(3, result({ outcome: "incomplete" }))];
+    expect(row(loop([experiment(1, { state: "incomplete", mean: null, runs })]), 1).mean).toBe("Run 1 of 3");
+  });
+
+  it('shows the base of each Experiment, and none for the Control Experiment', () => {
+    const l = loop([experiment(0), experiment(1, { base_experiment: 0 }), experiment(2, { base_experiment: 1 })]);
+    expect(section(l).rows.map((r) => r.base)).toEqual([null, "Base: Control Experiment", "Base: Experiment 1"]);
+  });
+
+  it("shows the change of each Experiment, and a replay with no changes for the Control Experiment", () => {
+    expect(section(loop([experiment(0), experiment(1)])).rows.map((r) => r.change)).toEqual(["Replay with no changes", "Change 1"]);
+  });
+
+  it.each([
+    ["running", "Running"],
+    ["confirming", "Confirming"],
+    ["passed", "Passed"],
+    ["not_passed", "Did not hold in confirmation"],
+    ["complete", "Below target"],
+    ["incomplete", "Incomplete"],
+  ] as const)("gives the state %s the badge %s", (state, label) => {
+    expect(row(loop([experiment(0), experiment(1, { state })]), 1).badge?.label).toBe(label);
+  });
+
+  it("marks only the Experiment that passed as the winner", () => {
+    const rows = section(loop([experiment(0), experiment(1, { state: "not_passed" }), experiment(2, { state: "passed" })])).rows;
+    expect(rows.map((r) => r.winner)).toEqual([false, false, true]);
+  });
+
+  it('gives the Control Experiment no "Below target" badge', () => {
+    expect(row(loop([experiment(0, { state: "complete" })]), 0).badge).toBeNull();
+    expect(row(loop([experiment(0, { state: "running" })], { status: "running" }), 0).badge?.label).toBe("Running");
+  });
+});
+
+describe("the Base tag", () => {
+  const BASE = { label: "Base", title: "The next change builds on this Experiment" };
+  const best = (experiment: number): LoopDetail["best_experiment"] => ({ experiment, experiment_id: `exp-${experiment}`, change: "Change", mean: "0.7000", runs: N, control_mean: "0.6000", control_runs: N, override: {} });
+  const three = [experiment(0), experiment(1), experiment(2, { state: "running", mean: null })];
+  const tags = (l: LoopDetail) => section(l).rows.map((r) => r.baseTag);
+
+  it("marks the best Experiment while the Loop runs", () => {
+    expect(tags(loop(three, { status: "running", best_experiment: best(1) }))).toEqual([null, BASE, null]);
+  });
+
+  it("marks the Control Experiment while the Loop runs with no best Experiment", () => {
+    expect(tags(loop(three, { status: "running" }))).toEqual([BASE, null, null]);
+  });
+
+  it("marks no Experiment once the Loop ended", () => {
+    expect(tags(loop(three, { status: "completed", best_experiment: best(1) }))).toEqual([null, null, null]);
+  });
+});
+
+describe("the Sessions squares of an Experiment", () => {
+  const squares = (sessions: Session[], c = cases) => experimentsSection({ loop: loop([experiment(1, { sessions })]), cases: c }).rows[0].sessions;
+
+  it("colours each session by its group, and names it by its case", () => {
+    const list = squares([session("s1"), session("s2", { group: "inconsistent" }), session("s3", { group: "consistent_fail" })]);
+    expect(list.map((sq) => [sq.sessionId, sq.state, sq.label])).toEqual([
+      ["s1", "pass", "refund-1: Consistent pass"],
+      ["s2", "inconsistent", "refund-2: Inconsistent"],
+      ["s3", "fail", "refund-3: Consistent fail"],
+    ]);
+  });
+
+  it("shows grey for a session that does not count, whatever its group", () => {
+    expect(squares([session("s1", { counts: false, group: null }), session("s2", { counts: false })]).map((sq) => [sq.state, sq.label])).toEqual([
+      ["not-counted", "refund-1: Not counted"],
+      ["not-counted", "refund-2: Not counted"],
+    ]);
+  });
+
+  it("shows an empty outline for a session that counts and has no group yet", () => {
+    expect(squares([session("s1", { group: null })])[0]).toMatchObject({ state: "no-group", label: "refund-1: No group yet" });
+  });
+
+  it("puts the sessions in case order, and a session with no case after them by its id", () => {
+    const list = squares([session("s9"), session("s3"), session("s1")]);
+    expect(list.map((sq) => sq.label)).toEqual(["refund-1: Consistent pass", "refund-3: Consistent pass", "s9: Consistent pass"]);
+  });
+});
+
+describe("the legend of the Experiments section", () => {
+  it("names each square with the words of the Loop rules", () => {
+    expect(section(loop([experiment(0)])).legend).toEqual([
+      { state: "pass", label: "Consistent pass" },
+      { state: "inconsistent", label: "Inconsistent" },
+      { state: "fail", label: "Consistent fail" },
+      { state: "not-counted", label: "Not counted" },
+      { state: "no-group", label: "After 3 Runs" },
+    ]);
+  });
+});
+
+describe("the Run rows of an Experiment", () => {
+  const runsOf = (runs: Run[], n: number | null = N) => {
+    const l = loop([experiment(1, { runs })]);
+    return experimentsSection({ loop: { ...l, setup: { ...l.setup, n } }, cases }).rows[0].runs;
+  };
+
+  it("lists each Run in number order, with how many sessions passed", () => {
+    const list = runsOf([run(2, result({ passed: 17, failed: 3 })), run(1, result({ passed: 20, failed: 0 }))]);
+    expect(list.map((r) => [r.name, r.runId, r.text, r.detail])).toEqual([
+      ["Run #1", "run-1", "20 of 20 sessions passed", null],
+      ["Run #2", "run-2", "17 of 20 sessions passed", null],
+    ]);
+  });
+
+  it("shows an incomplete Run with its run error", () => {
+    expect(runsOf([run(1, result({ outcome: "incomplete", run_error: "The replay timed out." }))])[0]).toMatchObject({ text: "Incomplete", detail: "The replay timed out." });
+  });
+
+  it("shows an incomplete Run with no run error with the sessions that have no score", () => {
+    const details = [1, 2, 0].map((unscored) => runsOf([run(1, result({ outcome: "incomplete", unscored }))])[0].detail);
+    expect(details).toEqual(["1 session has no score", "2 sessions have no score", null]);
+  });
+
+  it("shows a Run with no result yet as Running", () => {
+    expect(runsOf([run(1, null)])[0]).toMatchObject({ runId: null, text: "Running", detail: null });
+  });
+
+  it("marks the Runs after the first n complete Runs as Confirmation", () => {
+    const runs = [run(1), run(2, result({ outcome: "incomplete" })), run(3), run(4), run(5), run(6, result({ outcome: "incomplete" })), run(7, null)];
+    expect(runsOf(runs).map((r) => [r.number, r.confirmation])).toEqual([[1, false], [2, false], [3, false], [4, false], [5, true], [6, true], [7, true]]);
+  });
+
+  it("marks no Run as Confirmation when the Loop settings have no n", () => {
+    expect(runsOf(complete(4), null).map((r) => r.confirmation)).toEqual([false, false, false, false]);
+  });
+});
+
+describe("the detail of an Experiment", () => {
+  const edit = (over: Partial<Experiment>) => row(loop([experiment(0), experiment(1, over)]), 1).detail.edit;
+
+  it('labels a prompt edit "System prompt", with no tooltip', () => {
+    expect(edit({ proposed_edit: { system_prompt: "Refund in full." }, override: { system_prompt: "Refund in full.", model: "claude-sonnet-5-5" } })).toEqual({ label: "System prompt", title: null });
+  });
+
+  it('labels a model edit "Model", with the proposed model as its tooltip', () => {
+    expect(edit({ proposed_edit: { model: "claude-opus-5-5" }, override: { system_prompt: "Refund.", model: "claude-opus-5-5" } })).toEqual({ label: "Model", title: "claude-opus-5-5" });
+  });
+
+  it("falls back to the override when the backend gives no proposed edit", () => {
+    expect(edit({ proposed_edit: null, override: { model: "claude-sonnet-5-5" } })).toEqual({ label: "Model", title: "claude-sonnet-5-5" });
+    expect(edit({ override: { system_prompt: "Refund." } })).toEqual({ label: "System prompt", title: null });
+  });
+
+  it("gives the Control Experiment no edit", () => {
+    expect(row(loop([experiment(0, { override: { system_prompt: "Agent prompt" } })]), 0).detail.edit).toBeNull();
+  });
+});
+
+describe("the cases of a backend Loop, from the cohort", () => {
+  it("puts the sessions in the order of their number, and names each by its case", () => {
+    const sessions = [
+      { session: { id: "s3", name: "refund-3 run 1", number: 3 } },
+      { session: { id: "s1", name: "refund-1", number: 1 } },
+      { session: { id: "s2", name: null, number: 2 } },
+    ];
+    expect(cohortCases(sessions)).toEqual([{ id: "s1", name: "refund-1" }, { id: "s2", name: "#2" }, { id: "s3", name: "refund-3" }]);
+  });
+});
