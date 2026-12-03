@@ -10,7 +10,7 @@ import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
 import { runCount } from "./loopEnd";
-import { experimentName, lapSummary } from "./loops";
+import { CHANGE_FIELD_LABELS, experimentName, lapSummary, type ChangeField } from "./loops";
 
 type Experiment = LoopDetail["experiments"][number];
 type Session = Experiment["sessions"][number];
@@ -147,7 +147,9 @@ const GROUP: Record<NonNullable<Session["group"]>, { state: SessionSquareState; 
 const NOT_COUNTED = { state: "not-counted", label: "Not counted" } as const;
 const NO_GROUP = { state: "no-group", label: "No group yet" } as const;
 
-const EDIT_LABEL: Record<string, string> = { system_prompt: "System prompt", model: "Model" };
+// The fields that the detail shows, and so the fields that an edit label names.
+const EDIT_FIELDS = ["system_prompt", "model"] as const satisfies readonly ChangeField[];
+type EditField = (typeof EDIT_FIELDS)[number];
 
 const BASE_TAG = { label: "Base", title: "The next change builds on this Experiment" };
 
@@ -246,24 +248,34 @@ function runRows(e: Experiment, ctx: Context): RunRow[] {
     });
 }
 
-// The field that the Experiment changed, from its proposed edit, or from its
-// override for an older Experiment that has no proposed edit (sc-614).
-function editLabel(e: Experiment): ExperimentDetail["edit"] {
-  if (e.number === 0) return null;
-  const edit = e.proposed_edit ?? e.override;
-  const keys = Object.keys(edit).filter((k) => EDIT_LABEL[k]);
-  if (!keys.length) return null;
-  return { label: keys.map((k) => EDIT_LABEL[k]).join(" and "), title: edit.model ?? null };
+// The prompt and the model with which an Experiment ran. Null when the backend does not know it.
+type RanWith = Record<EditField, string | null>;
+
+// The field that the Experiment changed, from its proposed edit. An older
+// Experiment has no proposed edit (sc-614): its override gives both fields
+// after a later change, so the label names each field of the override that
+// differs from what the base ran with.
+function editLabel(e: Experiment, before: RanWith): ExperimentDetail["edit"] {
+  const fields = e.proposed_edit
+    ? EDIT_FIELDS.filter((f) => e.proposed_edit?.[f] != null)
+    : EDIT_FIELDS.filter((f) => e.override[f] != null && e.override[f] !== before[f]);
+  if (!fields.length) return null;
+  const model = fields.includes("model") ? ((e.proposed_edit ?? e.override).model ?? null) : null;
+  return { label: fields.map((f) => CHANGE_FIELD_LABELS[f]).join(" and "), title: model };
 }
 
-// The prompt and the model with which an Experiment ran: its override, or the
-// Control Experiment's prompt and model from the Loop settings for the Control
-// Experiment and for a field that the override does not give. Null when the
-// backend does not know it.
-function ranWith(e: Experiment | undefined, ctx: Context): { prompt: string | null; model: string | null } {
-  const override = e && e.number !== 0 ? e.override : {};
-  const { control_prompt, control_model } = ctx.loop.setup;
-  return { prompt: override.system_prompt ?? control_prompt ?? null, model: override.model ?? control_model ?? null };
+// What an Experiment ran with: its override, and for a field that the
+// override does not give, what its base ran with, along the base chain. The
+// Control Experiment ran with the Control prompt and Control model of the
+// Loop settings. A base always has a lower number, which ends the chain.
+function ranWith(number: number, ctx: Context): RanWith {
+  if (number === 0) return { system_prompt: ctx.loop.setup.control_prompt ?? null, model: ctx.loop.setup.control_model ?? null };
+  const e = ctx.experiment(number);
+  if (!e) return { system_prompt: null, model: null };
+  const base = e.base_experiment != null && e.base_experiment < number ? e.base_experiment : 0;
+  const missing = EDIT_FIELDS.some((f) => e.override[f] == null);
+  const before = missing ? ranWith(base, ctx) : null;
+  return { system_prompt: e.override.system_prompt ?? before?.system_prompt ?? null, model: e.override.model ?? before?.model ?? null };
 }
 
 // A final newline ends the last line. It is not one more empty line.
@@ -322,11 +334,11 @@ function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
 // The detail of one Experiment. Its base is an Experiment of the Loop, or the
 // Control Experiment, whose prompt and model come from the Loop settings.
 function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
-  const now = ranWith(e, ctx);
-  const before = e.number === 0 ? undefined : ranWith(ctx.experiment(e.base_experiment ?? 0), ctx);
+  const now = ranWith(e.number, ctx);
+  const before = e.number === 0 ? undefined : ranWith(e.base_experiment ?? 0, ctx);
   return {
-    edit: editLabel(e),
-    prompt: detailPrompt(now.prompt, before?.prompt),
+    edit: before ? editLabel(e, before) : null,
+    prompt: detailPrompt(now.system_prompt, before?.system_prompt),
     model: detailModel(now.model, before?.model),
     worse: worseSessions(e, ctx),
     costs: sessionCosts(e, ctx),

@@ -219,6 +219,28 @@ describe("the detail of an Experiment", () => {
     expect(edit({ override: { system_prompt: "Refund." } })).toEqual({ label: "System prompt", title: null });
   });
 
+  it("names only the fields that differ from the base when the override gives the prompt and the model", () => {
+    const l = loop([
+      experiment(0),
+      experiment(1, { base_experiment: 0, override: { system_prompt: "Refund.", model: "claude-sonnet-5-5" } }),
+      experiment(2, { base_experiment: 1, proposed_edit: null, override: { system_prompt: "Refund.", model: "claude-opus-5-5" } }),
+      experiment(3, { base_experiment: 1, proposed_edit: null, override: { system_prompt: "Refund in full.", model: "claude-sonnet-5-5" } }),
+      experiment(4, { base_experiment: 1, proposed_edit: null, override: { system_prompt: "Refund in full.", model: "claude-opus-5-5" } }),
+    ]);
+    expect([2, 3, 4].map((n) => row(l, n).detail.edit)).toEqual([
+      { label: "Model", title: "claude-opus-5-5" },
+      { label: "System prompt", title: null },
+      { label: "System prompt and Model", title: "claude-opus-5-5" },
+    ]);
+  });
+
+  it("compares the override with the Control settings when the base is the Control Experiment", () => {
+    const l = loop([experiment(0), experiment(1, { base_experiment: 0, proposed_edit: null, override: { system_prompt: "Refund.", model: "claude-opus-5-5" } })]);
+    l.setup.control_prompt = "Refund.";
+    l.setup.control_model = "claude-sonnet-5-5";
+    expect(row(l, 1).detail.edit).toEqual({ label: "Model", title: "claude-opus-5-5" });
+  });
+
   it("gives the Control Experiment no edit", () => {
     expect(row(loop([experiment(0, { override: { system_prompt: "Agent prompt" } })]), 0).detail.edit).toBeNull();
   });
@@ -267,6 +289,21 @@ describe("the detail of an Experiment", () => {
     const l = loop([experiment(0), experiment(1, { proposed_edit: { model: "claude-opus-5-5" }, override: { model: "claude-opus-5-5" } })]);
     l.setup.control_prompt = "Refund.";
     expect(row(l, 1).detail.prompt).toEqual({ kind: "full", text: "Refund.", note: "The same prompt as the base" });
+  });
+
+  it("takes a field that the override does not give from its base, along the base chain", () => {
+    const l = loop([
+      experiment(0),
+      experiment(1, { base_experiment: 0, override: { system_prompt: "Refund.", model: "claude-sonnet-5-5" } }),
+      experiment(2, { base_experiment: 1, override: { model: "claude-opus-5-5" } }),
+      experiment(3, { base_experiment: 2, override: { system_prompt: "Refund in full." } }),
+    ]);
+    l.setup.control_prompt = "Be kind.";
+    l.setup.control_model = "claude-haiku-5-5";
+    expect(row(l, 2).detail.prompt).toEqual({ kind: "full", text: "Refund.", note: "The same prompt as the base" });
+    expect(row(l, 2).detail.model).toBe("claude-sonnet-5-5 → claude-opus-5-5");
+    expect(row(l, 3).detail.model).toBe("claude-opus-5-5");
+    expect(row(l, 3).detail.prompt).toMatchObject({ kind: "diff", countLine: "1 line added · 1 removed · 0 unchanged" });
   });
 
   it('shows a model change as "old → new"', () => {
