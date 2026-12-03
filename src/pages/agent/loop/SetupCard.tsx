@@ -86,16 +86,22 @@ export function SetupCard(props: { fields: SetupFields } | { edit: SetupEdit }) 
             <CheckList items={fields?.changes ?? []} />
           )}
         </Section>
-        <Section title="Success" hint="A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row.">
+        <Section title="Success" hint={fields?.rules ? "The target is a mean pass^k. An Experiment that reaches it gets a new set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
           <div className="setup-grid">
             {edit ? (
               <NumberField label="Consecutive green runs" unit="runs" value={edit.values.greenRuns} min={1} onChange={(greenRuns) => set?.({ greenRuns })} />
+            ) : fields?.rules ? (
+              <>
+                <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
+                <UnitField label="k" unit="Runs" value={fields.rules.k} />
+                <UnitField label="Target score" unit="" value={fields.rules.target} />
+              </>
             ) : (
               <UnitField label="Consecutive green runs" unit="runs" value={fields?.greenRuns ?? ABSENT} />
             )}
           </div>
         </Section>
-        <Section title="Stopping" hint="The cap counts runs, and it includes the runs of the control experiment and retries. The budget is for the full loop.">
+        <Section title="Stopping" hint={fields?.rules ? "The Experiment limit excludes the Control Experiment. The budget is for the full Loop." : "The cap counts runs, and it includes the runs of the control experiment and retries. The budget is for the full loop."}>
           <div className="setup-grid">
             {edit ? (
               <>
@@ -104,7 +110,7 @@ export function SetupCard(props: { fields: SetupFields } | { edit: SetupEdit }) 
               </>
             ) : (
               <>
-                <UnitField label="Maximum total runs" unit="runs" value={fields?.maxRuns ?? ABSENT} />
+                <UnitField label={fields?.rules ? "Maximum Experiments" : "Maximum total runs"} unit={fields?.rules ? "Experiments" : "runs"} value={fields?.rules?.maxExperiments ?? fields?.maxRuns ?? ABSENT} />
                 <UnitField label="Loop budget" unit="USD" value={fields?.budget ?? ABSENT} />
               </>
             )}

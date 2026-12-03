@@ -36,6 +36,7 @@ The dev server forwards every `/api` request to the Kitaru server, and every `/e
 
 - **New Kitaru version:** replace `openapi.json` with the server's `/openapi.json`, then run `npm run gen:api`.
 - **New backend version:** download `openapi.json` from the backend's GitHub release (`gh release download v<X> -R evalve-app/evalve-backend -p openapi.json -O evalve-openapi.json --clobber`), then run `npm run gen:evalve-api`. Use a tagged release, not a live server.
+- **Unreleased Loop rules (sc-622):** the checked-in backend schema comes from `evalve-app/evalve-backend` commit `57a029b2c3fad67e435bccefbd38844dcdf99260`, including sc-611 and sc-612. ADR 0010 requires these changes to ship together under sc-632. Refresh the schema from that tagged release before releasing this dashboard; the target page needs its target route and Experiment session summaries.
 - **New design tokens:** replace `src/design-system/tokens.json`, then run `npm run gen:tokens`.
 
 ## Release

@@ -48,6 +48,8 @@ Open work, in the order we planned it. The order follows what the Friday demo cl
 
 ## Not tested yet
 
+- sc-622 with a real Loop on the new-rules backend. Unit tests and a local browser fixture cover target validation, immutable acceptance, the shared countdown, ownership, evaluator details, lost responses and expiry. The end-to-end pilot/release must check the real dashboard session with the new backend.
+
 - The Loop task message ("The Loop task did not start (start 2 of 3 failed): …") and "N of M Replays claimed" on the Loop page with a real Loop on Fargate (sc-474). They were checked with unit tests, and in a browser only with a mocked API. The end-to-end story (sc-298) can be that check.
 - "Cancel Loop" on the Loop page with a real running Loop. A real cancel needs a running Loop, which spends money, so a person must do one cancel by hand (sc-276). The live pilot (sc-277) can be that check.
 - The Settings page with the real server: the list of API keys, "Create key", "Copy key" and "Revoke". sc-240 checked them in a browser only with a mock API, because the Kitaru server did not answer. "Create key" and "Revoke" change data, so a person must check them by hand.

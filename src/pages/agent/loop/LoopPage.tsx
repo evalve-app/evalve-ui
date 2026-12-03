@@ -11,6 +11,7 @@ import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopOutcomeText } from "../../../lib/loopStatus";
+import { targetWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
 import { useNow } from "../../../lib/useNow";
 import { AgentDiffSection } from "./AgentDiffSection";
@@ -22,6 +23,8 @@ import { SetupCard } from "./SetupCard";
 import { useBackendLoop, type BackendLoopData } from "./useBackendLoop";
 import { useCancelLoop } from "./useCancelLoop";
 import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
+import { ControlTargetSection } from "./ControlTargetSection";
+import { useLoopTarget } from "./useLoopTarget";
 
 // One backend Loop, at loop/:loopId. The Evalve backend gives its status, its
 // outcome and its winning Experiment; the results of each run come from Kitaru.
@@ -30,16 +33,21 @@ import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
 // session moves the Loop, and only the Loop owner gets "Cancel Loop".
 export function LoopPage() {
   const { agentId = "", loopId = "" } = useParams();
+  const viewer = useViewerAccountId();
+  return <BackendLoopPage key={`${loopId}:${viewer ?? "loading"}`} agentId={agentId} loopId={loopId} viewer={viewer} />;
+}
+
+function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId: string; viewer: string | null }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [lapLimit, setLapLimit] = useState(LAP_PAGE);
   const preview = useEmptyPreview().on;
-  const viewer = useViewerAccountId();
   const cancel = useCancelLoop(loopId);
+  const target = useLoopTarget(loopId);
   // True while the page asks "Cancel this Loop?".
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   // The poll of the Loop owner takes the Loop lock, which the cancel needs. No poll while the cancel is in progress.
-  const real = useBackendLoop(loopId, { lapLimit, pollPaused: cancel.isPending });
+  const real = useBackendLoop(loopId, { lapLimit, pollPaused: cancel.isPending || target.busy });
   const loop = preview ? { ...real, laps: [], totalLaps: 0, winnerLap: null, isLoading: false, backendExperiments: [] } : real;
   const detail = loop.loop;
   const completed = detail?.status === "completed";
@@ -59,17 +67,17 @@ export function LoopPage() {
             detail={detail}
             viewer={viewer}
             // A read of the Loop takes the Loop lock, so "Refresh" waits for the cancel.
-            refreshDisabled={cancel.isPending}
+            refreshDisabled={cancel.isPending || target.busy}
             onRefresh={() => queryClient.invalidateQueries()}
             cancelControl={
               canCancel ? (
                 <CancelLoop
                   confirming={confirmingCancel}
-                  busy={cancel.isPending}
+                  busy={cancel.isPending || target.busy}
                   onAsk={() => setConfirmingCancel(true)}
                   onKeep={() => setConfirmingCancel(false)}
                   // After a failure, the first button comes back.
-                  onConfirm={() => cancel.mutate(undefined, { onSettled: () => setConfirmingCancel(false) })}
+                  onConfirm={() => { if (!target.busy) cancel.mutate(undefined, { onSettled: () => setConfirmingCancel(false) }); }}
                 />
               ) : null
             }
@@ -110,6 +118,7 @@ export function LoopPage() {
       ) : null}
 
       {detail ? <LoopSetupCard agentId={agentId} loop={loop} detail={detail} /> : null}
+      {detail ? <ControlTargetSection loop={detail} viewer={viewer} cases={loop.cases} control={target} cancelBusy={cancel.isPending} /> : null}
 
       {loop.backendExperiments.length > 0 ? (
         <>
@@ -166,7 +175,7 @@ function LoopHeader({
           </div>
           {loopTask ? <p className={loopTask.failed ? "field-hint field-hint-warning" : "field-hint"}>{loopTask.text}</p> : null}
           {runId ? <ClaimedReplays runId={runId} /> : null}
-          {outcome.kind === "running" && outcome.idleDeadline ? <p className="field-hint">The Loop stops if no change comes by {formatDateTime(outcome.idleDeadline)}.</p> : null}
+          {outcome.kind === "running" && outcome.idleDeadline && !targetWait(detail) ? <p className="field-hint">The Loop stops if no change comes by {formatDateTime(outcome.idleDeadline)}.</p> : null}
           {waited ? <p className="field-hint field-hint-warning">The Loop has waited {waited} for the coding agent to start the next Run.</p> : null}
           {reason ? <p className="detail-description">{reason}</p> : null}
           {endedAt ? <p className="field-hint">Ended {formatDateTime(endedAt)}</p> : null}

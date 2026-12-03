@@ -416,6 +416,28 @@ h1, h2, p { margin: 0; }
   .setup-footer, .handoff-actions { flex-direction: column; align-items: stretch; }
 }
 
+/* Loop page: Control evidence and the target wait (sc-622). */
+.control-target-body { padding: var(--spacing-6); }
+.control-target-overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-8); margin-bottom: var(--spacing-6); }
+.control-target-overview > div { min-width: 0; }
+.control-target-score { font: 600 28px/36px var(--font-sans); margin: var(--spacing-2) 0; font-variant-numeric: tabular-nums; }
+.control-target-action { font-weight: 600; margin-top: 0; }
+.control-target-clock { font-family: var(--font-mono); font-size: 20px; font-variant-numeric: tabular-nums; margin: var(--spacing-2) 0; }
+.control-target-form { display: flex; flex-direction: column; gap: var(--spacing-2); margin-top: var(--spacing-4); }
+.control-target-input { display: flex; align-items: center; gap: var(--spacing-2); }
+.control-target-input .ev-input { max-width: 140px; min-width: 0; }
+.control-target-table { width: 100%; }
+.control-target .control-target-table th[scope="rowgroup"] { padding-top: var(--spacing-4); background: var(--surface-muted); text-align: left; text-transform: none; }
+.control-target-table th[scope="row"] { font-weight: 400; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; text-transform: none; letter-spacing: normal; background: transparent; }
+.control-target-table td { vertical-align: top; }
+.control-target-table summary { cursor: pointer; }
+.control-target-evaluators { min-width: 220px; max-width: 440px; white-space: normal; overflow-wrap: anywhere; }
+.control-target-evaluators ul { padding-left: var(--spacing-4); }
+.control-target-table caption { text-align: left; padding: var(--spacing-2) 0; font-weight: 500; }
+@media (max-width: 700px) {
+  .control-target-overview { grid-template-columns: 1fr; gap: var(--spacing-4); }
+}
+
 /* Loop page: "Cancel Loop" in the header (LoopPage.tsx). In a narrow window, the question wraps and the buttons keep their size. */
 .loop-cancel-confirm { display: inline-flex; align-items: center; gap: var(--spacing-2); font-size: 13px; text-align: right; }
 .loop-cancel-confirm .ev-btn { flex: none; }

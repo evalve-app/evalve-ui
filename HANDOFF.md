@@ -41,7 +41,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 | Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. A row opens nothing. "New investigation" gives a handoff prompt; it does not create anything |
 | Cohorts | `/agents/:id/cohorts` | Read-only list: newest version, session count, last change. A row opens the cohort page at `/cohorts/:cohortId?version=N`, which lists the sessions in one cohort version. "New cohort" gives a handoff prompt; it does not create anything |
 | Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId` |
-| Loop | `/agents/:id/loop` | List, New loop form, the loop page (Results, Final results, Agent diff), compare experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
+| Loop | `/agents/:id/loop` | List, New loop form, the loop page (Control evidence and target, Results, Final results, Agent diff), compare experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
 | Evaluators | `/evaluators` | Read-only list of all evaluators: name, description, scope (one agent or all agents), latest version. Click a column header to sort. A row opens nothing. "New evaluator" gives a handoff prompt; it does not create anything |
 | Workers | `/workers` | Read-only list of the live workers (the server leaves out workers that stopped sending heartbeats): status, claims, platform, last seen. Reloads every 15 s. Click a column header to sort. A row opens nothing |
 | Jobs | `/jobs` | Read-only list of the 50 newest jobs: kind, status, created, duration, first line of the error. Filter by status or by experiment run id. Open a row to see why a job failed: the traceback and the failing task. Reloads every 15 s. Nothing cancels a job |
@@ -51,7 +51,13 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 
 **CLI login page:** `/devices/verify` is built. Alyssa needs it before the app can replace the Kitaru UI, so tell her. It is not tested yet with a real `kitaru login`.
 
-The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Set target" and "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+
+### Control Experiment and target (sc-622)
+
+The backend Loop page shows the backend's Control mean as Starting score, its session groups and passed-Run counts, with evaluator details loaded only when expanded. Sessions with no applicable evaluator remain visible separately. The Loop owner can set a missing, immutable target through the dashboard session; other viewers get a read-only explanation. The target and first change share the backend's absolute deadline. Target submission starts no Run. A countdown at zero checks the backend before displaying expiry. An uncertain save is never automatically submitted again: the page reconciles it with Loop status and offers Retry status check when that read fails. Control evidence stays visible after acceptance and expiry. The read-only setup shows n, k, the target and the Experiment limit from the new backend contract; Skill Loop setup keeps its existing fields.
+
+The local browser check used a mock API for rejection, acceptance, unchanged deadline, other viewers, expandable evaluator results, lost-save recovery, unresolved status and confirmed expiry. A real-data check still belongs to the new-rules pilot/release: this page requires the unreleased backend schema recorded in README.md.
 
 ## The Loop tab
 

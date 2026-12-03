@@ -32,8 +32,7 @@ const setup = {
   allowed_models: [],
   budget_usd: "5.00",
   evaluators: [{ ref: "action-correct@3" }, { ref: "tone@1" }],
-  max_runs: 10,
-  required_consecutive_greens: 2,
+  max_experiments: 10, n: 5, k: 3, target: "0.8",
   tool_policy: {},
 } as unknown as LoopDetail["setup"];
 
@@ -111,7 +110,7 @@ describe("the setup of a backend Loop", () => {
   it("fills the setup card from the backend setup", () => {
     expect(backendSetup(setup)).toEqual({
       name: "Refunds", cohortVersionId: "cv", agentVersionId: null, evaluators: ["action-correct@3", "tone@1"],
-      allowedChanges: ["system_prompt"], allowedModels: [], requiredGreens: 2, maxAttempts: 10, budgetUsd: "5.00",
+      allowedChanges: ["system_prompt"], allowedModels: [], requiredGreens: null, maxAttempts: null, n: 5, k: 3, target: "0.8", maxExperiments: 10, budgetUsd: "5.00",
     });
   });
 
@@ -132,7 +131,7 @@ describe("the Experiments of a backend Loop, for the Results table", () => {
   const result = (over: Partial<Result> = {}): Result => ({
     run_id: "run-1",
     run_status: "completed",
-    outcome: "green",
+    outcome: "complete",
     passed: 20,
     failed: 0,
     unscored: 0,
@@ -143,7 +142,7 @@ describe("the Experiments of a backend Loop, for the Results table", () => {
     ...over,
   });
   const runOf = (number: number, r: Result | null) => ({ number, run_id: r?.run_id ?? null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-11-01T10:00:00Z" });
-  const experiment = (over: Partial<Summary> = {}): Summary => ({ number: 1, name: "evalve-01JD8-exp-1", experiment_id: "exp-1", override: { system_prompt: "Refund in full." }, change: "Refund in full after day 30.", runs: [], ...over });
+  const experiment = (over: Partial<Summary> = {}): Summary => ({ state: "complete", mean: "1.0000", sessions: [], number: 1, name: "evalve-01JD8-exp-1", experiment_id: "exp-1", override: { system_prompt: "Refund in full." }, change: "Refund in full after day 30.", runs: [], ...over });
 
   it("names the kind of the override and keeps the reason for the change", () => {
     const [e] = backendExperiments([experiment()]);
@@ -163,14 +162,14 @@ describe("the Experiments of a backend Loop, for the Results table", () => {
     expect(list.map((e) => [e.number, e.experimentId])).toEqual([[0, "exp-1"], [2, null]]);
   });
 
-  it("shows a green Run as Green", () => {
+  it("shows a complete Run with its passed session count", () => {
     const run = backendExperiments([experiment({ runs: [runOf(1, result())] })])[0].runs[0];
-    expect(run).toMatchObject({ runId: "run-1", number: 1, status: "completed", detail: null, verdict: { label: "Green", tone: "success" } });
+    expect(run).toMatchObject({ runId: "run-1", number: 1, status: "completed", detail: null, verdict: { label: "20 of 20 sessions passed", tone: "neutral" } });
   });
 
-  it("shows a red Run with the count of failed cases", () => {
-    const run = backendExperiments([experiment({ runs: [runOf(1, result({ outcome: "red", passed: 17, failed: 3 }))] })])[0].runs[0];
-    expect(run.verdict).toEqual({ label: "Red · 3 of 20 failed", tone: "destructive", title: "3 of 20 cases failed a gating evaluator in this Run" });
+  it("shows a complete Run with failures without a colour", () => {
+    const run = backendExperiments([experiment({ runs: [runOf(1, result({ outcome: "complete", passed: 17, failed: 3 }))] })])[0].runs[0];
+    expect(run.verdict).toEqual({ label: "17 of 20 sessions passed", tone: "neutral", title: "Sessions with no applicable evaluator are excluded" });
   });
 
   it("shows the run error of an incomplete Run", () => {
@@ -247,7 +246,7 @@ describe("the Loop task of a backend Loop", () => {
 });
 
 describe("the Run whose claimed Replays the Loop page shows", () => {
-  const result = { run_id: "r1", outcome: "red" } as unknown as BackendRunResult;
+  const result = { run_id: "r1", outcome: "complete" } as unknown as BackendRunResult;
   const alive = { state: "alive", failed_starts: 0, failed_start_limit: 3, message: null } as const;
   const loop = (runs: { run_id: string | null; result: BackendRunResult | null }[], status: LoopDetail["status"] = "running", loopTask: LoopDetail["loop_task"] = alive) =>
     ({ status, loop_task: loopTask, experiments: [{ number: 0, runs: [{ run_id: "r0", result }] }, { number: 1, runs }] }) as unknown as Pick<LoopDetail, "status" | "experiments" | "loop_task">;

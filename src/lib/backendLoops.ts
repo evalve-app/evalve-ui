@@ -7,6 +7,7 @@ import { formatCost } from "./format";
 import { lapSummary, type EvalveSetup, type SkillLoopRow } from "./loops";
 import type { LapResult } from "./loopResults";
 import { backendLoopOutcome, type LoopOutcome } from "./loopStatus";
+import { targetWait, targetWaitText } from "./loopTarget";
 
 // The Loop page and the list poll at this interval while a Loop is running.
 export const LOOP_POLL_MS = 4000;
@@ -17,15 +18,16 @@ export function loopPollInterval(statuses: LoopListItem["status"][]): number | f
 }
 
 export function detailOutcome(loop: LoopDetail): LoopOutcome {
-  return backendLoopOutcome({
+  const outcome = backendLoopOutcome({
     status: loop.status,
     outcome: loop.outcome,
     reason: loop.reason,
     nextAction: loop.next?.action ?? null,
-    idleDeadline: loop.needs?.idle_deadline ?? null,
+    idleDeadline: loop.needs_target?.idle_deadline ?? loop.needs?.idle_deadline ?? null,
     passingExperiment: loop.winner?.experiment ?? null,
-    requiredGreens: loop.setup.required_consecutive_greens,
+    requiredGreens: null,
   });
+  return outcome.kind === "running" && targetWait(loop)?.kind === "first_change" ? { ...outcome, title: targetWaitText(loop) } : outcome;
 }
 
 export function listItemOutcome(item: LoopListItem): LoopOutcome {
@@ -131,8 +133,12 @@ export function backendSetup(setup: LoopDetail["setup"]): EvalveSetup {
     evaluators: setup.evaluators.map((e) => e.ref),
     allowedChanges: setup.allowed_changes,
     allowedModels: setup.allowed_models,
-    requiredGreens: setup.required_consecutive_greens,
-    maxAttempts: setup.max_runs,
+    requiredGreens: null,
+    maxAttempts: null,
+    n: setup.n ?? null,
+    k: setup.k,
+    target: setup.target ?? null,
+    maxExperiments: setup.max_experiments,
     budgetUsd: setup.budget_usd,
   };
 }
@@ -210,10 +216,9 @@ const cases = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
 
 function runVerdict(result: BackendRun["result"]): Pick<BackendRunRow, "verdict" | "detail"> {
   if (!result) return { verdict: { label: "Running", tone: "neutral", title: "The Run has no result yet" }, detail: null };
-  if (result.outcome === "green") return { verdict: { label: "Green", tone: "success", title: "Each case passed every gating evaluator in this Run" }, detail: null };
-  if (result.outcome === "red") {
+  if (result.outcome === "complete") {
     const total = result.passed + result.failed;
-    return { verdict: { label: `Red · ${result.failed} of ${total} failed`, tone: "destructive", title: `${result.failed} of ${cases(total)} failed a gating evaluator in this Run` }, detail: null };
+    return { verdict: { label: `${result.passed} of ${total} sessions passed`, tone: "neutral", title: "Sessions with no applicable evaluator are excluded" }, detail: null };
   }
   const detail = result.run_error || (result.unscored ? `${cases(result.unscored)} ${result.unscored === 1 ? "has" : "have"} no score` : null);
   return { verdict: { label: "Incomplete", tone: "warning", title: detail ?? "The Run could not be fully scored" }, detail };

@@ -4,6 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
+import { scorePercent } from "./loopTarget";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -20,6 +21,7 @@ export type SetupFields = {
   greenRuns: string;
   maxRuns: string;
   budget: string; // "$5.00"
+  rules?: { n: string; k: string; target: string; maxExperiments: string };
 };
 
 // The cohort version with id `cohortVersionId` among the cohorts of the agent.
@@ -85,8 +87,14 @@ export function setupFields(loop: { slug: string; hypothesis: string; evalve: Ev
     cohort: cohort ? cohortVersionText(cohort) : ABSENT,
     gatingEvaluators: list(evalve ? evalve.evaluators : settings?.gate_evaluators),
     changes: list(changes?.map((field) => CHANGE_FIELD_LABELS[field as ChangeField] ?? field)),
-    greenRuns: evalve ? String(evalve.requiredGreens) : ABSENT,
+    greenRuns: evalve?.requiredGreens != null ? String(evalve.requiredGreens) : ABSENT,
     maxRuns: evalve?.maxAttempts != null ? String(evalve.maxAttempts) : ABSENT,
     budget: usd(budget),
+    ...(evalve?.maxExperiments != null ? { rules: {
+      n: evalve.n == null ? ABSENT : String(evalve.n),
+      k: evalve.k == null ? ABSENT : String(evalve.k),
+      target: evalve.target == null ? "Not set" : scorePercent(evalve.target),
+      maxExperiments: String(evalve.maxExperiments),
+    } } : {}),
   };
 }

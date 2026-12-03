@@ -77,6 +77,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/baseline-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview Baseline
+         * @description Suggest baseline selectors from the selected version's recorded cohort sessions before starting a Loop.
+         */
+        get: operations["preview_baseline_evalve_v1_loops_baseline_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops/{loop_id}": {
         parameters: {
             query?: never;
@@ -185,6 +205,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/{loop_id}/target": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Target
+         * @description Set the target of a Loop that waits for one after the Control Experiment.
+         *
+         *     A Bearer credential and a dashboard session of the Loop owner can call it, because it starts no Run.
+         *     The target must be higher than the mean of the Control Experiment, and it is fixed when it is set: a
+         *     second call gets 409. The wait limit does not start again, so the Loop then waits for its first
+         *     change until the same deadline.
+         */
+        post: operations["set_target_evalve_v1_loops__loop_id__target_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops/{loop_id}/task/poll": {
         parameters: {
             query?: never;
@@ -256,6 +301,34 @@ export interface components {
             /** Worker Token */
             worker_token: string;
         };
+        /** BaselineCandidate */
+        BaselineCandidate: {
+            /** Components */
+            components: string[];
+            /** Requested Model */
+            requested_model: string;
+            selectors: components["schemas"]["BaselineSelectors"];
+            /** System Prompt */
+            system_prompt: string;
+        };
+        /** BaselineInspection */
+        BaselineInspection: {
+            /** Agent Version */
+            agent_version: string;
+            /** Candidates */
+            candidates: components["schemas"]["BaselineCandidate"][];
+            /** Cohort Size */
+            cohort_size: number;
+            /** Sessions With Pairs */
+            sessions_with_pairs: number;
+        };
+        /** BaselineSelectors */
+        BaselineSelectors: {
+            /** Control Model */
+            control_model?: string | null;
+            /** Control Prompt */
+            control_prompt?: string | null;
+        };
         /** CaseEvidence */
         CaseEvidence: {
             /** Baseline Session Id */
@@ -264,6 +337,12 @@ export interface components {
             case: string;
             /** Cost Usd */
             cost_usd: string | null;
+            /**
+             * Counts
+             * @description False when no evaluator applies to the session. The session is then neither passed nor failed.
+             * @default true
+             */
+            counts: boolean;
             /** Error */
             error: string | null;
             /** Evaluations */
@@ -282,13 +361,31 @@ export interface components {
             /** Result Status */
             result_status: string | null;
         };
-        /** EvaluationEvidence */
+        /**
+         * EvaluationEvidence
+         * @description The evaluation of one evaluator for one session: each result that the evaluator wrote, combined.
+         */
         EvaluationEvidence: {
+            /**
+             * Counts
+             * @description False when the evaluator does not apply to the session: a Run of the Control Experiment gave an N/A for it. The result then does not count. Where the evaluator applies, an N/A after the Control Experiment is a fail.
+             * @default true
+             */
+            counts: boolean;
             /** Explanation */
             explanation: string | null;
             /** Id */
             id: string | null;
-            /** Passed */
+            /**
+             * N A
+             * @description True when the evaluator wrote results and none has a verdict.
+             * @default false
+             */
+            n_a: boolean;
+            /**
+             * Passed
+             * @description The verdict: true when each result with a verdict passes. Null for an N/A and for a missing result.
+             */
             passed: boolean | null;
         };
         /** Evaluator */
@@ -307,12 +404,50 @@ export interface components {
             /** Experiment Id */
             experiment_id: string;
         };
+        /**
+         * ExperimentSession
+         * @description One session of the cohort in one Experiment.
+         */
+        ExperimentSession: {
+            /**
+             * Counts
+             * @description False when no evaluator applies to the session. The session is then not in the mean, and it has no passes, pass^k or group.
+             */
+            counts: boolean;
+            /**
+             * Group
+             * @description Null until the Experiment has its n complete Runs, and for a session that does not count.
+             */
+            group: ("consistent_pass" | "inconsistent" | "consistent_fail") | null;
+            /**
+             * Pass K
+             * @description C(passes, k) / C(n, k), to four decimal places. Null until the Experiment has its n complete Runs.
+             */
+            pass_k: string | null;
+            /**
+             * Passes
+             * @description The complete Runs of the Experiment in which the session passed.
+             */
+            passes: number | null;
+            /**
+             * Runs
+             * @description The complete Runs of the Experiment so far.
+             */
+            runs: number;
+            /** Session Id */
+            session_id: string;
+        };
         /** ExperimentSummary */
         ExperimentSummary: {
             /** Change */
             change: string;
             /** Experiment Id */
             experiment_id: string | null;
+            /**
+             * Mean
+             * @description The mean pass^k over the sessions that count, to four decimal places. Null until the Experiment has its n complete Runs.
+             */
+            mean: string | null;
             /** Name */
             name: string;
             /** Number */
@@ -321,8 +456,24 @@ export interface components {
             override: {
                 [key: string]: string;
             };
+            /**
+             * Removed Evaluators
+             * @description Only for the Control Experiment: each evaluator that applies to no session. The Loop removed it from its settings after the Control Experiment, and it does not run in later Runs.
+             */
+            removed_evaluators?: components["schemas"]["RemovedEvaluator"][];
             /** Runs */
             runs: components["schemas"]["RunSummary"][];
+            /**
+             * Sessions
+             * @description Each session of the cohort, in cohort order.
+             */
+            sessions: components["schemas"]["ExperimentSession"][];
+            /**
+             * State
+             * @description `complete` once the Experiment has its n complete Runs.
+             * @enum {string}
+             */
+            state: "running" | "complete";
         };
         JsonValue: unknown;
         /** LoopDetail */
@@ -342,14 +493,16 @@ export interface components {
             /** Name */
             name: string;
             needs: components["schemas"]["NeedsChange"] | null;
+            needs_target?: components["schemas"]["NeedsTarget"] | null;
             next: components["schemas"]["LoopNext"] | null;
             /** Outcome */
-            outcome: ("passed" | "already_passing" | "max_runs" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
+            outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
             owner_account_id: string;
             /** Reason */
             reason: string | null;
             runs: components["schemas"]["RunCount"];
+            /** @description Loop settings. Once resolved, the control fields report the recorded baseline. */
             setup: components["schemas"]["StartLoop-Output"];
             /** Slug */
             slug: string;
@@ -400,9 +553,9 @@ export interface components {
              * Next Action
              * @description The next action of a running Loop, as in the status call. Null for a Loop at an end state.
              */
-            next_action: ("start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete") | null;
+            next_action: ("start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_target" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator") | null;
             /** Outcome */
-            outcome: ("passed" | "already_passing" | "max_runs" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
+            outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
             owner_account_id: string;
             /** Reason */
@@ -429,11 +582,9 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete";
+            action: "start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_target" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator";
             /** Experiment */
             experiment?: number | null;
-            /** Green Streak */
-            green_streak: number;
             /** Reason */
             reason?: string | null;
             /** Recorded Cost Usd */
@@ -457,7 +608,7 @@ export interface components {
             /** Name */
             name: string;
             /** Outcome */
-            outcome: ("passed" | "already_passing" | "max_runs" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
+            outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
             owner_account_id: string;
             /** Reason */
@@ -477,6 +628,50 @@ export interface components {
              */
             updated_at: string;
             winner: components["schemas"]["WinningChange"] | null;
+        };
+        /** LoopStarted */
+        LoopStarted: {
+            /** Agent Id */
+            agent_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Experiments */
+            experiments: components["schemas"]["ExperimentSummary"][];
+            /** Loop Id */
+            loop_id: string;
+            loop_task?: components["schemas"]["LoopTaskStatus"] | null;
+            /** Name */
+            name: string;
+            needs: components["schemas"]["NeedsChange"] | null;
+            needs_target?: components["schemas"]["NeedsTarget"] | null;
+            next: components["schemas"]["LoopNext"] | null;
+            /** Outcome */
+            outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
+            /** Owner Account Id */
+            owner_account_id: string;
+            /** Reason */
+            reason: string | null;
+            runs: components["schemas"]["RunCount"];
+            /** @description Loop settings. Once resolved, the control fields report the recorded baseline. */
+            setup: components["schemas"]["StartLoop-Output"];
+            /** Slug */
+            slug: string;
+            spend: components["schemas"]["Spend"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "completed" | "failed" | "cancelled";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            winner: components["schemas"]["WinningChange"] | null;
+            worst_case: components["schemas"]["WorstCase"];
         };
         /** LoopTaskStatus */
         LoopTaskStatus: {
@@ -508,6 +703,27 @@ export interface components {
             overrides_tried: {
                 [key: string]: string;
             }[];
+        };
+        /**
+         * NeedsTarget
+         * @description What a Loop with no target shows while it waits for one after the Control Experiment.
+         */
+        NeedsTarget: {
+            /**
+             * Control Mean
+             * @description The mean pass^k of the Control Experiment, to four decimal places. A target must be higher.
+             */
+            control_mean: string;
+            /**
+             * Idle Deadline
+             * @description When the Loop ends as `stopped_idle`. The wait for the target and the wait for the first change share this one deadline: setting the target does not move it.
+             */
+            idle_deadline: string | null;
+            /**
+             * Sessions
+             * @description Each session of the cohort, in cohort order, with its group in the Control Experiment.
+             */
+            sessions: components["schemas"]["SessionScore"][];
         };
         /** ProposeExperiment */
         ProposeExperiment: {
@@ -543,6 +759,13 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** RemovedEvaluator */
+        RemovedEvaluator: {
+            /** Evaluator */
+            evaluator: string;
+            /** Reason */
+            reason: string;
+        };
         /** ReplayPolicy */
         ReplayPolicy: {
             /** On Miss */
@@ -556,7 +779,10 @@ export interface components {
         };
         /** RunCount */
         RunCount: {
-            /** Max */
+            /**
+             * Max
+             * @description Maximum complete Runs from the settings. Incomplete retries can make used exceed this projection.
+             */
             max: number;
             /** Used */
             used: number;
@@ -607,9 +833,10 @@ export interface components {
             missing_session_ids: string[];
             /**
              * Outcome
+             * @description A Run has no colour. A `complete` Run reports `passed` of `passed` + `failed` sessions passed; a session to which no evaluator applies is in neither count. An `incomplete` Run decides nothing and gets a retry.
              * @enum {string}
              */
-            outcome: "red" | "green" | "incomplete";
+            outcome: "complete" | "incomplete";
             /** Passed */
             passed: number;
             /** Recorded Cost Usd */
@@ -644,6 +871,24 @@ export interface components {
              */
             submit_started_at: string;
         };
+        /** SessionScore */
+        SessionScore: {
+            /**
+             * Group
+             * @description Null when no evaluator applies to the session. The session is then not in the mean.
+             */
+            group: ("consistent_pass" | "inconsistent" | "consistent_fail") | null;
+            /** Session Id */
+            session_id: string;
+        };
+        /** SetTarget */
+        SetTarget: {
+            /**
+             * Target
+             * @description The target for mean pass^k. It must be higher than the mean of the Control Experiment, and it is fixed when it is set.
+             */
+            target: number | string;
+        };
         /** Spend */
         Spend: {
             /** Accounted Usd */
@@ -672,20 +917,43 @@ export interface components {
             cohort_version_id: string;
             /** Control Estimate Usd */
             control_estimate_usd?: number | string | null;
-            /** Control Model */
+            /**
+             * Control Model
+             * @description Optional requested-model selector. Verified against recorded Control Replay calls.
+             */
             control_model?: string | null;
-            /** Control Prompt */
+            /**
+             * Control Prompt
+             * @description Optional system prompt selector. Verified against recorded Control Replay calls.
+             */
             control_prompt?: string | null;
             /** Evaluators */
             evaluators: components["schemas"]["Evaluator"][];
             /** Hypothesis */
             hypothesis?: string | null;
-            /** Max Runs */
-            max_runs: number;
+            /**
+             * K
+             * @description The k of mean pass^k, fixed after start. Must not exceed n.
+             * @default 3
+             */
+            k: number;
+            /**
+             * Max Experiments
+             * @description The limit on changed Experiments. The Control Experiment does not count.
+             */
+            max_experiments: number;
+            /**
+             * N
+             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
+             */
+            n?: number | null;
             /** Name */
             name: string;
-            /** Required Consecutive Greens */
-            required_consecutive_greens: number;
+            /**
+             * Target
+             * @description The optional Target for mean pass^k.
+             */
+            target?: number | string | null;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
         /** StartLoop */
@@ -707,20 +975,43 @@ export interface components {
             cohort_version_id: string;
             /** Control Estimate Usd */
             control_estimate_usd?: string | null;
-            /** Control Model */
+            /**
+             * Control Model
+             * @description Optional requested-model selector. Verified against recorded Control Replay calls.
+             */
             control_model?: string | null;
-            /** Control Prompt */
+            /**
+             * Control Prompt
+             * @description Optional system prompt selector. Verified against recorded Control Replay calls.
+             */
             control_prompt?: string | null;
             /** Evaluators */
             evaluators: components["schemas"]["Evaluator"][];
             /** Hypothesis */
             hypothesis?: string | null;
-            /** Max Runs */
-            max_runs: number;
+            /**
+             * K
+             * @description The k of mean pass^k, fixed after start. Must not exceed n.
+             * @default 3
+             */
+            k: number;
+            /**
+             * Max Experiments
+             * @description The limit on changed Experiments. The Control Experiment does not count.
+             */
+            max_experiments: number;
+            /**
+             * N
+             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
+             */
+            n?: number | null;
             /** Name */
             name: string;
-            /** Required Consecutive Greens */
-            required_consecutive_greens: number;
+            /**
+             * Target
+             * @description The optional Target for mean pass^k.
+             */
+            target?: string | null;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
         /**
@@ -764,6 +1055,19 @@ export interface components {
             override: {
                 [key: string]: string;
             };
+        };
+        /** WorstCase */
+        WorstCase: {
+            /**
+             * Estimated Cost Usd
+             * @description Planning estimate: runs times the initial Control Run estimate, independent of the budget. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.
+             */
+            estimated_cost_usd: string;
+            /**
+             * Runs
+             * @description Maximum complete Runs: n * (1 + 2 * max_experiments). Incomplete retries do not count.
+             */
+            runs: number;
         };
     };
     responses: never;
@@ -917,7 +1221,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoopDetail"];
+                    "application/json": components["schemas"]["LoopStarted"];
                 };
             };
             /** @description Successful Response */
@@ -926,7 +1230,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LoopDetail"];
+                    "application/json": components["schemas"]["LoopStarted"];
                 };
             };
             /** @description Unauthorized */
@@ -949,6 +1253,56 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    preview_baseline_evalve_v1_loops_baseline_preview_get: {
+        parameters: {
+            query: {
+                cohort_version_id: string;
+                agent_version?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineInspection"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1250,6 +1604,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoopReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    set_target_evalve_v1_loops__loop_id__target_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTarget"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoopDetail"];
                 };
             };
             /** @description Unauthorized */

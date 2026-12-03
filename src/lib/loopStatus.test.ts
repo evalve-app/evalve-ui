@@ -44,7 +44,7 @@ describe("the status and the outcome of a backend Loop", () => {
   });
 
   it.each([
-    ["max_runs", "Run limit reached"],
+    ["max_experiments", "Experiment limit reached"],
     ["budget_reached", "Budget reached"],
     ["stopped_idle", "Wait limit reached"],
   ] as const)("shows Completed in the muted tone for %s", (outcome, text) => {
@@ -66,7 +66,7 @@ describe("the status and the outcome of a backend Loop", () => {
   });
 
   it("never shows Stopped", () => {
-    const statuses = (["running", "completed", "failed", "cancelled"] as const).map((status) => shown({ status, outcome: status === "completed" ? "max_runs" : null }).status);
+    const statuses = (["running", "completed", "failed", "cancelled"] as const).map((status) => shown({ status, outcome: status === "completed" ? "max_experiments" : null }).status);
     expect(statuses).not.toContain("Stopped");
   });
 });
