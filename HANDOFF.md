@@ -40,7 +40,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 | Session detail | `/sessions/:id` | Steps on the left, detail on the right. A replay links back to its recorded session, experiment and loop |
 | Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. A row opens nothing. "New investigation" gives a handoff prompt; it does not create anything |
 | Cohorts | `/agents/:id/cohorts` | Read-only list: newest version, session count, last change. A row opens the cohort page at `/cohorts/:cohortId?version=N`, which lists the sessions in one cohort version. "New cohort" gives a handoff prompt; it does not create anything |
-| Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId` |
+| Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId`. For the names of backend Loops in the labels, the list calls `GET /evalve/v1/loops` |
 | Loop | `/agents/:id/loop` | List, New Loop form (automatic Runs and reliability, optional overrides, Experiment limit and workload preview), the Loop page (Control evidence and target, Experiments, Final results; a Skill Loop has Results, Final results and Agent diff), compare Experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
 | Evaluators | `/evaluators` | Read-only list of all evaluators: name, description, scope (one agent or all agents), latest version. Click a column header to sort. A row opens nothing. "New evaluator" gives a handoff prompt; it does not create anything |
 | Workers | `/workers` | Read-only list of the live workers (the server leaves out workers that stopped sending heartbeats): status, claims, platform, last seen. Reloads every 15 s. Click a column header to sort. A row opens nothing |
@@ -80,7 +80,7 @@ The switch sits at the top right of the loop list and the loop page. It is saved
 | --- | --- | --- |
 | Score | Plain pass rate | Mean pass^k |
 | Runs per experiment | 1 | Several trials, plus a confirmation round |
-| Loop page | The read-only setup card, then three sections: Results, Final results, Agent diff | Grid of experiments with compare checkboxes, four stat tiles, trend line |
+| Loop page | A backend Loop: the read-only setup card, the Control target, the Experiments section (each Experiment opens its detail panel) and Final results. It no longer shows Results or Agent diff. A Skill Loop: the setup card, then Results, Final results and Agent diff | Grid of experiments with compare checkboxes, four stat tiles, trend line |
 
 MVP uses the same skill with one trial per experiment and k = 1, so no second runner is needed.
 
