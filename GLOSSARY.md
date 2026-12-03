@@ -47,13 +47,13 @@ One change to the agent, tested by one or more Runs. Kitaru uses the same term f
 _Avoid_: Round, lap, candidate
 
 **Run**:
-One replay of each session in the cohort version, with a score from each selected evaluator.
+One replay of each session in the cohort version, with a verdict or an N/A from each selected evaluator.
 _Avoid_: attempt
 
-**Green**:
+**Green (Skill Loop)**:
 A Run that finished, in which each case passed every gating evaluator.
 
-**Red**:
+**Red (Skill Loop)**:
 A Run that finished and was fully scored, in which one case or more failed a gating evaluator.
 
 **Incomplete**:
@@ -66,9 +66,23 @@ The role of a run inside an experiment: screen, trial, or confirmation.
 The share of cases that passed. For a run, a case passed when it passed every gating evaluator in that run. For an experiment, a case passed when it passed in every completed run of the experiment.
 _Avoid_: Score, success rate
 
-**Mixed**:
+**Mixed (Skill Loop)**:
 A case is mixed in an experiment when it passed in some runs of the experiment and failed in others.
 _Avoid_: Flaky, unstable
+
+**Consistent pass**:
+A session that passed in every Run of an Experiment.
+
+**Inconsistent**:
+A session that passed in some Runs of an Experiment and failed in the others.
+_Avoid_: flaky, mixed (for a Loop of the Evalve backend)
+
+**Consistent fail**:
+A session that passed in no Run of an Experiment.
+
+**Mean pass^k**:
+The number by which a Loop judges an Experiment: the mean, over the sessions of the cohort, of the pass^k of each session.
+_Avoid_: pass rate, score (for this number)
 
 ### Loops
 
@@ -123,13 +137,25 @@ _Avoid_: baseline, Round 0
 An evaluator whose result decides if a case passed in a loop. A case passes a run only when it passes every gating evaluator.
 _Avoid_: Gate evaluator, scoring evaluator
 
-**Winning experiment**:
-The experiment that made the loop pass. A loop that did not pass has no winning experiment. The control experiment can be the winning experiment.
-_Avoid_: Winner, best experiment (for a loop that passed)
+**Target**:
+The mean pass^k that an Experiment must reach to pass.
+_Avoid_: threshold, goal
 
-**Best experiment**:
-The experiment after the control experiment with the highest pass rate, in a loop that did not pass.
-_Avoid_: Winning experiment
+**Confirmation**:
+The second set of Runs that an Experiment gets after it reached the target.
+_Avoid_: validation, re-run
+
+**Base**:
+The Experiment on which a new Experiment makes its one change.
+_Avoid_: parent, baseline (the Control Experiment is the base only when no Experiment did better), base SHA (the commit at which the branch of a Loop starts is the start SHA)
+
+**Winner**:
+The Experiment that passed.
+_Avoid_: best Experiment (for an Experiment that passed)
+
+**Best Experiment**:
+The Experiment with the highest mean pass^k, when it is higher than the Control Experiment's, in a Loop that a limit ended.
+_Avoid_: winner (for an Experiment that did not pass)
 
 **Got worse**:
 A case got worse when it passed in the control experiment and failed in a later experiment.

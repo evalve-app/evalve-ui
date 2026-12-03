@@ -9,7 +9,7 @@ import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
 import { buildEvalveLoopPrompt } from "../../../lib/evalveLoopHandoff";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
-import { cohortVersionText, setupRuleProblems, type SetupValues } from "../../../lib/loopSetup";
+import { cohortVersionText, newLoopRules, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
 import { useCohorts } from "../../../lib/useCohorts";
 import { CHANGE_FIELD_LABELS, slugify } from "../../../lib/loops";
@@ -53,19 +53,21 @@ export function NewLoopPage() {
     refetchInterval: approval === "copied" ? POLL_MS : false,
   });
 
-  const cohortOptions = (cohorts.data ?? []).flatMap((c) =>
-    (versionsByCohort[c.id] ?? []).map((v) => ({ id: v.id, text: cohortVersionText({ name: c.name, version: versionLabel(v), caseCount: v.session_count }) })),
+  const liveCohortOptions = (cohorts.data ?? []).flatMap((c) =>
+    (versionsByCohort[c.id] ?? []).map((v) => ({ id: v.id, caseCount: v.session_count, text: cohortVersionText({ name: c.name, version: versionLabel(v), caseCount: v.session_count }) })),
   );
   const liveEvaluators = (evaluators.data ?? []).filter((e) => !e.agent_id || e.agent_id === agentId);
   // What the page had at the time of Approve. The locked card and the handoff prompt use it until Cancel, so that
   // a later answer cannot put a value in the handoff prompt that the person did not approve.
   // - `evaluators`: the evaluators with their versions.
+  // - `cohort`: the selected version and the case count used for the automatic Runs.
   // - `version`: the backend version.
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
-  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
+  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
   const agentEvaluators = approved?.evaluators ?? liveEvaluators;
+  const cohortOptions = approved ? [approved.cohort] : liveCohortOptions;
   // Before Approve, only the answer of the newest health call counts: the query keeps the version of an older
   // answer when a later call fails.
   const liveVersion = liveBackendVersion(health.data, health.error);
@@ -80,15 +82,18 @@ export function NewLoopPage() {
   const [cohortVersionId, setCohortVersionId] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [changes, setChanges] = useState<Change[]>(["system_prompt"]);
-  const [requiredGreens, setRequiredGreens] = useState(2);
-  const [maxRuns, setMaxRuns] = useState(10);
+  const [n, setN] = useState("");
+  const [k, setK] = useState("");
+  const [target, setTarget] = useState("");
+  const [maxExperiments, setMaxExperiments] = useState("6");
   const [budget, setBudget] = useState(5);
   const [showBuiltIn, setShowBuiltIn] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
 
+  const firstCohortVersionId = liveCohortOptions[0]?.id;
   useEffect(() => {
-    if (!cohortVersionId && cohortOptions[0]) setCohortVersionId(cohortOptions[0].id);
-  }, [cohortOptions, cohortVersionId]);
+    if (!cohortVersionId && firstCohortVersionId) setCohortVersionId(firstCohortVersionId);
+  }, [firstCohortVersionId, cohortVersionId]);
   useEffect(() => {
     // When the experiments do not load, no evaluator is selected in advance.
     if (picked === null && evaluators.data && (experiments.data || experiments.isError)) setPicked(recent ? recent.evaluators.map((e) => e.evaluator) : []);
@@ -106,7 +111,8 @@ export function NewLoopPage() {
   const selectedEvaluators = agentEvaluators.filter((e) => chosen.includes(e.name)).map((e) => ({ ref: `${e.name}@${e.latest_version}` }));
 
   // The values of the editable setup card, and the function that takes its changes.
-  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, greenRuns: requiredGreens, maxRuns, budget };
+  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, n, k, target, maxExperiments, budget };
+  const rules = newLoopRules(setup, cohort?.caseCount ?? null);
   function changeSetup(change: Partial<SetupValues>) {
     if (change.name !== undefined) setName(change.name);
     if (change.hypothesis !== undefined) setHypothesis(change.hypothesis);
@@ -114,8 +120,10 @@ export function NewLoopPage() {
     if (change.evaluators !== undefined) setPicked(change.evaluators);
     // In the sequence in which the person selected them: the handoff prompt lists them in this sequence.
     if (change.changes !== undefined) setChanges(change.changes.filter((field): field is Change => field !== "model_params"));
-    if (change.greenRuns !== undefined) setRequiredGreens(change.greenRuns);
-    if (change.maxRuns !== undefined) setMaxRuns(change.maxRuns);
+    if (change.n !== undefined) setN(change.n);
+    if (change.k !== undefined) setK(change.k);
+    if (change.target !== undefined) setTarget(change.target);
+    if (change.maxExperiments !== undefined) setMaxExperiments(change.maxExperiments);
     if (change.budget !== undefined) setBudget(change.budget);
   }
 
@@ -125,35 +133,37 @@ export function NewLoopPage() {
     !cohort && "Pick a cohort.",
     selectedEvaluators.length === 0 && "Pick at least one evaluator.",
     changes.length === 0 && "Pick at least one thing that may change.",
-    ...setupRuleProblems({ greenRuns: requiredGreens, maxRuns, budget }),
+    rules.errors.budget,
     !backendVersion && (health.isPending ? "Reading the Evalve backend…" : "Could not reach the Evalve backend."),
   ].filter(Boolean) as string[];
+  const hasProblem = problems.length > 0 || Object.values(rules.errors).some(Boolean);
 
-  const prompt = backendVersion
+  const prompt = backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
-      { dashboardOrigin: window.location.origin, backendVersion },
+      { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
       {
         name: name.trim(),
         ...(hypothesis.trim() ? { hypothesis: hypothesis.trim() } : {}),
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
-        required_consecutive_greens: requiredGreens,
-        max_runs: maxRuns,
+        ...(rules.nOverride ? { n: rules.n } : {}),
+        ...(rules.kOverride ? { k: rules.k } : {}),
+        target: rules.target,
+        max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
       },
     )
     : "";
 
   // The Approve flow. An inactive button does nothing.
-  const hasProblem = problems.length > 0;
   const buttons = approveButtons(approval, { hasProblem });
   const act = (action: ApproveAction) => setApproval((state) => nextApproveState(state, action, { hasProblem }));
   async function approve() {
-    if (!buttons.approve || !liveVersion) return;
+    if (!buttons.approve || !liveVersion || !cohort) return;
     const mine = approvalNumber.current;
     // The Loops of the viewer are not known yet: the list that the page has can be old (see `startedLoop`).
-    setApproved({ evaluators: liveEvaluators, version: liveVersion, seenIds: null, reading: !!myId });
+    setApproved({ evaluators: liveEvaluators, cohort, version: liveVersion, seenIds: null, reading: !!myId });
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
@@ -234,6 +244,7 @@ export function NewLoopPage() {
         <SetupCard
           edit={{
             values: setup,
+            rules,
             onChange: changeSetup,
             locked: approval !== "edit",
             nameTaken: taken,
