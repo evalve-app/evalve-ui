@@ -5,7 +5,7 @@
 // depends on server data already made. The section components only lay it out.
 import type { EvalAggregate, Replay } from "../api/client";
 import type { CellRun } from "./cellTarget";
-import { diffLines, type DiffLine } from "./diff";
+import { promptDiff, type DiffLine, type PromptDiffLine } from "./diff";
 import { formatPercent } from "./format";
 import type { Gate } from "./loopRules";
 import { experimentName, isGating, type Criteria } from "./loops";
@@ -158,9 +158,6 @@ export type AgentDiffInput = {
   before: AgentBefore;
 };
 
-// One line of the full prompt. A removed line has no new number, an added line has no old number.
-export type PromptDiffLine = { kind: DiffLine["kind"]; oldNumber: number | null; newNumber: number | null; sign: "+" | "−" | " "; text: string };
-
 // What the copy button copies. Only "Copy diff" is primary, so the page has one primary button.
 export type AgentDiffCopy = { label: string; text: string; primary: boolean };
 
@@ -209,24 +206,12 @@ export function agentDiff({ winnerLap, laps, firstCase, before }: AgentDiffInput
     };
   else if (before.prompt === after) prompt = { kind: "unchanged", text: "The system prompt of the winning experiment is the same as the agent's own prompt." };
   else {
-    // A final newline ends the last line. It is not one more empty line.
-    const old = withoutFinalNewline(before.prompt);
-    const now = withoutFinalNewline(after);
-    const diff = diffLines(old.text, now.text);
-    let oldNumber = 0;
-    let newNumber = 0;
-    const lines = diff.map((l): PromptDiffLine => {
-      if (l.kind === "add") return { kind: l.kind, oldNumber: null, newNumber: ++newNumber, sign: "+", text: l.text };
-      if (l.kind === "del") return { kind: l.kind, oldNumber: ++oldNumber, newNumber: null, sign: "−", text: l.text };
-      return { kind: l.kind, oldNumber: ++oldNumber, newNumber: ++newNumber, sign: " ", text: l.text };
-    });
-    const count = (kind: DiffLine["kind"]) => lines.filter((l) => l.kind === kind).length;
-    const added = count("add");
+    const { diff, lines, countLine } = promptDiff(before.prompt, after);
     prompt = {
       kind: "diff",
       lines,
-      countLine: `${added} ${added === 1 ? "line" : "lines"} added · ${count("del")} removed · ${count("same")} unchanged`,
-      copy: { label: "Copy diff", text: unifiedDiff(diff, old.newline, now.newline), primary: true },
+      countLine,
+      copy: { label: "Copy diff", text: unifiedDiff(diff, before.prompt.endsWith("\n"), after.endsWith("\n")), primary: true },
       source: firstCase ? { sessionId: firstCase.id, name: firstCase.name } : null,
     };
   }
@@ -267,8 +252,6 @@ export function agentDiff({ winnerLap, laps, firstCase, before }: AgentDiffInput
 }
 
 const settingText = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
-
-const withoutFinalNewline = (text: string) => (text.endsWith("\n") ? { text: text.slice(0, -1), newline: true } : { text, newline: false });
 
 const NO_NEWLINE = "\\ No newline at end of file";
 

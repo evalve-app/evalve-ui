@@ -31,6 +31,32 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out;
 }
 
+// One line of a prompt diff, with its numbers on each side. A removed line
+// has no new number, an added line has no old number.
+export type PromptDiffLine = { kind: DiffLine["kind"]; oldNumber: number | null; newNumber: number | null; sign: "+" | "−" | " "; text: string };
+
+// A full prompt with its diff against the prompt before it. `diff` is the
+// line diff itself, `lines` numbers each line, and `countLine` gives the
+// numbers of added, removed and unchanged lines.
+export type PromptDiff = { diff: DiffLine[]; lines: PromptDiffLine[]; countLine: string };
+
+// A final newline ends the last line. It is not one more empty line.
+const withoutFinalNewline = (text: string) => (text.endsWith("\n") ? text.slice(0, -1) : text);
+
+export function promptDiff(before: string, after: string): PromptDiff {
+  const diff = diffLines(withoutFinalNewline(before), withoutFinalNewline(after));
+  let oldNumber = 0;
+  let newNumber = 0;
+  const lines = diff.map((l): PromptDiffLine => {
+    if (l.kind === "add") return { kind: l.kind, oldNumber: null, newNumber: ++newNumber, sign: "+", text: l.text };
+    if (l.kind === "del") return { kind: l.kind, oldNumber: ++oldNumber, newNumber: null, sign: "−", text: l.text };
+    return { kind: l.kind, oldNumber: ++oldNumber, newNumber: ++newNumber, sign: " ", text: l.text };
+  });
+  const count = (kind: DiffLine["kind"]) => lines.filter((l) => l.kind === kind).length;
+  const added = count("add");
+  return { diff, lines, countLine: `${added} ${added === 1 ? "line" : "lines"} added · ${count("del")} removed · ${count("same")} unchanged` };
+}
+
 // Keep only changed lines plus `context` unchanged lines around them.
 export function withContext(lines: DiffLine[], context = 2): Array<DiffLine | { kind: "gap"; count: number }> {
   const keep = lines.map(() => false);

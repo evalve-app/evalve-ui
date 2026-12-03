@@ -1,4 +1,5 @@
 import type { ExperimentDetail } from "../../../lib/loopExperiments";
+import { PromptDiffLines } from "./PromptDiffLines";
 
 // What an Experiment of a backend Loop opens to show, next to "Show runs": its
 // model and its prompt, each against its base, the sessions that did worse,
@@ -29,22 +30,7 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
           </div>
         ) : null}
         {prompt.kind === "diff" ? (
-          <div className="agent-diff-lines rs-detail-prompt" role="group" aria-label="System prompt diff">
-            {prompt.lines.map((l, i) => (
-              <div key={i} className={`agent-diff-line ${l.kind}`}>
-                <span className="agent-diff-num" aria-hidden>
-                  {l.oldNumber ?? ""}
-                </span>
-                <span className="agent-diff-num" aria-hidden>
-                  {l.newNumber ?? ""}
-                </span>
-                <span className="agent-diff-sign" aria-label={l.kind === "add" ? "added" : l.kind === "del" ? "removed" : undefined}>
-                  {l.sign}
-                </span>
-                <span className="agent-diff-text">{l.text}</span>
-              </div>
-            ))}
-          </div>
+          <PromptDiffLines lines={prompt.lines} className="rs-detail-prompt" />
         ) : null}
       </div>
 

@@ -5,7 +5,7 @@
 // the order of the cases. The Skill Loop keeps its Results table (`resultsTable`
 // in loopResults.ts).
 import type { LoopDetail, RunDetail } from "../api/evalve";
-import { diffLines, type DiffLine } from "./diff";
+import { promptDiff, type PromptDiffLine } from "./diff";
 import { formatCost, meanText } from "./format";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
@@ -59,14 +59,10 @@ export type RunRow = {
   evaluators: EvaluatorColumn[]; // one for each gating evaluator
 };
 
-// One line of the prompt of an Experiment, in its diff against the base. A
-// removed line has no new number, an added line has no old number.
-export type PromptLine = { kind: DiffLine["kind"]; oldNumber: number | null; newNumber: number | null; sign: "+" | "−" | " "; text: string };
-
 // The prompt of an Experiment, against the prompt of its base.
 export type DetailPrompt =
   // `countLine` gives the numbers of added, removed and unchanged lines.
-  | { kind: "diff"; lines: PromptLine[]; countLine: string }
+  | { kind: "diff"; lines: PromptDiffLine[]; countLine: string }
   // The prompt with no diff: the Control Experiment's, one that did not change,
   // or one whose base prompt is not known. `note` says why there is no diff.
   | { kind: "full"; text: string; note: string | null }
@@ -278,23 +274,6 @@ function ranWith(number: number, ctx: Context): RanWith {
   return { system_prompt: e.override.system_prompt ?? before?.system_prompt ?? null, model: e.override.model ?? before?.model ?? null };
 }
 
-// A final newline ends the last line. It is not one more empty line.
-const withoutFinalNewline = (text: string) => (text.endsWith("\n") ? text.slice(0, -1) : text);
-
-// The full prompt, with its diff against the prompt of the base.
-function promptDiff(before: string, after: string): DetailPrompt {
-  let oldNumber = 0;
-  let newNumber = 0;
-  const lines = diffLines(withoutFinalNewline(before), withoutFinalNewline(after)).map((l): PromptLine => {
-    if (l.kind === "add") return { kind: l.kind, oldNumber: null, newNumber: ++newNumber, sign: "+", text: l.text };
-    if (l.kind === "del") return { kind: l.kind, oldNumber: ++oldNumber, newNumber: null, sign: "−", text: l.text };
-    return { kind: l.kind, oldNumber: ++oldNumber, newNumber: ++newNumber, sign: " ", text: l.text };
-  });
-  const count = (kind: DiffLine["kind"]) => lines.filter((l) => l.kind === kind).length;
-  const added = count("add");
-  return { kind: "diff", lines, countLine: `${added} ${added === 1 ? "line" : "lines"} added · ${count("del")} removed · ${count("same")} unchanged` };
-}
-
 const NO_CONTROL_PROMPT = "The Control Experiment's prompt is not known yet";
 
 // The prompt of an Experiment against the prompt of its base. The Control
@@ -304,7 +283,8 @@ function detailPrompt(after: string | null, before: string | null | undefined): 
   if (before === undefined) return { kind: "full", text: after, note: null };
   if (before == null) return { kind: "full", text: after, note: NO_CONTROL_PROMPT };
   if (before === after) return { kind: "full", text: after, note: "The same prompt as the base" };
-  return promptDiff(before, after);
+  const { lines, countLine } = promptDiff(before, after);
+  return { kind: "diff", lines, countLine };
 }
 
 // The model of an Experiment, with the model of its base when it changed.

@@ -5,6 +5,7 @@ import { Check, Copy } from "lucide-react";
 import { Alert, Badge, Button } from "../../../design-system/components";
 import { agentDiff, type AgentDiffCopy } from "../../../lib/loopResults";
 import { agentOwnSettingsQuery } from "../../../lib/queries";
+import { PromptDiffLines } from "./PromptDiffLines";
 import type { LoopResults } from "./useLoopResults";
 
 // The Agent diff section of the loop page (MVP view): what change to apply to
@@ -58,22 +59,7 @@ export function AgentDiffSection({ loop }: { loop: LoopResults }) {
           </div>
         ) : null}
         {prompt.kind === "diff" ? (
-          <div className="agent-diff-lines" role="group" aria-label="System prompt diff">
-            {prompt.lines.map((l, i) => (
-              <div key={i} className={`agent-diff-line ${l.kind}`}>
-                <span className="agent-diff-num" aria-hidden>
-                  {l.oldNumber ?? ""}
-                </span>
-                <span className="agent-diff-num" aria-hidden>
-                  {l.newNumber ?? ""}
-                </span>
-                <span className="agent-diff-sign" aria-label={l.kind === "add" ? "added" : l.kind === "del" ? "removed" : undefined}>
-                  {l.sign}
-                </span>
-                <span className="agent-diff-text">{l.text}</span>
-              </div>
-            ))}
-          </div>
+          <PromptDiffLines lines={prompt.lines} />
         ) : null}
         {prompt.kind === "diff" && prompt.source ? (
           <p className="agent-diff-source field-hint">
