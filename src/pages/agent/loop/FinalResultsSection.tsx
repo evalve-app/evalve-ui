@@ -35,6 +35,10 @@ export function FinalResultsSection({ view }: { view: FinalResultsView | null })
         </div>
       ) : null}
 
+      {view.rounding?.map((text) => (
+        <p key={text} className="final-results-line">{text}</p>
+      ))}
+
       {view.worse ? (
         view.worse.sessions.length ? (
           <details className="final-results-worse">

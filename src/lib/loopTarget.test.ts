@@ -1,91 +1,140 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, UnauthorizedError } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, parseTarget, saveTargetAndReconcile, scorePercent, targetHelp, targetRejection, targetRequest, targetWait, targetWaitText, timeLeft } from "./loopTarget";
+import { boundedRequest, controlExperiment, controlView, deadlinePassed, evaluatorVerdict, firstChangeWait, reachesAfterRounding, roundingNote, scorePercent, timeLeft } from "./loopTarget";
 
 const DEADLINE = "2026-12-04T12:00:00Z";
-const loop = (over: Partial<LoopDetail> = {}): LoopDetail => ({
-  loop_id: "loop-622", name: "Refunds", slug: "refunds", agent_id: "agent", owner_account_id: "owner", status: "running", outcome: null, reason: null,
-  created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
-  setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: 5, k: 3, target: null, max_experiments: 4, budget_usd: "5", allow_live_tools: false },
-  next: { action: "needs_target", runs: 5, recorded_cost_usd: "1", accounted_cost_usd: "1" }, needs: null,
-  needs_target: { control_mean: "0.6000", idle_deadline: DEADLINE, sessions: [] },
-  spend: { recorded_usd: "1", accounted_usd: "1", budget_usd: "5" }, runs: { used: 5, max: 45 },
-  experiments: [{ number: 0, name: "Control", experiment_id: "control", override: {}, change: "", state: "complete", mean: "0.6000", confirmation_mean: null, worse_sessions: [], sessions: [], runs: [] }], winner: null, best_experiment: null, no_experiment_did_better: false,
-  ...over,
-});
+const firstChange = { experiment: 1, idle_deadline: DEADLINE } as LoopDetail["needs"];
+const control = (mean: string) => ({ number: 0, name: "Control", experiment_id: "control", override: {}, change: "", state: "complete", mean, confirmation_mean: null, worse_sessions: [], sessions: [], runs: [] }) as unknown as LoopDetail["experiments"][number];
+// A Loop just after its Control Experiment, waiting for the coding agent's first change.
+const loop = (over: Partial<LoopDetail> = {}): LoopDetail =>
+  ({
+    loop_id: "loop-647", name: "Refunds", agent_id: "agent", owner_account_id: "owner", status: "running", outcome: null, reason: null,
+    setup: { n: 5, k: 3, target: "1.0", max_experiments: 4 },
+    next: { action: "needs_change", runs: 5, recorded_cost_usd: "1", accounted_cost_usd: "1" },
+    needs: firstChange,
+    experiments: [control("0.6")],
+    ...over,
+  }) as LoopDetail;
+const target = (value: string) => ({ ...loop().setup, target: value });
 
 afterEach(() => vi.useRealTimers());
 
-describe("target percentages", () => {
-  it.each([["80", "0.8000"], ["80.5", "0.8050"], ["80.55", "0.8055"], [" 80.55% ", "0.8055"], ["100", "1.0000"], ["0.01", "0.0001"], ["0", "0.0000"]])("converts %s to the exact API decimal %s", (value, target) => {
-    expect(parseTarget(value)).toEqual({ target, error: null });
+describe("scores as percentages", () => {
+  it.each([["0", "0%"], ["0.6", "60%"], ["0.6667", "66.67%"], ["0.8055", "80.55%"], ["0.805", "80.5%"], ["1", "100%"], ["1.0", "100%"], ["0.6666666666666666666666666667", "66.67%"]])("shows %s as %s", (score, label) => expect(scorePercent(score)).toBe(label));
+
+  it("rounds exact halves up from the decimal digits, not from a float", () => {
+    expect(scorePercent("0.66665")).toBe("66.67%");
+    expect(scorePercent("0.123449999")).toBe("12.34%");
   });
 
-  it.each(["", " ", "80.555", "NaN", "Infinity", "1e2", "-1", "100.01", "80,5", "80%%"])("rejects invalid or unsupported input %s", (value) => {
-    expect(parseTarget(value).error).toBeTruthy();
+  it("shows an actual score of 0.996 as 99.6%, never as the 100% it compares as", () => {
+    expect(scorePercent("0.996", "1.0")).toBe("99.6%");
   });
 
-  it("does not reject a target that equals a rounded-up displayed Control mean", () => {
-    expect(parseTarget("66.67")).toEqual({ target: "0.6667", error: null });
+  it("adds just enough decimals when a score below its target would show as the target", () => {
+    expect(scorePercent("0.99996", "1.0")).toBe("99.996%");
+    expect(scorePercent("0.9999996", "1.0")).toBe("99.99996%");
+    expect(scorePercent("0.79996", "0.80")).toBe("79.996%");
+    expect(scorePercent("0.99996")).toBe("100%");
   });
 
-  it("does not ask for an impossible target above 100% when a waiting Control mean rounds up", () => {
-    expect(targetHelp("1.0000")).toContain("You can set a 100% target");
-    expect(parseTarget("100").target).toBe("1.0000");
-    expect(targetHelp("0.6")).toBe("Choose a score above 60%. You cannot change it after setting it.");
-  });
-
-  it.each([["0", "0%"], ["0.6", "60%"], ["0.6667", "66.67%"], ["0.8055", "80.55%"], ["1", "100%"]])("shows %s as %s", (score, label) => expect(scorePercent(score)).toBe(label));
-
-  it("explains a confirmed rejection at the rounded boundary with the next supported target", () => {
-    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.6667", "0.6667")).toBe("Choose a higher target. The starting score shown is rounded. Minimum target: 66.68%.");
-  });
-
-  it("does not invent a minimum from a lower rejected value or a non-validation error", () => {
-    expect(targetRejection(new ApiError(422, "Choose a higher target."), "0.60", "0.6667")).toBe("Choose a higher target.");
-    expect(targetRejection(new ApiError(503, "Busy."), "0.6667", "0.6667")).toBe("Busy.");
-    expect(targetRejection(new UnauthorizedError(), "0.8", "0.6")).toContain("sign-in ended");
+  it("keeps two decimals for a score at or above its target, or one that already shows apart", () => {
+    expect(scorePercent("0.85", "0.80")).toBe("85%");
+    expect(scorePercent("0.994", "1.0")).toBe("99.4%");
   });
 });
 
-describe("the shared target and first-change wait", () => {
-  it("only allows the owner to set a missing target on a waiting Loop", () => {
-    expect(canSetTarget(loop(), "owner")).toBe(true);
-    expect(canSetTarget(loop(), "other")).toBe(false);
-    expect(canSetTarget(loop(), null)).toBe(false);
-    expect(canSetTarget(loop({ status: "completed" }), "owner")).toBe(false);
-    expect(canSetTarget(loop({ setup: { ...loop().setup, target: "0.8" } }), "owner")).toBe(false);
-  });
-  it("keeps the backend's deadline unchanged when the target is accepted", () => {
-    const starting = loop();
-    const accepted = loop({ setup: { ...starting.setup, target: "0.8" }, next: { ...starting.next!, action: "needs_change" }, needs_target: null, needs: { experiment: 1, idle_deadline: DEADLINE, allowed_changes: ["system_prompt"], allowed_models: [], overrides_tried: [], failed_cases: [] } });
-    expect(targetWait(starting)).toEqual({ kind: "target", deadline: DEADLINE });
-    expect(targetWait(accepted)).toEqual({ kind: "first_change", deadline: DEADLINE });
-    expect(targetWaitText(starting)).toBe("Waiting for your target");
-    expect(targetWaitText(accepted)).toBe("Waiting for the coding agent's first change");
+describe("the backend's comparison rule, for wording only", () => {
+  it.each([
+    ["0.996", "1.0", true],
+    ["0.79996", "0.80", true],
+    ["0.805", "0.81", true],
+    ["0.8049999", "0.81", false],
+    ["0.994", "1.0", false],
+    ["0", "0", true],
+  ])("score %s against target %s reaches it: %s", (score, goal, reaches) => expect(reachesAfterRounding(score, goal)).toBe(reaches));
+
+  it("explains a score that met its target only after rounding", () => {
+    expect(roundingNote("0.996", "1.0")).toBe("Met the target after rounding: 99.6% rounds to 100% for the target check.");
+    expect(roundingNote("0.79996", "0.80")).toBe("Met the target after rounding: 79.996% rounds to 80% for the target check.");
+    expect(roundingNote("0.7951", "0.7959")).toBe("Met the target after rounding: 79.51% rounds to 80% for the target check.");
   });
 
-  it("does not show a first-change wait for later Experiments", () => {
-    expect(targetWait(loop({ next: { ...loop().next!, action: "needs_change" }, needs: { experiment: 2, idle_deadline: DEADLINE, allowed_changes: [], allowed_models: [], overrides_tried: [], failed_cases: [] } }))).toBeNull();
+  it("has no note for a score at or above its target, one that missed it, or a missing score", () => {
+    expect(roundingNote("1.0", "1.0")).toBeNull();
+    expect(roundingNote("0.85", "0.80")).toBeNull();
+    expect(roundingNote("0.994", "1.0")).toBeNull();
+    expect(roundingNote(null, "1.0")).toBeNull();
+  });
+});
+
+describe("the Control Experiment section", () => {
+  it("shows the actual Control score, the default target and the rounding note for already_passing", () => {
+    const passing = loop({ status: "completed", outcome: "already_passing", next: null, needs: null, experiments: [control("0.996")] });
+    expect(controlView(passing)).toEqual({
+      score: "99.6%",
+      target: "100%",
+      note: "Met the target after rounding: 99.6% rounds to 100% for the target check.",
+      nextStep: "The Control Experiment already met the target",
+      deadline: null,
+    });
   });
 
-  it("treats local zero as a need to check, while expiry text requires the backend outcome", () => {
-    const now = Date.parse(DEADLINE);
-    expect(deadlinePassed(DEADLINE, now)).toBe(true);
-    expect(deadlinePassed(null, now)).toBe(false);
-    expect(targetWaitText(loop())).toBe("Waiting for your target");
-    const stopped = loop({ status: "cancelled", outcome: "stopped_idle", next: null, needs_target: null });
-    expect(targetWait(stopped)).toBeNull();
-    expect(targetWaitText(stopped)).toBe("Loop stopped: the wait limit expired");
-    expect(controlExperiment(stopped)?.mean).toBe("0.6000");
+  it("explains a custom target that Control met after rounding", () => {
+    const passing = loop({ status: "completed", outcome: "already_passing", next: null, needs: null, setup: target("0.80"), experiments: [control("0.79996")] });
+    expect(controlView(passing)).toMatchObject({ score: "79.996%", target: "80%", note: "Met the target after rounding: 79.996% rounds to 80% for the target check." });
   });
 
-  it.each(["completed", "cancelled", "failed"] as const)("has no target input wait after %s", (status) => expect(targetWait(loop({ status }))).toBeNull());
+  it("has no rounding note when Control met the target as it is", () => {
+    const passing = loop({ status: "completed", outcome: "already_passing", next: null, needs: null, setup: target("0.80"), experiments: [control("0.85")] });
+    expect(controlView(passing)).toMatchObject({ score: "85%", target: "80%", note: null });
+  });
+
+  it("waits for the coding agent's first change below the target, with the backend's deadline", () => {
+    expect(controlView(loop({ experiments: [control("0.994")] }))).toEqual({
+      score: "99.4%",
+      target: "100%",
+      note: null,
+      nextStep: "Waiting for the coding agent's first change",
+      deadline: DEADLINE,
+    });
+  });
+
+  it("shows expiry only from the backend outcome, and keeps the Control score", () => {
+    const stopped = loop({ status: "cancelled", outcome: "stopped_idle", next: null, needs: null });
+    expect(controlView(stopped)).toMatchObject({ score: "60%", nextStep: "Loop stopped: the wait limit expired", deadline: null });
+  });
+
+  it("keeps the actual Control score after later Experiments, with no next step of its own", () => {
+    const later = loop({ needs: { ...firstChange!, experiment: 2 }, experiments: [control("0.6"), { ...control("0.7"), number: 1 }] });
+    expect(controlView(later)).toMatchObject({ score: "60%", target: "100%", nextStep: null, deadline: null });
+  });
+
+  it("shows nothing before the Control Experiment has a mean", () => {
+    expect(controlView(loop({ experiments: [] }))).toBeNull();
+    expect(controlView(loop({ experiments: [{ ...control("0"), mean: null } as unknown as LoopDetail["experiments"][number]] }))).toBeNull();
+  });
 
   it("keeps the Control evidence even when later Experiments are in the response first", () => {
-    const control = loop().experiments[0];
-    expect(controlExperiment(loop({ experiments: [{ ...control, number: 2 }, control] }))).toBe(control);
+    const first = control("0.6");
+    expect(controlExperiment(loop({ experiments: [{ ...first, number: 2 }, first] }))).toBe(first);
+  });
+});
+
+describe("the first-change wait", () => {
+  it("only waits for the change of Experiment 1 on a running Loop", () => {
+    expect(firstChangeWait(loop())).toEqual({ deadline: DEADLINE });
+    expect(firstChangeWait(loop({ needs: { ...firstChange!, experiment: 2 } }))).toBeNull();
+    expect(firstChangeWait(loop({ next: { ...loop().next!, action: "replay" } }))).toBeNull();
+  });
+
+  it.each(["completed", "cancelled", "failed"] as const)("has no wait after %s", (status) => expect(firstChangeWait(loop({ status }))).toBeNull());
+
+  it("treats local zero as a need to check with the backend", () => {
+    const now = Date.parse(DEADLINE);
+    expect(deadlinePassed(DEADLINE, now)).toBe(true);
+    expect(deadlinePassed(DEADLINE, now - 1)).toBe(false);
+    expect(deadlinePassed(null, now)).toBe(false);
   });
 
   it("counts down from the absolute deadline and never shows a negative time", () => {
@@ -94,49 +143,11 @@ describe("the shared target and first-change wait", () => {
   });
 });
 
-describe("target submission recovery", () => {
-  it("publishes a confirmed response without an extra read or a second POST", async () => {
-    const accepted = loop({ setup: { ...loop().setup, target: "0.8" } });
-    const send = vi.fn().mockResolvedValue(accepted);
-    const refresh = vi.fn();
-    expect(await saveTargetAndReconcile(send, refresh)).toEqual({ kind: "confirmed", loop: accepted });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it.each([new ApiError(409, "Already set."), new TypeError("Response lost"), new ApiError(503, "Busy")])("reconciles an uncertain or concurrent write without resending", async (error) => {
-    const accepted = loop({ setup: { ...loop().setup, target: "0.9" } });
-    const send = vi.fn().mockRejectedValue(error);
-    const refresh = vi.fn().mockResolvedValue(accepted);
-    expect(await saveTargetAndReconcile(send, refresh)).toEqual({ kind: "confirmed", loop: accepted });
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(refresh).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows confirmed expiry when it wins a race with submission", async () => {
-    const expired = loop({ status: "cancelled", outcome: "stopped_idle", next: null });
-    expect(await saveTargetAndReconcile(() => Promise.reject(new ApiError(409, "Expired")), () => Promise.resolve(expired))).toEqual({ kind: "confirmed", loop: expired });
-  });
-
-  it("permits a deliberate retry only after a read confirms the target is still missing", async () => {
-    const error = new TypeError("Response lost");
-    expect(await saveTargetAndReconcile(() => Promise.reject(error), () => Promise.resolve(loop()))).toEqual({ kind: "rejected", error });
-  });
-
-  it("keeps an unresolved save locked when the status read fails too", async () => {
-    expect(await saveTargetAndReconcile(() => Promise.reject(new TypeError()), () => Promise.reject(new TypeError()))).toEqual({ kind: "unknown" });
-  });
-
-  it.each([new ApiError(422, "Too low"), new ApiError(403, "Not the Loop owner"), new UnauthorizedError()])("shows definitive refusals without repeating the write", async (error) => {
-    const refresh = vi.fn();
-    expect(await saveTargetAndReconcile(() => Promise.reject(error), refresh)).toEqual({ kind: "rejected", error });
-    expect(refresh).not.toHaveBeenCalled();
-  });
-
+describe("the bounded status request", () => {
   it("bounds a hung request and aborts its fetch", async () => {
     vi.useFakeTimers();
     let sentSignal: AbortSignal | undefined;
-    const pending = targetRequest((signal) => { sentSignal = signal; return new Promise(() => {}); }, new AbortController().signal, 100);
+    const pending = boundedRequest((signal) => { sentSignal = signal; return new Promise(() => {}); }, new AbortController().signal, 100);
     const rejected = expect(pending).rejects.toThrow("timed out");
     await vi.advanceTimersByTimeAsync(100);
     await rejected;
@@ -145,7 +156,7 @@ describe("target submission recovery", () => {
 
   it("aborts work when its page or account changes", async () => {
     const parent = new AbortController();
-    const pending = targetRequest(() => new Promise(() => {}), parent.signal);
+    const pending = boundedRequest(() => new Promise(() => {}), parent.signal);
     const rejected = expect(pending).rejects.toMatchObject({ name: "AbortError" });
     parent.abort();
     await rejected;
@@ -154,7 +165,7 @@ describe("target submission recovery", () => {
   it("clears its timeout after a completed request", async () => {
     vi.useFakeTimers();
     let sentSignal: AbortSignal | undefined;
-    expect(await targetRequest((signal) => { sentSignal = signal; return Promise.resolve("done"); }, new AbortController().signal, 100)).toBe("done");
+    expect(await boundedRequest((signal) => { sentSignal = signal; return Promise.resolve("done"); }, new AbortController().signal, 100)).toBe("done");
     await vi.advanceTimersByTimeAsync(100);
     expect(sentSignal?.aborted).toBe(false);
   });

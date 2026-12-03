@@ -1,7 +1,6 @@
-import { ApiError, UnauthorizedError } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
 
-export const TARGET_REQUEST_TIMEOUT_MS = 15_000;
+export const STATUS_REQUEST_TIMEOUT_MS = 15_000;
 
 export const SESSION_GROUPS = [
   { value: "consistent_fail", label: "Consistent fail" },
@@ -15,61 +14,106 @@ export function controlExperiment(loop: Pick<LoopDetail, "experiments">): Contro
   return loop.experiments.find((experiment) => experiment.number === 0) ?? null;
 }
 
+// The backend sends each score and target as a decimal string with its full
+// precision ("0.79996", or many digits for a third). The helpers below work on
+// those digits, never on a float, so a display or a comparison cannot drift.
+
+// A decimal string of the 0–1 scale without an exponent ("3.3E-8" becomes "0.000000033").
+function plain(value: string): string {
+  return /e/i.test(value) ? Number(value).toFixed(20) : value.trim();
+}
+
+// The value rounded to `places` decimals, with exact halfway values rounded up.
+// "0.805" at 2 places is "0.81"; "0.99996" at 2 places is "1.00".
+function roundHalfUp(value: string, places: number): string {
+  const [whole, fraction = ""] = plain(value).split(".");
+  const digits = fraction.padEnd(places + 1, "0");
+  let kept = BigInt(whole + digits.slice(0, places));
+  if (digits[places] >= "5") kept += 1n;
+  const text = kept.toString().padStart(places + 1, "0");
+  return places ? `${text.slice(0, -places)}.${text.slice(-places)}` : text;
+}
+
+// -1, 0 or 1 as `a` is below, equal to or above `b`.
+function compareDecimal(a: string, b: string): number {
+  const [aw, af = ""] = plain(a).split(".");
+  const [bw, bf = ""] = plain(b).split(".");
+  const width = Math.max(af.length, bf.length);
+  const difference = BigInt(aw + af.padEnd(width, "0")) - BigInt(bw + bf.padEnd(width, "0"));
+  return difference < 0n ? -1 : difference > 0n ? 1 : 0;
+}
+
+// A 0–1 value as a percentage with `places` decimals, trailing zeros dropped.
+function percent(value: string, places: number): string {
+  const rounded = roundHalfUp(value, places + 2);
+  const [whole, fraction] = rounded.split(".");
+  const shifted = `${whole}${fraction.slice(0, 2)}.${fraction.slice(2)}`.replace(/^0+(?=\d)/, "");
+  return `${shifted.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")}%`;
+}
+
 // Presentation only: the backend owns all scores, groups and decisions.
-export function scorePercent(score: string): string {
-  return `${(Number(score) * 100).toFixed(2).replace(/\.?0+$/, "")}%`;
-}
-
-export function targetHelp(controlMean: string): string {
-  // A Loop still waiting for a target cannot have an exact mean of 1: that
-  // would end already_passing. Its reported mean can nevertheless round to 1.
-  return Number(controlMean) >= 1
-    ? "The starting score rounds to 100%. You can set a 100% target. You cannot change it after setting it."
-    : `Choose a score above ${scorePercent(controlMean)}. You cannot change it after setting it.`;
-}
-
-// Use integer hundredths of a percentage point, then build the API's decimal
-// string without a floating-point division (80.55% becomes "0.8055"). Do not
-// compare with the rounded Control mean here: the backend checks its exact mean.
-export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
-  const text = value.trim().replace(/%$/, "").trim();
-  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return { target: null, error: "Enter a percentage with up to two decimal places, such as 80.55%." };
-  const [whole, fraction = ""] = text.split(".");
-  const hundredths = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  if (!Number.isSafeInteger(hundredths) || hundredths > 10_000) return { target: null, error: "Enter a target between 0% and 100%." };
-  return { target: `${Math.floor(hundredths / 10_000)}.${String(hundredths % 10_000).padStart(4, "0")}`, error: null };
-}
-
-export function targetRejection(error: unknown, submitted: string, controlMean: string): string {
-  if (error instanceof UnauthorizedError) return "Your sign-in ended. Set the target after you sign in again.";
-  const detail = error instanceof ApiError ? error.detail : null;
-  const message = detail ?? "The target was not accepted. Check the value and try again.";
-  // The API reports the mean to four decimals. Only a confirmed rejection at
-  // the displayed boundary establishes that the next input step is the minimum.
-  // A rounded-up mean can otherwise equal a perfectly valid submitted target.
-  if (error instanceof ApiError && error.status === 422 && Number(submitted) >= Number(controlMean) && Number(submitted) < 1) {
-    const minimum = (Math.round(Number(controlMean) * 10_000) + 1) / 100;
-    return `${message} The starting score shown is rounded. Minimum target: ${minimum.toFixed(2)}%.`;
+// A score shows with up to two decimals of a percentage. When a score below its
+// target would show the same text as the target, it gets just enough more
+// decimals to stay apart from it: 0.99996 against 1.0 is "99.996%", not "100%".
+export function scorePercent(score: string, target?: string | null): string {
+  const shown = percent(score, 2);
+  if (target == null || compareDecimal(score, target) >= 0 || shown !== percent(target, 2)) return shown;
+  for (let places = 3; places <= 20; places++) {
+    const precise = percent(score, places);
+    if (precise !== shown) return precise;
   }
-  return message;
+  return shown;
 }
 
-export function evaluatorVerdict(evaluation: { counts?: boolean; passed: boolean | null }): string {
-  if (evaluation.counts === false) return "Not included — evaluator does not apply";
-  return evaluation.passed === true ? "Passed" : evaluation.passed === false ? "Failed" : "N/A";
+// The backend's comparison rule (sc-646): both sides round to two decimals on
+// the 0–1 scale, halfway up, and the score reaches the target when it is at least
+// the target. The dashboard never decides an outcome with it. It only explains one.
+export function reachesAfterRounding(score: string, target: string): boolean {
+  return compareDecimal(roundHalfUp(score, 2), roundHalfUp(target, 2)) >= 0;
 }
 
-export type TargetWait = { kind: "target" | "first_change"; deadline: string | null };
-
-export function targetWait(loop: LoopDetail): TargetWait | null {
-  if (loop.status !== "running") return null;
-  if (loop.next?.action === "needs_target") return { kind: "target", deadline: loop.needs_target?.idle_deadline ?? null };
-  if (loop.next?.action === "needs_change" && loop.needs?.experiment === 1) return { kind: "first_change", deadline: loop.needs.idle_deadline };
-  return null;
+// The note for a score that the backend says met its target, when only the
+// comparison rounding made it qualify. Null when the score met the target as it is.
+export function roundingNote(score: string | null | undefined, target: string): string | null {
+  if (score == null || compareDecimal(score, target) >= 0 || !reachesAfterRounding(score, target)) return null;
+  return `Met the target after rounding: ${scorePercent(score, target)} rounds to ${percent(roundHalfUp(score, 2), 2)} for the target check.`;
 }
 
-export function canSetTarget(loop: LoopDetail, viewer: string | null): boolean {
-  return viewer !== null && viewer === loop.owner_account_id && targetWait(loop)?.kind === "target" && loop.setup.target == null;
+export const FIRST_CHANGE_TEXT = "Waiting for the coding agent's first change";
+export const WAIT_EXPIRED_TEXT = "Loop stopped: the wait limit expired";
+export const ALREADY_PASSING_TEXT = "The Control Experiment already met the target";
+
+// A running Loop that waits for the coding agent to submit the change of
+// Experiment 1, with the backend's deadline for it. Null in every other state.
+export function firstChangeWait(loop: Pick<LoopDetail, "status" | "next" | "needs">): { deadline: string | null } | null {
+  if (loop.status !== "running" || loop.next?.action !== "needs_change" || loop.needs?.experiment !== 1) return null;
+  return { deadline: loop.needs.idle_deadline };
+}
+
+// What the Control Experiment section shows: the starting score against the
+// fixed target, the rounding note, and the next step. The evidence of the
+// sessions shows in every state, beside this.
+export type ControlView = {
+  score: string;
+  target: string;
+  note: string | null;
+  nextStep: string | null;
+  deadline: string | null;
+};
+
+export function controlView(loop: Pick<LoopDetail, "status" | "outcome" | "next" | "needs" | "setup" | "experiments">): ControlView | null {
+  const control = controlExperiment(loop);
+  if (control?.mean == null) return null;
+  const target = loop.setup.target;
+  const wait = firstChangeWait(loop);
+  const passing = loop.outcome === "already_passing";
+  return {
+    score: scorePercent(control.mean, target),
+    target: scorePercent(target),
+    note: passing ? roundingNote(control.mean, target) : null,
+    nextStep: passing ? ALREADY_PASSING_TEXT : loop.outcome === "stopped_idle" ? WAIT_EXPIRED_TEXT : wait ? FIRST_CHANGE_TEXT : null,
+    deadline: wait?.deadline ?? null,
+  };
 }
 
 export function deadlinePassed(deadline: string | null, now: number): boolean {
@@ -83,38 +127,14 @@ export function timeLeft(deadline: string, now: number): string {
   return `${hours ? `${hours}h ` : ""}${minutes}m ${seconds % 60}s`;
 }
 
-export function targetWaitText(loop: LoopDetail): string | null {
-  if (loop.outcome === "stopped_idle") return "Loop stopped: the wait limit expired";
-  const wait = targetWait(loop);
-  return wait?.kind === "target" ? "Waiting for your target" : wait?.kind === "first_change" ? "Waiting for the coding agent's first change" : null;
-}
-
-export type TargetSaveResult =
-  | { kind: "confirmed"; loop: LoopDetail }
-  | { kind: "rejected"; error: unknown }
-  | { kind: "unknown" };
-
-// A save is never retried automatically. A lost response or a concurrent write
-// first needs an authoritative read. A failure of that read keeps submission locked.
-export async function saveTargetAndReconcile(send: () => Promise<LoopDetail>, refresh: () => Promise<LoopDetail>): Promise<TargetSaveResult> {
-  try {
-    return { kind: "confirmed", loop: await send() };
-  } catch (error) {
-    if (error instanceof UnauthorizedError || (error instanceof ApiError && [400, 401, 403, 404, 422].includes(error.status))) return { kind: "rejected", error };
-    try {
-      const loop = await refresh();
-      return loop.setup.target != null || loop.status !== "running" || loop.next?.action !== "needs_target"
-        ? { kind: "confirmed", loop }
-        : { kind: "rejected", error };
-    } catch {
-      return { kind: "unknown" };
-    }
-  }
+export function evaluatorVerdict(evaluation: { counts?: boolean; passed: boolean | null }): string {
+  if (evaluation.counts === false) return "Not included — evaluator does not apply";
+  return evaluation.passed === true ? "Passed" : evaluation.passed === false ? "Failed" : "N/A";
 }
 
 // Bound even a read held by the sign-in gate, not just the underlying fetch.
-// Abort the fetch too; it may still have saved, which is why callers reconcile.
-export async function targetRequest<T>(request: (signal: AbortSignal) => Promise<T>, parent: AbortSignal, timeoutMs = TARGET_REQUEST_TIMEOUT_MS): Promise<T> {
+// Abort the fetch too, so a status check at the deadline cannot hang the page.
+export async function boundedRequest<T>(request: (signal: AbortSignal) => Promise<T>, parent: AbortSignal, timeoutMs = STATUS_REQUEST_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort(parent.reason);
   parent.addEventListener("abort", abort, { once: true });
