@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cohortVersionText, findSetupCohort, newLoopRules, setupFields } from "./loopSetup";
+import { cohortVersionText, findSetupCohort, newLoopRules, parseTarget, setupFields } from "./loopSetup";
 import { parseEvalveLoop, parseSettings } from "./loops";
 
 const cohort = { name: "Refund requests", version: "v3", caseCount: 23 };
@@ -96,6 +96,16 @@ describe("findSetupCohort", () => {
   it("finds nothing for a version that no loaded cohort has, and for a loop with no cohort version", () => {
     expect(findSetupCohort(cohorts, versionsByCohort, "cv-9")).toBeNull();
     expect(findSetupCohort(cohorts, versionsByCohort, null)).toBeNull();
+  });
+});
+
+describe("parseTarget", () => {
+  it.each([["80", "0.8000"], ["80.5", "0.8050"], ["80.55", "0.8055"], [" 80.55% ", "0.8055"], ["100", "1.0000"], ["0.01", "0.0001"], ["0", "0.0000"]])("converts %s to the exact API decimal %s", (value, target) => {
+    expect(parseTarget(value)).toEqual({ target, error: null });
+  });
+
+  it.each(["", " ", "80.555", "NaN", "Infinity", "1e2", "-1", "100.01", "80,5", "80%%"])("rejects invalid or unsupported input %s", (value) => {
+    expect(parseTarget(value).error).toBeTruthy();
   });
 });
 

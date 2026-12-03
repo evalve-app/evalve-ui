@@ -205,31 +205,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/evalve/v1/loops/{loop_id}/target": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Set Target
-         * @description Set the target of a Loop that waits for one after the Control Experiment.
-         *
-         *     A Bearer credential and a dashboard session of the Loop owner can call it, because it starts no Run.
-         *     The target must be higher than the mean of the Control Experiment, and it is fixed when it is set: a
-         *     second call gets 409. The wait limit does not start again, so the Loop then waits for its first
-         *     change until the same deadline.
-         */
-        post: operations["set_target_evalve_v1_loops__loop_id__target_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/evalve/v1/loops/{loop_id}/task/poll": {
         parameters: {
             query?: never;
@@ -335,7 +310,7 @@ export interface components {
             change: string;
             /**
              * Control Mean
-             * @description The mean pass^k of the Control Experiment, to four decimal places.
+             * @description The mean pass^k of the Control Experiment, before target-comparison rounding.
              */
             control_mean: string;
             /**
@@ -349,7 +324,7 @@ export interface components {
             experiment_id: string | null;
             /**
              * Mean
-             * @description The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, to four decimal places.
+             * @description The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, before target-comparison rounding.
              */
             mean: string;
             /** Override */
@@ -362,8 +337,8 @@ export interface components {
              */
             runs: number;
         };
-        /** CaseEvidence */
-        CaseEvidence: {
+        /** ChangeSample */
+        ChangeSample: {
             /** Baseline Session Id */
             baseline_session_id: string;
             /** Case */
@@ -380,19 +355,28 @@ export interface components {
             error: string | null;
             /** Evaluations */
             evaluations: {
-                [key: string]: components["schemas"]["EvaluationEvidence"];
+                [key: string]: components["schemas"]["EvaluationPreview"];
             };
+            /** Input */
+            input: string | null;
+            /** Input Truncated */
+            input_truncated: boolean;
             /** Passed */
             passed: boolean | null;
             /** Replay Id */
             replay_id: string;
             /** Replay Status */
             replay_status: string;
-            reply: components["schemas"]["JsonValue"];
+            /** Reply */
+            reply: string | null;
+            /** Reply Truncated */
+            reply_truncated: boolean;
             /** Result Session Id */
             result_session_id: string | null;
             /** Result Status */
             result_status: string | null;
+            /** Run Number */
+            run_number: number;
         };
         /**
          * EvaluationEvidence
@@ -407,6 +391,32 @@ export interface components {
             counts: boolean;
             /** Explanation */
             explanation: string | null;
+            /** Id */
+            id: string | null;
+            /**
+             * N A
+             * @description True when the evaluator wrote results and none has a verdict.
+             * @default false
+             */
+            n_a: boolean;
+            /**
+             * Passed
+             * @description The verdict: true when each result with a verdict passes. Null for an N/A and for a missing result.
+             */
+            passed: boolean | null;
+        };
+        /** EvaluationPreview */
+        EvaluationPreview: {
+            /**
+             * Counts
+             * @description False when the evaluator does not apply to the session: a Run of the Control Experiment gave an N/A for it. The result then does not count. Where the evaluator applies, an N/A after the Control Experiment is a fail.
+             * @default true
+             */
+            counts: boolean;
+            /** Explanation */
+            explanation: string | null;
+            /** Explanation Truncated */
+            explanation_truncated: boolean;
             /** Id */
             id: string | null;
             /**
@@ -515,14 +525,14 @@ export interface components {
             change: string;
             /**
              * Confirmation Mean
-             * @description The mean pass^k of the n confirmation Runs alone, to four decimal places. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.
+             * @description The mean pass^k of the n confirmation Runs alone, before target-comparison rounding. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.
              */
             confirmation_mean: string | null;
             /** Experiment Id */
             experiment_id: string | null;
             /**
              * Mean
-             * @description The mean pass^k of the first n complete Runs over the sessions that count, to four decimal places. Null until the Experiment has its first n complete Runs.
+             * @description The mean pass^k of the first n complete Runs over the sessions that count, before target-comparison rounding. Null until the Experiment has its first n complete Runs.
              */
             mean: string | null;
             /** Name */
@@ -567,6 +577,51 @@ export interface components {
              */
             worse_sessions: string[] | null;
         };
+        /** FailedChangeSample */
+        FailedChangeSample: {
+            /** Baseline Session Id */
+            baseline_session_id: string;
+            /** Case */
+            case: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Counts
+             * @description False when no evaluator applies to the session. The session is then neither passed nor failed.
+             * @default true
+             */
+            counts: boolean;
+            /** Error */
+            error: string | null;
+            /** Evaluations */
+            evaluations: {
+                [key: string]: components["schemas"]["EvaluationPreview"];
+            };
+            /** Failed Runs */
+            failed_runs: number;
+            /** Input */
+            input: string | null;
+            /** Input Truncated */
+            input_truncated: boolean;
+            /** Passed */
+            passed: boolean | null;
+            /** Replay Id */
+            replay_id: string;
+            /** Replay Status */
+            replay_status: string;
+            /** Reply */
+            reply: string | null;
+            /** Reply Truncated */
+            reply_truncated: boolean;
+            /** Result Session Id */
+            result_session_id: string | null;
+            /** Result Status */
+            result_status: string | null;
+            /** Run Number */
+            run_number: number;
+            /** Scored Runs */
+            scored_runs: number;
+        };
         JsonValue: unknown;
         /** LoopDetail */
         LoopDetail: {
@@ -587,7 +642,6 @@ export interface components {
             /** Name */
             name: string;
             needs: components["schemas"]["NeedsChange"] | null;
-            needs_target?: components["schemas"]["NeedsTarget"] | null;
             next: components["schemas"]["LoopNext"] | null;
             /**
              * No Experiment Did Better
@@ -602,7 +656,7 @@ export interface components {
             reason: string | null;
             runs: components["schemas"]["RunCount"];
             /** @description Loop settings. Once resolved, the control fields report the recorded baseline. */
-            setup: components["schemas"]["StartLoop-Output"];
+            setup: components["schemas"]["LoopSetup"];
             /** Slug */
             slug: string;
             spend: components["schemas"]["Spend"];
@@ -652,7 +706,7 @@ export interface components {
              * Next Action
              * @description The next action of a running Loop, as in the status call. Null for a Loop at an end state.
              */
-            next_action: ("start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_target" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator") | null;
+            next_action: ("start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator") | null;
             /** Outcome */
             outcome: ("passed" | "already_passing" | "max_experiments" | "budget_reached" | "stopped_idle" | "stopped_by_user" | "error") | null;
             /** Owner Account Id */
@@ -681,7 +735,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_target" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator";
+            action: "start_control" | "resume_start" | "collect" | "replay" | "retry" | "needs_change" | "stop_success" | "stop_attempt_cap" | "stop_budget" | "stop_idle" | "stop_incomplete" | "stop_no_evaluator";
             /** Experiment */
             experiment?: number | null;
             /** Reason */
@@ -735,6 +789,64 @@ export interface components {
             updated_at: string;
             winner: components["schemas"]["WinningChange"] | null;
         };
+        /** LoopSetup */
+        LoopSetup: {
+            /** Agent Version */
+            agent_version?: string | null;
+            /**
+             * Allow Live Tools
+             * @default false
+             */
+            allow_live_tools: boolean;
+            /** Allowed Changes */
+            allowed_changes: ("system_prompt" | "model")[];
+            /** Allowed Models */
+            allowed_models: string[];
+            /** Budget Usd */
+            budget_usd: string;
+            /** Cohort Version Id */
+            cohort_version_id: string;
+            /** Control Estimate Usd */
+            control_estimate_usd?: string | null;
+            /**
+             * Control Model
+             * @description Optional requested-model selector. Verified against recorded Control Replay calls.
+             */
+            control_model?: string | null;
+            /**
+             * Control Prompt
+             * @description Optional system prompt selector. Verified against recorded Control Replay calls.
+             */
+            control_prompt?: string | null;
+            /** Evaluators */
+            evaluators: components["schemas"]["Evaluator"][];
+            /** Hypothesis */
+            hypothesis?: string | null;
+            /**
+             * K
+             * @description The k of mean pass^k, fixed after start. Must not exceed n.
+             * @default 3
+             */
+            k: number;
+            /**
+             * Max Experiments
+             * @description The limit on changed Experiments. The Control Experiment does not count.
+             */
+            max_experiments: number;
+            /**
+             * N
+             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
+             */
+            n?: number | null;
+            /** Name */
+            name: string;
+            /**
+             * Target
+             * @description The original fixed target before comparison rounding. Always resolved before Control starts; an omitted or null start target becomes 1.0.
+             */
+            target: string;
+            tool_policy: components["schemas"]["ToolPolicy"];
+        };
         /** LoopStarted */
         LoopStarted: {
             /** Agent Id */
@@ -754,7 +866,6 @@ export interface components {
             /** Name */
             name: string;
             needs: components["schemas"]["NeedsChange"] | null;
-            needs_target?: components["schemas"]["NeedsTarget"] | null;
             next: components["schemas"]["LoopNext"] | null;
             /**
              * No Experiment Did Better
@@ -769,7 +880,7 @@ export interface components {
             reason: string | null;
             runs: components["schemas"]["RunCount"];
             /** @description Loop settings. Once resolved, the control fields report the recorded baseline. */
-            setup: components["schemas"]["StartLoop-Output"];
+            setup: components["schemas"]["LoopSetup"];
             /** Slug */
             slug: string;
             spend: components["schemas"]["Spend"];
@@ -806,37 +917,37 @@ export interface components {
             allowed_changes: ("system_prompt" | "model")[];
             /** Allowed Models */
             allowed_models: string[];
+            /** Base Experiment */
+            base_experiment: number;
             /** Experiment */
             experiment: number;
             /** Failed Cases */
-            failed_cases: components["schemas"]["CaseEvidence"][];
+            failed_cases: components["schemas"]["FailedChangeSample"][];
             /** Idle Deadline */
             idle_deadline: string | null;
-            /** Overrides Tried */
+            /**
+             * Mean
+             * @description Mean pass^k over the base Experiment's first n complete Runs, before target-comparison rounding.
+             */
+            mean: string | null;
+            /** Model */
+            model: string | null;
+            /**
+             * Overrides Tried
+             * @description Previously tried edits. System prompts are capped at 1,200 characters.
+             */
             overrides_tried: {
                 [key: string]: string;
             }[];
-        };
-        /**
-         * NeedsTarget
-         * @description What a Loop with no target shows while it waits for one after the Control Experiment.
-         */
-        NeedsTarget: {
-            /**
-             * Control Mean
-             * @description The mean pass^k of the Control Experiment, to four decimal places. A target must be higher.
-             */
-            control_mean: string;
-            /**
-             * Idle Deadline
-             * @description When the Loop ends as `stopped_idle`. The wait for the target and the wait for the first change share this one deadline: setting the target does not move it.
-             */
-            idle_deadline: string | null;
-            /**
-             * Sessions
-             * @description Each session of the cohort, in cohort order, with its group in the Control Experiment.
-             */
+            /** Passing Cases */
+            passing_cases: components["schemas"]["ChangeSample"][];
+            /** Sessions */
             sessions: components["schemas"]["SessionScore"][];
+            /**
+             * System Prompt
+             * @description The exact system prompt of the base Experiment, without a preview limit.
+             */
+            system_prompt: string | null;
         };
         /** ProposeExperiment */
         ProposeExperiment: {
@@ -879,6 +990,40 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** ReplayEvidence */
+        ReplayEvidence: {
+            /** Baseline Session Id */
+            baseline_session_id: string;
+            /** Case */
+            case: string;
+            /** Cost Usd */
+            cost_usd: string | null;
+            /**
+             * Counts
+             * @description False when no evaluator applies to the session. The session is then neither passed nor failed.
+             * @default true
+             */
+            counts: boolean;
+            /** Error */
+            error: string | null;
+            /** Evaluations */
+            evaluations: {
+                [key: string]: components["schemas"]["EvaluationEvidence"];
+            };
+            /** @description The original input of the Replay's result session. */
+            input?: components["schemas"]["JsonValue"];
+            /** Passed */
+            passed: boolean | null;
+            /** Replay Id */
+            replay_id: string;
+            /** Replay Status */
+            replay_status: string;
+            reply: components["schemas"]["JsonValue"];
+            /** Result Session Id */
+            result_session_id: string | null;
+            /** Result Status */
+            result_status: string | null;
+        };
         /** ReplayPolicy */
         ReplayPolicy: {
             /** On Miss */
@@ -911,11 +1056,11 @@ export interface components {
             /** Estimated Cost Usd */
             estimated_cost_usd: string;
             /** Evidence */
-            evidence: components["schemas"]["CaseEvidence"][] | null;
+            evidence: components["schemas"]["ReplayEvidence"][] | null;
             /** Experiment Number */
             experiment_number: number;
             /** Failed Cases */
-            failed_cases: components["schemas"]["CaseEvidence"][];
+            failed_cases: components["schemas"]["ReplayEvidence"][];
             /** Loop Id */
             loop_id: string;
             /** Number */
@@ -1052,14 +1197,6 @@ export interface components {
             /** Session Id */
             session_id: string;
         };
-        /** SetTarget */
-        SetTarget: {
-            /**
-             * Target
-             * @description The target for mean pass^k. It must be higher than the mean of the Control Experiment, and it is fixed when it is set.
-             */
-            target: number | string;
-        };
         /** Spend */
         Spend: {
             /** Accounted Usd */
@@ -1070,7 +1207,7 @@ export interface components {
             recorded_usd: string;
         };
         /** StartLoop */
-        "StartLoop-Input": {
+        StartLoop: {
             /** Agent Version */
             agent_version?: string | null;
             /**
@@ -1122,67 +1259,10 @@ export interface components {
             name: string;
             /**
              * Target
-             * @description The optional Target for mean pass^k.
+             * @description Fixed mean pass^k target. Omitted or null uses 1.0; zero is valid. For target comparisons only, round both score and target to two decimals on the 0–1 scale, with halfway values rounded up. This applies to Control, candidate qualification and fresh confirmation, including the default target. Responses preserve the original target and scores.
+             * @default 1.0
              */
-            target?: number | string | null;
-            tool_policy: components["schemas"]["ToolPolicy"];
-        };
-        /** StartLoop */
-        "StartLoop-Output": {
-            /** Agent Version */
-            agent_version?: string | null;
-            /**
-             * Allow Live Tools
-             * @default false
-             */
-            allow_live_tools: boolean;
-            /** Allowed Changes */
-            allowed_changes: ("system_prompt" | "model")[];
-            /** Allowed Models */
-            allowed_models: string[];
-            /** Budget Usd */
-            budget_usd: string;
-            /** Cohort Version Id */
-            cohort_version_id: string;
-            /** Control Estimate Usd */
-            control_estimate_usd?: string | null;
-            /**
-             * Control Model
-             * @description Optional requested-model selector. Verified against recorded Control Replay calls.
-             */
-            control_model?: string | null;
-            /**
-             * Control Prompt
-             * @description Optional system prompt selector. Verified against recorded Control Replay calls.
-             */
-            control_prompt?: string | null;
-            /** Evaluators */
-            evaluators: components["schemas"]["Evaluator"][];
-            /** Hypothesis */
-            hypothesis?: string | null;
-            /**
-             * K
-             * @description The k of mean pass^k, fixed after start. Must not exceed n.
-             * @default 3
-             */
-            k: number;
-            /**
-             * Max Experiments
-             * @description The limit on changed Experiments. The Control Experiment does not count.
-             */
-            max_experiments: number;
-            /**
-             * N
-             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
-             */
-            n?: number | null;
-            /** Name */
-            name: string;
-            /**
-             * Target
-             * @description The optional Target for mean pass^k.
-             */
-            target?: string | null;
+            target: number | string | null;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
         /**
@@ -1220,7 +1300,7 @@ export interface components {
             change: string;
             /**
              * Confirmation Mean
-             * @description The mean pass^k of the n confirmation Runs alone, to four decimal places. It also reached the target. Each mean is null only when the Experiment does not have those Runs.
+             * @description The mean pass^k of the n confirmation Runs alone, before target-comparison rounding. It also reached the target. Each mean is null only when the Experiment does not have those Runs.
              */
             confirmation_mean: string | null;
             /** Experiment */
@@ -1229,7 +1309,7 @@ export interface components {
             experiment_id: string | null;
             /**
              * Mean
-             * @description The mean pass^k of the first n complete Runs, to four decimal places. It reached the target.
+             * @description The mean pass^k of the first n complete Runs, before target-comparison rounding. It reached the target.
              */
             mean: string | null;
             /** Override */
@@ -1392,7 +1472,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StartLoop-Input"];
+                "application/json": components["schemas"]["StartLoop"];
             };
         };
         responses: {
@@ -1785,77 +1865,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoopReport"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    set_target_evalve_v1_loops__loop_id__target_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                loop_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetTarget"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["LoopDetail"];
                 };
             };
             /** @description Unauthorized */

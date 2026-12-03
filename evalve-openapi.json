@@ -156,7 +156,7 @@
             "type": "string"
           },
           "control_mean": {
-            "description": "The mean pass^k of the Control Experiment, to four decimal places.",
+            "description": "The mean pass^k of the Control Experiment, before target-comparison rounding.",
             "title": "Control Mean",
             "type": "string"
           },
@@ -181,7 +181,7 @@
             "title": "Experiment Id"
           },
           "mean": {
-            "description": "The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, to four decimal places.",
+            "description": "The mean pass^k over each complete Run of the Experiment, its confirmation Runs too, before target-comparison rounding.",
             "title": "Mean",
             "type": "string"
           },
@@ -217,7 +217,7 @@
         "title": "BestExperiment",
         "type": "object"
       },
-      "CaseEvidence": {
+      "ChangeSample": {
         "properties": {
           "baseline_session_id": {
             "title": "Baseline Session Id",
@@ -257,10 +257,26 @@
           },
           "evaluations": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/EvaluationEvidence"
+              "$ref": "#/components/schemas/EvaluationPreview"
             },
             "title": "Evaluations",
             "type": "object"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "input_truncated": {
+            "title": "Input Truncated",
+            "type": "boolean"
           },
           "passed": {
             "anyOf": [
@@ -282,7 +298,20 @@
             "type": "string"
           },
           "reply": {
-            "$ref": "#/components/schemas/JsonValue"
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "reply_truncated": {
+            "title": "Reply Truncated",
+            "type": "boolean"
           },
           "result_session_id": {
             "anyOf": [
@@ -305,6 +334,10 @@
               }
             ],
             "title": "Result Status"
+          },
+          "run_number": {
+            "title": "Run Number",
+            "type": "integer"
           }
         },
         "required": [
@@ -318,9 +351,13 @@
           "passed",
           "evaluations",
           "reply",
-          "cost_usd"
+          "cost_usd",
+          "run_number",
+          "input",
+          "input_truncated",
+          "reply_truncated"
         ],
-        "title": "CaseEvidence",
+        "title": "ChangeSample",
         "type": "object"
       },
       "EvaluationEvidence": {
@@ -379,6 +416,69 @@
           "explanation"
         ],
         "title": "EvaluationEvidence",
+        "type": "object"
+      },
+      "EvaluationPreview": {
+        "properties": {
+          "counts": {
+            "default": true,
+            "description": "False when the evaluator does not apply to the session: a Run of the Control Experiment gave an N/A for it. The result then does not count. Where the evaluator applies, an N/A after the Control Experiment is a fail.",
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "explanation_truncated": {
+            "title": "Explanation Truncated",
+            "type": "boolean"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "n_a": {
+            "default": false,
+            "description": "True when the evaluator wrote results and none has a verdict.",
+            "title": "N A",
+            "type": "boolean"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The verdict: true when each result with a verdict passes. Null for an N/A and for a missing result.",
+            "title": "Passed"
+          }
+        },
+        "required": [
+          "id",
+          "passed",
+          "explanation",
+          "explanation_truncated"
+        ],
+        "title": "EvaluationPreview",
         "type": "object"
       },
       "Evaluator": {
@@ -598,7 +698,7 @@
                 "type": "null"
               }
             ],
-            "description": "The mean pass^k of the n confirmation Runs alone, to four decimal places. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.",
+            "description": "The mean pass^k of the n confirmation Runs alone, before target-comparison rounding. Null until the Experiment has its n confirmation Runs, and for an Experiment that gets no confirmation.",
             "title": "Confirmation Mean"
           },
           "experiment_id": {
@@ -621,7 +721,7 @@
                 "type": "null"
               }
             ],
-            "description": "The mean pass^k of the first n complete Runs over the sessions that count, to four decimal places. Null until the Experiment has its first n complete Runs.",
+            "description": "The mean pass^k of the first n complete Runs over the sessions that count, before target-comparison rounding. Null until the Experiment has its first n complete Runs.",
             "title": "Mean"
           },
           "name": {
@@ -735,6 +835,159 @@
         "title": "ExperimentSummary",
         "type": "object"
       },
+      "FailedChangeSample": {
+        "properties": {
+          "baseline_session_id": {
+            "title": "Baseline Session Id",
+            "type": "string"
+          },
+          "case": {
+            "title": "Case",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "counts": {
+            "default": true,
+            "description": "False when no evaluator applies to the session. The session is then neither passed nor failed.",
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "evaluations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvaluationPreview"
+            },
+            "title": "Evaluations",
+            "type": "object"
+          },
+          "failed_runs": {
+            "title": "Failed Runs",
+            "type": "integer"
+          },
+          "input": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input"
+          },
+          "input_truncated": {
+            "title": "Input Truncated",
+            "type": "boolean"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "replay_status": {
+            "title": "Replay Status",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "reply_truncated": {
+            "title": "Reply Truncated",
+            "type": "boolean"
+          },
+          "result_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Session Id"
+          },
+          "result_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Status"
+          },
+          "run_number": {
+            "title": "Run Number",
+            "type": "integer"
+          },
+          "scored_runs": {
+            "title": "Scored Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case",
+          "baseline_session_id",
+          "replay_id",
+          "replay_status",
+          "result_session_id",
+          "result_status",
+          "error",
+          "passed",
+          "evaluations",
+          "reply",
+          "cost_usd",
+          "run_number",
+          "input",
+          "input_truncated",
+          "reply_truncated",
+          "failed_runs",
+          "scored_runs"
+        ],
+        "title": "FailedChangeSample",
+        "type": "object"
+      },
       "JsonValue": {},
       "LoopDetail": {
         "properties": {
@@ -787,16 +1040,6 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NeedsChange"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "needs_target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NeedsTarget"
               },
               {
                 "type": "null"
@@ -857,7 +1100,7 @@
             "$ref": "#/components/schemas/RunCount"
           },
           "setup": {
-            "$ref": "#/components/schemas/StartLoop-Output",
+            "$ref": "#/components/schemas/LoopSetup",
             "description": "Loop settings. Once resolved, the control fields report the recorded baseline."
           },
           "slug": {
@@ -990,7 +1233,6 @@
                   "collect",
                   "replay",
                   "retry",
-                  "needs_target",
                   "needs_change",
                   "stop_success",
                   "stop_attempt_cap",
@@ -1098,7 +1340,6 @@
               "collect",
               "replay",
               "retry",
-              "needs_target",
               "needs_change",
               "stop_success",
               "stop_attempt_cap",
@@ -1287,6 +1528,162 @@
         "title": "LoopReport",
         "type": "object"
       },
+      "LoopSetup": {
+        "additionalProperties": false,
+        "properties": {
+          "agent_version": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Version"
+          },
+          "allow_live_tools": {
+            "default": false,
+            "title": "Allow Live Tools",
+            "type": "boolean"
+          },
+          "allowed_changes": {
+            "items": {
+              "enum": [
+                "system_prompt",
+                "model"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Changes",
+            "type": "array"
+          },
+          "allowed_models": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": "Allowed Models",
+            "type": "array"
+          },
+          "budget_usd": {
+            "title": "Budget Usd",
+            "type": "string"
+          },
+          "cohort_version_id": {
+            "minLength": 1,
+            "title": "Cohort Version Id",
+            "type": "string"
+          },
+          "control_estimate_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Control Estimate Usd"
+          },
+          "control_model": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional requested-model selector. Verified against recorded Control Replay calls.",
+            "title": "Control Model"
+          },
+          "control_prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional system prompt selector. Verified against recorded Control Replay calls.",
+            "title": "Control Prompt"
+          },
+          "evaluators": {
+            "items": {
+              "$ref": "#/components/schemas/Evaluator"
+            },
+            "title": "Evaluators",
+            "type": "array"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "k": {
+            "default": 3,
+            "description": "The k of mean pass^k, fixed after start. Must not exceed n.",
+            "minimum": 1.0,
+            "title": "K",
+            "type": "integer"
+          },
+          "max_experiments": {
+            "description": "The limit on changed Experiments. The Control Experiment does not count.",
+            "minimum": 1.0,
+            "title": "Max Experiments",
+            "type": "integer"
+          },
+          "n": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.",
+            "title": "N"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "target": {
+            "description": "The original fixed target before comparison rounding. Always resolved before Control starts; an omitted or null start target becomes 1.0.",
+            "title": "Target",
+            "type": "string"
+          },
+          "tool_policy": {
+            "$ref": "#/components/schemas/ToolPolicy"
+          }
+        },
+        "required": [
+          "name",
+          "cohort_version_id",
+          "evaluators",
+          "tool_policy",
+          "allowed_changes",
+          "allowed_models",
+          "max_experiments",
+          "budget_usd",
+          "target"
+        ],
+        "title": "LoopSetup",
+        "type": "object"
+      },
       "LoopStarted": {
         "properties": {
           "agent_id": {
@@ -1338,16 +1735,6 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NeedsChange"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "needs_target": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NeedsTarget"
               },
               {
                 "type": "null"
@@ -1408,7 +1795,7 @@
             "$ref": "#/components/schemas/RunCount"
           },
           "setup": {
-            "$ref": "#/components/schemas/StartLoop-Output",
+            "$ref": "#/components/schemas/LoopSetup",
             "description": "Loop settings. Once resolved, the control fields report the recorded baseline."
           },
           "slug": {
@@ -1533,13 +1920,17 @@
             "title": "Allowed Models",
             "type": "array"
           },
+          "base_experiment": {
+            "title": "Base Experiment",
+            "type": "integer"
+          },
           "experiment": {
             "title": "Experiment",
             "type": "integer"
           },
           "failed_cases": {
             "items": {
-              "$ref": "#/components/schemas/CaseEvidence"
+              "$ref": "#/components/schemas/FailedChangeSample"
             },
             "title": "Failed Cases",
             "type": "array"
@@ -1556,7 +1947,31 @@
             ],
             "title": "Idle Deadline"
           },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean pass^k over the base Experiment's first n complete Runs, before target-comparison rounding.",
+            "title": "Mean"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "overrides_tried": {
+            "description": "Previously tried edits. System prompts are capped at 1,200 characters.",
             "items": {
               "additionalProperties": {
                 "type": "string"
@@ -1571,55 +1986,49 @@
             },
             "title": "Overrides Tried",
             "type": "array"
-          }
-        },
-        "required": [
-          "experiment",
-          "allowed_changes",
-          "allowed_models",
-          "overrides_tried",
-          "failed_cases",
-          "idle_deadline"
-        ],
-        "title": "NeedsChange",
-        "type": "object"
-      },
-      "NeedsTarget": {
-        "description": "What a Loop with no target shows while it waits for one after the Control Experiment.",
-        "properties": {
-          "control_mean": {
-            "description": "The mean pass^k of the Control Experiment, to four decimal places. A target must be higher.",
-            "title": "Control Mean",
-            "type": "string"
           },
-          "idle_deadline": {
+          "passing_cases": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeSample"
+            },
+            "title": "Passing Cases",
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SessionScore"
+            },
+            "title": "Sessions",
+            "type": "array"
+          },
+          "system_prompt": {
             "anyOf": [
               {
-                "format": "date-time",
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "When the Loop ends as `stopped_idle`. The wait for the target and the wait for the first change share this one deadline: setting the target does not move it.",
-            "title": "Idle Deadline"
-          },
-          "sessions": {
-            "description": "Each session of the cohort, in cohort order, with its group in the Control Experiment.",
-            "items": {
-              "$ref": "#/components/schemas/SessionScore"
-            },
-            "title": "Sessions",
-            "type": "array"
+            "description": "The exact system prompt of the base Experiment, without a preview limit.",
+            "title": "System Prompt"
           }
         },
         "required": [
-          "control_mean",
+          "experiment",
+          "base_experiment",
+          "system_prompt",
+          "model",
+          "mean",
           "sessions",
+          "allowed_changes",
+          "allowed_models",
+          "overrides_tried",
+          "failed_cases",
+          "passing_cases",
           "idle_deadline"
         ],
-        "title": "NeedsTarget",
+        "title": "NeedsChange",
         "type": "object"
       },
       "ProposeExperiment": {
@@ -1747,6 +2156,116 @@
         "title": "RemovedEvaluator",
         "type": "object"
       },
+      "ReplayEvidence": {
+        "properties": {
+          "baseline_session_id": {
+            "title": "Baseline Session Id",
+            "type": "string"
+          },
+          "case": {
+            "title": "Case",
+            "type": "string"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          },
+          "counts": {
+            "default": true,
+            "description": "False when no evaluator applies to the session. The session is then neither passed nor failed.",
+            "title": "Counts",
+            "type": "boolean"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "evaluations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvaluationEvidence"
+            },
+            "title": "Evaluations",
+            "type": "object"
+          },
+          "input": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "The original input of the Replay's result session."
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "replay_status": {
+            "title": "Replay Status",
+            "type": "string"
+          },
+          "reply": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "result_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Session Id"
+          },
+          "result_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Status"
+          }
+        },
+        "required": [
+          "case",
+          "baseline_session_id",
+          "replay_id",
+          "replay_status",
+          "result_session_id",
+          "result_status",
+          "error",
+          "passed",
+          "evaluations",
+          "reply",
+          "cost_usd"
+        ],
+        "title": "ReplayEvidence",
+        "type": "object"
+      },
       "ReplayPolicy": {
         "additionalProperties": true,
         "properties": {
@@ -1834,7 +2353,7 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/CaseEvidence"
+                  "$ref": "#/components/schemas/ReplayEvidence"
                 },
                 "type": "array"
               },
@@ -1850,7 +2369,7 @@
           },
           "failed_cases": {
             "items": {
-              "$ref": "#/components/schemas/CaseEvidence"
+              "$ref": "#/components/schemas/ReplayEvidence"
             },
             "title": "Failed Cases",
             "type": "array"
@@ -2197,30 +2716,6 @@
         "title": "SessionScore",
         "type": "object"
       },
-      "SetTarget": {
-        "additionalProperties": false,
-        "properties": {
-          "target": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "description": "The target for mean pass^k. It must be higher than the mean of the Control Experiment, and it is fixed when it is set.",
-            "title": "Target"
-          }
-        },
-        "required": [
-          "target"
-        ],
-        "title": "SetTarget",
-        "type": "object"
-      },
       "Spend": {
         "properties": {
           "accounted_usd": {
@@ -2244,7 +2739,7 @@
         "title": "Spend",
         "type": "object"
       },
-      "StartLoop-Input": {
+      "StartLoop": {
         "additionalProperties": false,
         "properties": {
           "agent_version": {
@@ -2403,169 +2898,8 @@
                 "type": "null"
               }
             ],
-            "description": "The optional Target for mean pass^k.",
-            "title": "Target"
-          },
-          "tool_policy": {
-            "$ref": "#/components/schemas/ToolPolicy"
-          }
-        },
-        "required": [
-          "name",
-          "cohort_version_id",
-          "evaluators",
-          "tool_policy",
-          "allowed_changes",
-          "allowed_models",
-          "max_experiments",
-          "budget_usd"
-        ],
-        "title": "StartLoop",
-        "type": "object"
-      },
-      "StartLoop-Output": {
-        "additionalProperties": false,
-        "properties": {
-          "agent_version": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agent Version"
-          },
-          "allow_live_tools": {
-            "default": false,
-            "title": "Allow Live Tools",
-            "type": "boolean"
-          },
-          "allowed_changes": {
-            "items": {
-              "enum": [
-                "system_prompt",
-                "model"
-              ],
-              "type": "string"
-            },
-            "title": "Allowed Changes",
-            "type": "array"
-          },
-          "allowed_models": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "title": "Allowed Models",
-            "type": "array"
-          },
-          "budget_usd": {
-            "title": "Budget Usd",
-            "type": "string"
-          },
-          "cohort_version_id": {
-            "minLength": 1,
-            "title": "Cohort Version Id",
-            "type": "string"
-          },
-          "control_estimate_usd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Control Estimate Usd"
-          },
-          "control_model": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional requested-model selector. Verified against recorded Control Replay calls.",
-            "title": "Control Model"
-          },
-          "control_prompt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional system prompt selector. Verified against recorded Control Replay calls.",
-            "title": "Control Prompt"
-          },
-          "evaluators": {
-            "items": {
-              "$ref": "#/components/schemas/Evaluator"
-            },
-            "title": "Evaluators",
-            "type": "array"
-          },
-          "hypothesis": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hypothesis"
-          },
-          "k": {
-            "default": 3,
-            "description": "The k of mean pass^k, fixed after start. Must not exceed n.",
-            "minimum": 1.0,
-            "title": "K",
-            "type": "integer"
-          },
-          "max_experiments": {
-            "description": "The limit on changed Experiments. The Control Experiment does not count.",
-            "minimum": 1.0,
-            "title": "Max Experiments",
-            "type": "integer"
-          },
-          "n": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.",
-            "title": "N"
-          },
-          "name": {
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "target": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The optional Target for mean pass^k.",
+            "default": "1.0",
+            "description": "Fixed mean pass^k target. Omitted or null uses 1.0; zero is valid. For target comparisons only, round both score and target to two decimals on the 0\u20131 scale, with halfway values rounded up. This applies to Control, candidate qualification and fresh confirmation, including the default target. Responses preserve the original target and scores.",
             "title": "Target"
           },
           "tool_policy": {
@@ -2670,7 +3004,7 @@
                 "type": "null"
               }
             ],
-            "description": "The mean pass^k of the n confirmation Runs alone, to four decimal places. It also reached the target. Each mean is null only when the Experiment does not have those Runs.",
+            "description": "The mean pass^k of the n confirmation Runs alone, before target-comparison rounding. It also reached the target. Each mean is null only when the Experiment does not have those Runs.",
             "title": "Confirmation Mean"
           },
           "experiment": {
@@ -2697,7 +3031,7 @@
                 "type": "null"
               }
             ],
-            "description": "The mean pass^k of the first n complete Runs, to four decimal places. It reached the target.",
+            "description": "The mean pass^k of the first n complete Runs, before target-comparison rounding. It reached the target.",
             "title": "Mean"
           },
           "override": {
@@ -3026,7 +3360,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartLoop-Input"
+                "$ref": "#/components/schemas/StartLoop"
               }
             }
           },
@@ -3674,108 +4008,6 @@
           }
         ],
         "summary": "Final Report",
-        "tags": [
-          "Loops"
-        ]
-      }
-    },
-    "/evalve/v1/loops/{loop_id}/target": {
-      "post": {
-        "description": "Set the target of a Loop that waits for one after the Control Experiment.\n\nA Bearer credential and a dashboard session of the Loop owner can call it, because it starts no Run.\nThe target must be higher than the mean of the Control Experiment, and it is fixed when it is set: a\nsecond call gets 409. The wait limit does not start again, so the Loop then waits for its first\nchange until the same deadline.",
-        "operationId": "set_target_evalve_v1_loops__loop_id__target_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "loop_id",
-            "required": true,
-            "schema": {
-              "title": "Loop Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetTarget"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoopDetail"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Unauthorized"
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Not Found"
-          },
-          "409": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Conflict"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Unprocessable Entity"
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            },
-            "description": "Service Unavailable"
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          },
-          {
-            "CsrfToken": [],
-            "SessionCookie": []
-          }
-        ],
-        "summary": "Set Target",
         "tags": [
           "Loops"
         ]

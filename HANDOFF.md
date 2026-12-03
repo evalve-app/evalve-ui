@@ -51,7 +51,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 
 **CLI login page:** `/devices/verify` is built. Alyssa needs it before the app can replace the Kitaru UI, so tell her. It is not tested yet with a real `kitaru login`.
 
-The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Set target" and "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
 
 ### New Loop form (sc-621)
 

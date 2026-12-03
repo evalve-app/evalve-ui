@@ -4,7 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
-import { parseTarget, scorePercent } from "./loopTarget";
+import { scorePercent } from "./loopTarget";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -70,6 +70,18 @@ export const DEFAULT_TARGET_PERCENT = "100";
 // Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
 function automaticRuns(caseCount: number): number {
   return caseCount < 10 ? 10 : caseCount <= 50 ? 5 : 3;
+}
+
+// A target entered as a percentage with up to two decimals, as the API's
+// decimal string. Use integer hundredths of a percentage point, then build the
+// string without a floating-point division (80.55% becomes "0.8055").
+export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
+  const text = value.trim().replace(/%$/, "").trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return { target: null, error: "Enter a percentage with up to two decimal places, such as 80.55%." };
+  const [whole, fraction = ""] = text.split(".");
+  const hundredths = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  if (!Number.isSafeInteger(hundredths) || hundredths > 10_000) return { target: null, error: "Enter a target between 0% and 100%." };
+  return { target: `${Math.floor(hundredths / 10_000)}.${String(hundredths % 10_000).padStart(4, "0")}`, error: null };
 }
 
 function positiveInteger(text: string): number | null {

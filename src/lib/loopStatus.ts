@@ -39,7 +39,6 @@ const AGENT_STARTS_RUN: ReadonlySet<NextAction> = new Set(["start_control", "res
 
 export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
   if (loop.status === "running") {
-    if (loop.nextAction === "needs_target") return { kind: "running", title: "Waiting for your target", idleDeadline: loop.idleDeadline };
     if (loop.nextAction === "needs_change") return { kind: "running", title: WAITS_FOR_CHANGE, idleDeadline: loop.idleDeadline };
     if (loop.nextAction && AGENT_STARTS_RUN.has(loop.nextAction)) return { kind: "running", title: WAITS_FOR_AGENT, idleDeadline: null };
     return { kind: "running", title: null, idleDeadline: null };
