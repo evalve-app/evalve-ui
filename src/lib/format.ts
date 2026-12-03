@@ -68,3 +68,28 @@ export function formatPercent(v: number) {
   const p = v * 100;
   return `${Math.abs(p - Math.round(p)) < 0.05 ? Math.round(p) : p.toFixed(1)}%`;
 }
+
+// A decimal string such as "0.8250" in whole hundredths, rounded on its
+// digits and not on a float, so "0.82" is 82 and "0.825" never rounds down
+// from a float error. Null when the text is not a plain decimal of 0 or more.
+export function toHundredths(text: string, rounding: "nearest" | "up" | "down"): number | null {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text);
+  if (!match) return null;
+  const [, whole, fraction = ""] = match;
+  const rest = fraction.slice(2);
+  const carry = rounding === "nearest" ? rest.charAt(0) >= "5" : rounding === "up" && /[1-9]/.test(rest);
+  const value = Number(whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, "0")) + (carry ? 1 : 0);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+// 82 → "0.82", 100 → "1.00".
+export function hundredthsText(hundredths: number): string {
+  return `${Math.floor(hundredths / 100)}.${String(hundredths % 100).padStart(2, "0")}`;
+}
+
+// A mean pass^k or a target from the backend ("0.8250") with two decimals,
+// rounded to the nearest: "0.83". A missing or unreadable value is "—".
+export function meanText(mean: string | null | undefined): string {
+  const hundredths = mean == null ? null : toHundredths(mean, "nearest");
+  return hundredths == null ? "—" : hundredthsText(hundredths);
+}

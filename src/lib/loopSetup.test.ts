@@ -79,6 +79,12 @@ describe("setupFields", () => {
       budget: "—",
     });
   });
+  it("shows the rules of a backend Loop, with the target as two decimals", () => {
+    const evalve = { name: "Refunds", cohortVersionId: "cv", agentVersionId: null, evaluators: [], allowedChanges: [], allowedModels: [], requiredGreens: null, maxAttempts: null, n: 5, k: 3, maxExperiments: 4, budgetUsd: "5" };
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: "0.8250" }, settings: null, cohort: null }).rules).toEqual({ n: "5", k: "3", target: "0.83", maxExperiments: "4" });
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: "1" }, settings: null, cohort: null }).rules?.target).toBe("1.00");
+    expect(setupFields({ slug: "refunds", hypothesis: "", evalve: { ...evalve, target: null }, settings: null, cohort: null }).rules?.target).toBe("Not set");
+  });
 });
 
 describe("findSetupCohort", () => {
@@ -104,13 +110,13 @@ describe("newLoopRules", () => {
 
   it.each([[2, 10, 130n], [9, 10, 130n], [10, 5, 65n], [50, 5, 65n], [51, 3, 39n]])("previews automatic Runs for a cohort with %i cases", (caseCount, n, maxCompleteRuns) => {
     const rules = newLoopRules(defaults, caseCount);
-    expect(rules).toMatchObject({ n, k: 3, target: "1.0000", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
+    expect(rules).toMatchObject({ n, k: 3, target: "1.00", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
     expect(Object.values(rules.errors).filter(Boolean)).toEqual([]);
   });
 
   it("updates workload for a custom Run count and Experiment limit", () => {
-    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "80.55%", maxExperiments: "2" }, 20)).toMatchObject({
-      defaultN: 5, n: 4, k: 2, target: "0.8055", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
+    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "0.821", maxExperiments: "2" }, 20)).toMatchObject({
+      defaultN: 5, n: 4, k: 2, target: "0.83", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
     });
   });
 
@@ -132,7 +138,7 @@ describe("newLoopRules", () => {
   });
 
   it("rejects invalid overrides and a zero budget without substituting defaults", () => {
-    expect(newLoopRules({ ...defaults, n: "2.5", k: "0", target: "101", budget: 0 }, 20)).toMatchObject({
+    expect(newLoopRules({ ...defaults, n: "2.5", k: "0", target: "80%", budget: 0 }, 20)).toMatchObject({
       n: null, k: null, target: null,
       errors: { n: expect.any(String), k: expect.any(String), target: expect.any(String), budget: "Enter a Loop budget above 0 USD." },
     });
