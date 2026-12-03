@@ -17,8 +17,14 @@
   "src/lib/experimentLabels.test.ts": {
     "round 0": 1
   },
+  "src/lib/loopEnd.test.ts": {
+    "winner": 13
+  },
+  "src/lib/loopEnd.ts": {
+    "winner": 7
+  },
   "src/lib/loopResults.test.ts": {
-    "winner": 21,
+    "winner": 15,
     "regressed": 2,
     "baseline audit": 1,
     "baseline session": 2,
@@ -26,7 +32,7 @@
     "trial": 1
   },
   "src/lib/loopResults.ts": {
-    "winner": 9,
+    "winner": 8,
     "regressed": 2,
     "baseline session": 1
   },
@@ -76,6 +82,12 @@
   },
   "src/lib/runAggregates.ts": {
     "baseline session": 3
+  },
+  "src/lib/skillLoopResults.test.ts": {
+    "winner": 6
+  },
+  "src/lib/skillLoopResults.ts": {
+    "winner": 1
   },
   "src/pages/SessionPage.tsx": {
     "baseline session": 2

@@ -493,6 +493,9 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .final-results-card-label { overflow: hidden; color: var(--text-muted-foreground); font: 600 12px/16px var(--font-sans); letter-spacing: .05em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .final-results-card-value { font: 600 24px/32px var(--font-sans); font-variant-numeric: tabular-nums; }
 .final-results-card-sub { color: var(--text-secondary-foreground); font-size: 12px; line-height: 16px; }
+.final-results-worse { max-width: 72ch; margin: 0; color: var(--text-secondary-foreground); font-size: 14px; line-height: 20px; }
+.final-results-worse summary { cursor: pointer; }
+.final-results-worse ul { margin: var(--spacing-1) 0 0; padding-left: var(--spacing-6); }
 
 /* Loop page: Agent diff section (AgentDiffSection.tsx) */
 .agent-diff { display: flex; flex-direction: column; gap: var(--spacing-4); }
