@@ -222,6 +222,106 @@ describe("the detail of an Experiment", () => {
   it("gives the Control Experiment no edit", () => {
     expect(row(loop([experiment(0, { override: { system_prompt: "Agent prompt" } })]), 0).detail.edit).toBeNull();
   });
+
+  it("diffs the prompt against the base's override, line by line", () => {
+    const l = loop([experiment(0), experiment(1, { override: { system_prompt: "Be kind.\nRefund." } }), experiment(2, { base_experiment: 1, override: { system_prompt: "Be kind.\nRefund in full.\n" } })]);
+    expect(row(l, 2).detail.prompt).toEqual({
+      kind: "diff",
+      lines: [
+        { kind: "same", oldNumber: 1, newNumber: 1, sign: " ", text: "Be kind." },
+        { kind: "del", oldNumber: 2, newNumber: null, sign: "−", text: "Refund." },
+        { kind: "add", oldNumber: null, newNumber: 2, sign: "+", text: "Refund in full." },
+      ],
+      countLine: "1 line added · 1 removed · 1 unchanged",
+    });
+  });
+
+  it("diffs against the Control prompt of the Loop settings when the base is the Control Experiment", () => {
+    const l = loop([experiment(0, { override: { system_prompt: "Not this one." } }), experiment(1, { base_experiment: 0, override: { system_prompt: "Refund in full." } })]);
+    l.setup.control_prompt = "Refund.";
+    expect(row(l, 1).detail.prompt).toEqual({
+      kind: "diff",
+      lines: [
+        { kind: "del", oldNumber: 1, newNumber: null, sign: "−", text: "Refund." },
+        { kind: "add", oldNumber: null, newNumber: 1, sign: "+", text: "Refund in full." },
+      ],
+      countLine: "1 line added · 1 removed · 0 unchanged",
+    });
+  });
+
+  it("shows the new prompt with a note when the Control prompt is not known", () => {
+    const l = loop([experiment(0), experiment(1, { base_experiment: 0, override: { system_prompt: "Refund in full." } })]);
+    l.setup.control_prompt = null;
+    expect(row(l, 1).detail.prompt).toEqual({ kind: "full", text: "Refund in full.", note: "The Control Experiment's prompt is not known yet" });
+  });
+
+  it("shows the prompt of the Control Experiment in full, or the note when it is not known", () => {
+    const l = loop([experiment(0)]);
+    l.setup.control_prompt = "Refund.";
+    expect(row(l, 0).detail.prompt).toEqual({ kind: "full", text: "Refund.", note: null });
+    l.setup.control_prompt = null;
+    expect(row(l, 0).detail.prompt).toEqual({ kind: "unknown", note: "The Control Experiment's prompt is not known yet" });
+  });
+
+  it("shows the prompt in full when the Experiment did not change it", () => {
+    const l = loop([experiment(0), experiment(1, { proposed_edit: { model: "claude-opus-5-5" }, override: { model: "claude-opus-5-5" } })]);
+    l.setup.control_prompt = "Refund.";
+    expect(row(l, 1).detail.prompt).toEqual({ kind: "full", text: "Refund.", note: "The same prompt as the base" });
+  });
+
+  it('shows a model change as "old → new"', () => {
+    const l = loop([experiment(0), experiment(1, { base_experiment: 0, override: { model: "claude-sonnet-5-5" } }), experiment(2, { base_experiment: 1, override: { model: "claude-opus-5-5" } })]);
+    l.setup.control_model = "claude-haiku-5-5";
+    expect(section(l).rows.map((r) => r.detail.model)).toEqual(["claude-haiku-5-5", "claude-haiku-5-5 → claude-sonnet-5-5", "claude-sonnet-5-5 → claude-opus-5-5"]);
+  });
+
+  it("shows the model alone when it did not change, or when the base model is not known", () => {
+    const l = loop([experiment(0), experiment(1, { override: { system_prompt: "Refund." } }), experiment(2, { base_experiment: 0, override: { model: "claude-opus-5-5" } })]);
+    l.setup.control_model = "claude-haiku-5-5";
+    expect(row(l, 1).detail.model).toBe("claude-haiku-5-5");
+    l.setup.control_model = null;
+    expect(section(l).rows.map((r) => r.detail.model)).toEqual(["The Control Experiment's model is not known yet", "The Control Experiment's model is not known yet", "claude-opus-5-5"]);
+  });
+
+  it("lists the sessions that did worse by their case names, in case order", () => {
+    const l = loop([experiment(0), experiment(1, { worse_sessions: ["s3", "s1", "s9"] })]);
+    expect(row(l, 1).detail.worse).toEqual({ sessions: ["refund-1", "refund-3", "s9"], note: null });
+  });
+
+  it("says when no session did worse, or when it is not known yet", () => {
+    expect(row(loop([experiment(0), experiment(1, { worse_sessions: [] })]), 1).detail.worse).toEqual({ sessions: [], note: "No session did worse than in the Control Experiment" });
+    expect(row(loop([experiment(0), experiment(1, { state: "running", mean: null, worse_sessions: null })]), 1).detail.worse).toEqual({ sessions: [], note: "Known after the first 3 complete Runs" });
+  });
+
+  it("hides the sessions that did worse for the Control Experiment", () => {
+    expect(row(loop([experiment(0, { worse_sessions: ["s1"] })]), 0).detail.worse).toBeNull();
+  });
+
+  it("shows the cost of each session next to its cost in the Control Experiment, in case order", () => {
+    const sessions = [
+      session("s2", { cost_usd: "1.5", cost_runs: 1, control_cost_usd: "0.003", control_cost_runs: 1 }),
+      session("s1", { cost_usd: "0.42", cost_runs: 6, control_cost_usd: "0.3", control_cost_runs: 5 }),
+    ];
+    expect(row(loop([experiment(0), experiment(1, { sessions })]), 1).detail.costs).toEqual([
+      { sessionId: "s1", name: "refund-1", text: "$0.420 · 6 Runs | Control $0.300 · 5 Runs" },
+      { sessionId: "s2", name: "refund-2", text: "$1.50 · 1 Run | Control $0.00300 · 1 Run" },
+    ]);
+  });
+
+  it("shows the Control Experiment's cost of each session once", () => {
+    const sessions = [session("s1", { cost_usd: "0.3", cost_runs: 3, control_cost_usd: "0.3", control_cost_runs: 3 })];
+    expect(row(loop([experiment(0, { sessions })]), 0).detail.costs).toEqual([{ sessionId: "s1", name: "refund-1", text: "$0.300 · 3 Runs" }]);
+  });
+
+  it("lists each evaluator that the Control Experiment removed, with the reason", () => {
+    const removed_evaluators = [{ evaluator: "tone@2", reason: "It gave no verdict for any session." }, { evaluator: "length@1", reason: "Every result was N/A." }];
+    expect(row(loop([experiment(0, { removed_evaluators })]), 0).detail.removed).toEqual(["Removed: tone@2 — It gave no verdict for any session.", "Removed: length@1 — Every result was N/A."]);
+    expect(row(loop([experiment(0)]), 0).detail.removed).toEqual([]);
+  });
+
+  it("lists removed evaluators only for the Control Experiment", () => {
+    expect(row(loop([experiment(0), experiment(1, { removed_evaluators: [{ evaluator: "tone@2", reason: "No verdict." }] })]), 1).detail.removed).toEqual([]);
+  });
 });
 
 describe("the cases of a backend Loop, from the cohort", () => {

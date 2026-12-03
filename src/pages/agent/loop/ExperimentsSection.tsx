@@ -1,9 +1,10 @@
-import { Fragment, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronDown } from "lucide-react";
 import { Badge } from "../../../design-system/components";
 import type { EvaluatorColumn, ExperimentRow, ExperimentsView, SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
+import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
 
 // The Experiments section of a backend Loop: one row for each Experiment, which
 // opens to one row for each of its Runs. The view model (`experimentsSection`
@@ -25,6 +26,9 @@ export function ExperimentsSection({
 }) {
   const { agentId = "" } = useParams();
   const toggle = (n: number) => onOpenChange((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
+  // The detail loads nothing, so its open state stays here.
+  const [openDetail, setOpenDetail] = useState<number[]>([]); // the Experiments whose detail shows; all closed at first
+  const toggleDetail = (n: number) => setOpenDetail((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
 
   return (
     <section className="panel" aria-label="Experiments">
@@ -71,6 +75,8 @@ export function ExperimentsSection({
               const canOpen = row.runs.length > 0;
               const isOpen = canOpen && open.includes(row.number);
               const runIds = row.runs.map((r) => `experiment-${row.number}-run-${r.number}`);
+              const detailOpen = openDetail.includes(row.number);
+              const detailId = `experiment-${row.number}-detail`;
               return (
                 <Fragment key={row.number}>
                   <tr>
@@ -94,14 +100,27 @@ export function ExperimentsSection({
                       </div>
                     </td>
                     <td>
-                      {canOpen ? (
-                        <button type="button" className="text-button rs-toggle" aria-expanded={isOpen} aria-controls={runIds.join(" ")} aria-label={`${isOpen ? "Hide" : "Show"} runs of ${experimentName(row.number, "inline")}`} onClick={() => toggle(row.number)}>
-                          {isOpen ? "Hide runs" : "Show runs"}
-                          <ChevronDown size={14} aria-hidden className={isOpen ? "chev open" : "chev"} />
+                      <div className="rs-toggles">
+                        <button type="button" className="text-button rs-toggle" aria-expanded={detailOpen} aria-controls={detailId} aria-label={`${detailOpen ? "Hide" : "Show"} the detail of ${experimentName(row.number, "inline")}`} onClick={() => toggleDetail(row.number)}>
+                          {detailOpen ? "Hide detail" : "Show detail"}
+                          <ChevronDown size={14} aria-hidden className={detailOpen ? "chev open" : "chev"} />
                         </button>
-                      ) : null}
+                        {canOpen ? (
+                          <button type="button" className="text-button rs-toggle" aria-expanded={isOpen} aria-controls={runIds.join(" ")} aria-label={`${isOpen ? "Hide" : "Show"} runs of ${experimentName(row.number, "inline")}`} onClick={() => toggle(row.number)}>
+                            {isOpen ? "Hide runs" : "Show runs"}
+                            <ChevronDown size={14} aria-hidden className={isOpen ? "chev open" : "chev"} />
+                          </button>
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
+                  {detailOpen ? (
+                    <tr id={detailId} className="rs-detail-row">
+                      <td colSpan={5}>
+                        <ExperimentDetailPanel detail={row.detail} />
+                      </td>
+                    </tr>
+                  ) : null}
                   {isOpen
                     ? row.runs.map((run, i) => (
                         <tr key={run.number} id={runIds[i]} className="rs-run">
@@ -126,7 +145,7 @@ export function ExperimentsSection({
         </table>
       </div>
       <p className="rs-footer">
-        "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
+        "Show detail" shows the model and the prompt of the Experiment against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
       </p>
     </section>
   );
