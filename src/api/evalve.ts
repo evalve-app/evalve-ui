@@ -60,12 +60,6 @@ export async function getLoop(loopId: string, signal?: AbortSignal): Promise<Loo
   return unwrap(evalve.GET("/evalve/v1/loops/{loop_id}", { params: { path: { loop_id: loopId } }, signal }));
 }
 
-// Sets a fixed target without starting a Run. Only the Loop owner's session
-// may call it. A repeated submission gets 409 and must be reconciled by GET.
-export async function setLoopTarget(loopId: string, target: string, signal?: AbortSignal): Promise<LoopDetail> {
-  return unwrap(evalve.POST("/evalve/v1/loops/{loop_id}/target", { params: { path: { loop_id: loopId } }, body: { target }, signal }));
-}
-
 export async function getLoopRun(loopId: string, experiment: number, run: number, signal?: AbortSignal) {
   return unwrap(evalve.GET("/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}", { params: { path: { loop_id: loopId, experiment, run } }, signal }));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cohortVersionText, findSetupCohort, newLoopRules, setupFields } from "./loopSetup";
+import { cohortVersionText, findSetupCohort, newLoopRules, parseTarget, setupFields } from "./loopSetup";
 import { parseEvalveLoop, parseSettings } from "./loops";
 
 const cohort = { name: "Refund requests", version: "v3", caseCount: 23 };
@@ -149,5 +149,23 @@ describe("cohortVersionText", () => {
   it("names the cohort, the version and the number of cases", () => {
     expect(cohortVersionText({ name: "Refund requests", version: "v3", caseCount: 23 })).toBe("Refund requests · v3 (23 cases)");
     expect(cohortVersionText({ name: "Late fees", version: "2026-11", caseCount: 1 })).toBe("Late fees · 2026-11 (1 case)");
+  });
+});
+
+describe("the target input", () => {
+  it.each([["0.82", "0.82"], ["0.821", "0.83"], ["0.999", "1.00"], ["0.8200001", "0.83"], [" 0.5 ", "0.50"], ["1", "1.00"], ["1.000", "1.00"], ["0", "0.00"]])("rounds %s up to the target %s", (value, target) => {
+    expect(parseTarget(value)).toEqual({ target, error: null });
+  });
+
+  it.each(["1.01", "1.001", "80", "100"])("rejects %s, a value above 1", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a target between 0 and 1." });
+  });
+
+  it.each(["80%", "0.8%", "80.55%"])("rejects the percentage %s", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." });
+  });
+
+  it.each(["", " ", "NaN", "Infinity", "1e-1", "-0.5", "0,5", "0.8.1"])("rejects invalid input %s", (value) => {
+    expect(parseTarget(value).target).toBeNull();
   });
 });

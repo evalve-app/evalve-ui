@@ -4,8 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
-import { meanText } from "./format";
-import { parseTarget } from "./loopTarget";
+import { hundredthsText, meanText, toHundredths } from "./format";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -71,6 +70,14 @@ export const DEFAULT_TARGET = "1";
 // Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
 function automaticRuns(caseCount: number): number {
   return caseCount < 10 ? 10 : caseCount <= 50 ? 5 : 3;
+}
+
+// Round the target entered at creation up to whole hundredths.
+export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
+  const hundredths = toHundredths(value.trim(), "up");
+  if (hundredths == null) return { target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." };
+  if (hundredths > 100) return { target: null, error: "Enter a target between 0 and 1." };
+  return { target: hundredthsText(hundredths), error: null };
 }
 
 function positiveInteger(text: string): number | null {

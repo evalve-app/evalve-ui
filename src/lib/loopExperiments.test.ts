@@ -29,7 +29,7 @@ const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDe
   loop_id: "loop-657", name: "Refunds", slug: "refunds", agent_id: "agent", owner_account_id: "owner", status: "completed", outcome: "max_experiments", reason: null,
   created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
   setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false },
-  next: null, needs: null, needs_target: null,
+  next: null, needs: null,
   spend: { recorded_usd: "1", accounted_usd: "1", budget_usd: "5" }, runs: { used: 6, max: 45 },
   experiments, winner: null, best_experiment: null, no_experiment_did_better: false,
   ...over,

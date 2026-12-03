@@ -1,23 +1,22 @@
-import { Fragment, useEffect, useId, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useQueries } from "@tanstack/react-query";
 import type { LoopDetail } from "../../../api/evalve";
-import { Alert, Button, Input } from "../../../design-system/components";
-import { formatDateTime, meanText } from "../../../lib/format";
-import { canSetTarget, controlExperiment, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, targetHelp, targetWait, targetWaitText, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
+import { Alert, Button } from "../../../design-system/components";
+import { formatDateTime } from "../../../lib/format";
+import { controlExperiment, controlView, deadlinePassed, evaluatorVerdict, SESSION_GROUPS, timeLeft, type ControlExperiment } from "../../../lib/loopTarget";
 import { loopRunQuery } from "../../../lib/queries";
 import { useNow } from "../../../lib/useNow";
 import type { CaseInfo } from "./useLoopResults";
-import type { LoopTargetControl } from "./useLoopTarget";
+import type { LoopStatusCheck } from "./useLoopStatusCheck";
 
-export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy }: { loop: LoopDetail; viewer: string | null; cases: CaseInfo[]; control: LoopTargetControl; cancelBusy: boolean }) {
+export function ControlTargetSection({ loop, cases, statusCheck, cancelBusy }: { loop: LoopDetail; cases: CaseInfo[]; statusCheck: LoopStatusCheck; cancelBusy: boolean }) {
   const experiment = controlExperiment(loop);
-  const mean = experiment?.mean ?? loop.needs_target?.control_mean;
-  const wait = targetWait(loop);
-  const deadline = wait?.deadline ?? null;
+  const view = controlView(loop);
+  const deadline = view?.deadline ?? null;
   const now = useNow(1000);
   const elapsed = deadlinePassed(deadline, now);
-  const { busy, phase, uncertainty, checkedDeadline, checkStatus } = control;
+  const { busy, phase, checkedDeadline, checkStatus } = statusCheck;
   // Local zero prompts a status check even when the browser clock is ahead.
   const needsDeadlineCheck = elapsed && checkedDeadline !== deadline;
   useEffect(() => {
@@ -26,70 +25,46 @@ export function ControlTargetSection({ loop, viewer, cases, control, cancelBusy 
 
   // A completed Control's backend evidence remains here in every later state,
   // independently of whether Kitaru's experiment/results requests succeed.
-  if (mean == null || !experiment) return null;
-  const awaitingTarget = wait?.kind === "target" && loop.setup.target == null;
-  const needsRecovery = phase === "unknown" && (uncertainty === "expiry" ? wait !== null : awaitingTarget);
-  const status = targetWaitText(loop);
+  if (!view || !experiment) return null;
+  const needsRecovery = phase === "unknown" && deadline !== null;
   return (
     <section className="panel control-target" aria-label="Control Experiment and target">
       <div className="panel-head">
         <div>
           <h3 className="panel-title">Control Experiment</h3>
-          <p className="panel-sub">The starting point for this Loop. Use these results to choose your target.</p>
+          <p className="panel-sub">How the agent scored before any change. Each later Experiment is compared with this.</p>
         </div>
       </div>
       <div className="control-target-body">
         <div className="control-target-overview">
           <div>
-            <span className="field-label">Control Experiment's mean pass^k</span>
-            <p className="control-target-score">{meanText(mean)}</p>
+            <span className="field-label">Starting score</span>
+            <p className="control-target-score">{view.score}</p>
             <p className="field-hint">Mean pass^{loop.setup.k}: measures passing consistently across {loop.setup.k} Runs, averaged across sessions. Higher is better. Sessions with no applicable evaluator are excluded.</p>
           </div>
           <div>
-            {status ? <p className="control-target-action" role="status">{status}</p> : null}
-            {loop.setup.target != null ? <p>Target: <strong>{meanText(loop.setup.target)}</strong></p> : null}
-            {deadline && loop.status === "running" ? (
+            {view.nextStep ? <p className="control-target-action" role="status">{view.nextStep}</p> : null}
+            <p>Target score: <strong>{view.target}</strong></p>
+            {view.note ? <p className="field-hint">{view.note}</p> : null}
+            {deadline ? (
               <>
-                <p className="field-hint">{wait?.kind === "target" ? "Time left to set the target and submit the first change" : "Time left to submit the first change"}</p>
+                <p className="field-hint">Time left to submit the first change</p>
                 <p className="control-target-clock">{timeLeft(deadline, now)}</p>
-                <p className="field-hint">Deadline: {formatDateTime(deadline)}. Setting the target does not restart this wait.</p>
+                <p className="field-hint">Deadline: {formatDateTime(deadline)}.</p>
               </>
             ) : null}
             {phase === "checking" || needsDeadlineCheck ? <p role="status">Checking Loop status…</p> : null}
             {needsRecovery ? (
               <Alert variant="warning" title="We couldn't confirm the Loop's current status">
                 <p>The evidence below is the last known state.</p>
-                <Button variant="outline" onClick={() => void checkStatus(uncertainty === "expiry" ? deadline : null)} disabled={busy || cancelBusy}>Retry status check</Button>
+                <Button variant="outline" onClick={() => void checkStatus(deadline)} disabled={busy || cancelBusy}>Retry status check</Button>
               </Alert>
             ) : null}
-            {awaitingTarget ? canSetTarget(loop, viewer) ? (
-              <TargetForm mean={mean} control={control} disabled={busy || cancelBusy || needsDeadlineCheck || needsRecovery} />
-            ) : <p className="field-hint">{viewer === null ? "Checking the Loop owner…" : "Only the Loop owner can set the target"}</p> : null}
           </div>
         </div>
         <ControlSessions loopId={loop.loop_id} experiment={experiment} cases={cases} />
       </div>
     </section>
-  );
-}
-
-function TargetForm({ mean, control, disabled }: { mean: string; control: LoopTargetControl; disabled: boolean }) {
-  const [value, setValue] = useState("");
-  const id = useId();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!disabled) void control.submit(value, mean);
-  };
-  return (
-    <form className="control-target-form" onSubmit={submit} noValidate>
-      <label className="field-label" htmlFor={id}>Target</label>
-      <div className="control-target-input">
-        <Input id={id} inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} disabled={disabled} aria-describedby={`${id}-help${control.problem ? ` ${id}-error` : ""}`} invalid={!!control.problem} autoComplete="off" />
-        <Button type="submit" disabled={disabled}>{control.phase === "saving" ? "Saving…" : "Set target"}</Button>
-      </div>
-      <p id={`${id}-help`} className="field-hint">{targetHelp(mean)}</p>
-      {control.problem ? <p id={`${id}-error`} className="field-hint field-hint-warning" role="alert">{control.problem}</p> : null}
-    </form>
   );
 }
 
@@ -116,7 +91,7 @@ function ControlSessions({ loopId, experiment, cases }: { loopId: string; experi
             })}
             {excluded.length ? (
               <tbody className="muted">
-                <tr><th scope="rowgroup" colSpan={3}>Not included in the mean · {excluded.length}</th></tr>
+                <tr><th scope="rowgroup" colSpan={3}>Not included in score · {excluded.length}</th></tr>
                 {excluded.map((session) => <SessionRow key={session.session_id} loopId={loopId} experiment={experiment} session={session} name={names.get(session.session_id)} />)}
               </tbody>
             ) : null}

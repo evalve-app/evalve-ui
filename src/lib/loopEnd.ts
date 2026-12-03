@@ -4,8 +4,9 @@
 // This file only puts those numbers into words: it has no rule of its own.
 // A Skill Loop gets its Final results section from skillLoopResults.ts.
 import type { LoopDetail } from "../api/evalve";
-import { formatLongDuration, meanText } from "./format";
+import { formatLongDuration } from "./format";
 import { experimentName } from "./loops";
+import { roundingNote, scorePercent } from "./loopTarget";
 
 // What the Final results section shows. The Final results of a Skill Loop fit it.
 export type FinalResultsView = {
@@ -15,6 +16,8 @@ export type FinalResultsView = {
   // The sessions of the winner or the best Experiment that did worse than in the Control Experiment.
   // Each session keeps its id: two sessions can have the same name (see `caseName` in experiments.ts).
   worse?: { text: string; sessions: { id: string; name: string }[] } | null;
+  // Why a score below the target still met it: the backend rounds both to two decimals for the check.
+  rounding?: string[];
   note: { title: string; text: string } | null;
 };
 
@@ -41,7 +44,21 @@ const NOTE_TITLE = "Nothing was changed in your agent";
 const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
 
-// "1 Run", "5 Runs".
+// A mean of the backend as a percentage, the same as the Control Experiment
+// section shows it (see `scorePercent`). A missing value is "—". With its
+// target, a mean below the target never shows the same text as the target.
+export function meanText(mean: string | null | undefined, target?: string): string {
+  return mean == null ? "—" : scorePercent(mean, target);
+}
+
+// The rounding notes of the means that met the target, each with its card label.
+function roundingNotes(target: string, means: [label: string, mean: string | null | undefined][]): string[] {
+  return means.flatMap(([label, mean]) => {
+    const note = roundingNote(mean, target);
+    return note ? [means.length > 1 ? `${label}: ${note}` : note] : [];
+  });
+}
+
 export const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
 
 // The complete Runs of an Experiment.
@@ -74,6 +91,8 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
   const control = byNumber(0);
   const n = loop.setup.n;
   const firstRuns = n == null ? "First Runs" : `First ${runCount(n)}`;
+  const confirmation = n == null ? "Confirmation Runs" : `Confirmation ${runCount(n)}`;
+  const target = loop.setup.target;
 
   if (loop.outcome === "passed") {
     const w = loop.winner;
@@ -82,23 +101,26 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       badge: PASSED,
       line: `${experimentName(w.experiment)} is the winner.${ran}`,
       cards: [
-        { label: firstRuns, value: meanText(w.mean), sub: "mean" },
-        { label: n == null ? "Confirmation Runs" : `Confirmation ${runCount(n)}`, value: meanText(w.confirmation_mean), sub: "mean" },
+        { label: firstRuns, value: meanText(w.mean, target), sub: "mean" },
+        { label: confirmation, value: meanText(w.confirmation_mean, target), sub: "mean" },
         experimentsCard(loop),
       ],
       worse: worseLine(byNumber(w.experiment), sessionName),
+      rounding: roundingNotes(target, [[firstRuns, w.mean], [confirmation, w.confirmation_mean]]),
       note: { title: NOTE_TITLE, text: `${NOTE_TEXT} The change of the winner is in the Experiments section.` },
     };
   }
 
   if (loop.outcome === "already_passing") {
+    const controlMean = loop.winner?.mean ?? control?.mean;
     return {
       badge: PASSED,
       line: `The Control Experiment already met the target.${ran}`,
       cards: [
-        { label: CONTROL, value: meanText(loop.winner?.mean ?? control?.mean), sub: n == null ? "mean" : `mean over ${runCount(n)}` },
-        { label: "Target", value: meanText(loop.setup.target), sub: "set when the Loop started" },
+        { label: CONTROL, value: meanText(controlMean, target), sub: n == null ? "mean" : `mean over ${runCount(n)}` },
+        { label: "Target", value: meanText(target), sub: "set when the Loop started" },
       ],
+      rounding: roundingNotes(target, [[CONTROL, controlMean]]),
       note: { title: NOTE_TITLE, text: NOTE_TEXT },
     };
   }

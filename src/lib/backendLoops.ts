@@ -6,7 +6,7 @@ import type { LoopDetail, LoopListItem } from "../api/evalve";
 import { formatCost } from "./format";
 import type { EvalveSetup, SkillLoopRow } from "./loops";
 import { backendLoopOutcome, type LoopOutcome } from "./loopStatus";
-import { targetWait, targetWaitText } from "./loopTarget";
+import { FIRST_CHANGE_TEXT, firstChangeWait } from "./loopTarget";
 
 // The Loop page and the list poll at this interval while a Loop is running.
 export const LOOP_POLL_MS = 4000;
@@ -22,10 +22,10 @@ export function detailOutcome(loop: LoopDetail): LoopOutcome {
     outcome: loop.outcome,
     reason: loop.reason,
     nextAction: loop.next?.action ?? null,
-    idleDeadline: loop.needs_target?.idle_deadline ?? loop.needs?.idle_deadline ?? null,
+    idleDeadline: loop.needs?.idle_deadline ?? null,
     passingExperiment: loop.winner?.experiment ?? null,
   });
-  return outcome.kind === "running" && targetWait(loop)?.kind === "first_change" ? { ...outcome, title: targetWaitText(loop) } : outcome;
+  return outcome.kind === "running" && firstChangeWait(loop) ? { ...outcome, title: FIRST_CHANGE_TEXT } : outcome;
 }
 
 export function listItemOutcome(item: LoopListItem): LoopOutcome {
@@ -134,7 +134,7 @@ export function backendSetup(setup: LoopDetail["setup"]): EvalveSetup {
     maxAttempts: null,
     n: setup.n ?? null,
     k: setup.k,
-    target: setup.target ?? null,
+    target: setup.target,
     maxExperiments: setup.max_experiments,
     budgetUsd: setup.budget_usd,
   };

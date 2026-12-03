@@ -51,15 +51,15 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 
 **CLI login page:** `/devices/verify` is built. Alyssa needs it before the app can replace the Kitaru UI, so tell her. It is not tested yet with a real `kitaru login`.
 
-The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Set target" and "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
 
 ### New Loop form (sc-621)
 
 The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, a decimal rounded up to two places, which defaults to 1.00. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
 
-### Control Experiment and target (sc-622)
+### Control Experiment and fixed target
 
-The backend Loop page shows the backend's Control mean as Starting score, its session groups and passed-Run counts, with evaluator details loaded only when expanded. Sessions with no applicable evaluator remain visible separately. The Loop owner can set a missing, immutable target through the dashboard session; other viewers get a read-only explanation. The target and first change share the backend's absolute deadline. Target submission starts no Run. A countdown at zero checks the backend before displaying expiry. An uncertain save is never automatically submitted again: the page reconciles it with Loop status and offers Retry status check when that read fails. Control evidence stays visible after acceptance and expiry. The read-only setup shows n, k, the target and the Experiment limit from the new backend contract; Skill Loop setup keeps its existing fields.
+After Control, the dashboard shows the starting score, fixed target, and session evidence. When a score reaches the target through rounding, Control and Final results explain the comparison. The countdown for the first change checks backend status at expiry.
 
 The local browser check used a mock API for rejection, acceptance, unchanged deadline, other viewers, expandable evaluator results, lost-save recovery, unresolved status and confirmed expiry. A real-data check still belongs to the new-rules pilot/release: this page requires the unreleased backend schema recorded in README.md.
 
