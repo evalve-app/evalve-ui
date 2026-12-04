@@ -61,7 +61,7 @@ The editable form previews the backend's cohort-based Runs per Experiment and re
 
 After Control, the dashboard shows the Control Experiment's mean pass^k, fixed target, and session evidence, with each number as two decimals. When a mean reaches the target through rounding, Control and Final results explain the comparison. The countdown for the first change checks backend status at expiry.
 
-The local browser check used a mock API for rejection, acceptance, unchanged deadline, other viewers, expandable evaluator results, lost-save recovery, unresolved status and confirmed expiry. A real-data check still belongs to the new-rules pilot/release: this page requires the unreleased backend schema recorded in README.md.
+The local browser check used a mock API for rejection, acceptance, unchanged deadline, other viewers, expandable evaluator results, lost-save recovery, unresolved status and confirmed expiry. A real-data check still belongs to the end-to-end test of the new rules (sc-625), with backend 0.6.0, whose contract the dashboard uses since sc-632.
 
 ## The Loop tab
 
