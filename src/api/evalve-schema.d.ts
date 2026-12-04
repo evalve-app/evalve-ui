@@ -453,6 +453,11 @@ export interface components {
             experiment_id: string;
             /** @description Present when a repeated proposal supplies a different summary or estimate. */
             notice?: components["schemas"]["ExperimentRetryNotice"] | null;
+            /**
+             * Warnings
+             * @description Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.
+             */
+            warnings?: string[];
         };
         /** ExperimentRetryNotice */
         ExperimentRetryNotice: {
@@ -670,6 +675,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Warnings
+             * @description Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.
+             */
+            warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
         };
         /** LoopList */
@@ -894,6 +904,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Warnings
+             * @description Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.
+             */
+            warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
             worst_case: components["schemas"]["WorstCase"];
         };
