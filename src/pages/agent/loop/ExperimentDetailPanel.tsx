@@ -1,4 +1,4 @@
-import { promptDiffOf, type ExperimentDetail } from "../../../lib/loopExperiments";
+import { promptDiffOf, type DetailPrompt, type ExperimentDetail } from "../../../lib/loopExperiments";
 import { PromptDiffLines } from "./PromptDiffLines";
 
 // What an Experiment of a backend Loop opens to show, next to "Show runs": the
@@ -7,9 +7,6 @@ import { PromptDiffLines } from "./PromptDiffLines";
 // the Control Experiment removed. The view model (`experimentDetail` in loopExperiments.ts) makes all
 // the text. This component only lays it out.
 export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) {
-  const { prompt } = detail;
-  // The panel shows only while its detail is open, so the diff is built then.
-  const diff = prompt.kind === "diff" ? promptDiffOf(prompt) : null;
   return (
     <div className="rs-detail">
       <dl className="rs-detail-fields">
@@ -26,20 +23,7 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
         </div>
       </dl>
 
-      <div className="agent-diff-card">
-        <div className="agent-diff-card-head">
-          <span className="agent-diff-card-title">System prompt</span>
-          {diff ? <span className="agent-diff-counts">{diff.countLine}</span> : null}
-        </div>
-        {prompt.kind === "unknown" ? <p className="agent-diff-message muted">{prompt.note}</p> : null}
-        {prompt.kind === "full" ? (
-          <div className="agent-diff-fallback">
-            {prompt.note ? <p className="field-hint">{prompt.note}</p> : null}
-            <pre className="code-block rs-detail-prompt">{prompt.text}</pre>
-          </div>
-        ) : null}
-        {diff ? <PromptDiffLines lines={diff.lines} className="rs-detail-prompt" /> : null}
-      </div>
+      <ExperimentPromptCard prompt={detail.prompt} />
 
       {detail.worse ? (
         <div className="rs-detail-block">
@@ -77,6 +61,26 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
           ))}
         </ul>
       ) : null}
+    </div>
+  );
+}
+
+export function ExperimentPromptCard({ prompt }: { prompt: DetailPrompt }) {
+  const diff = prompt.kind === "diff" ? promptDiffOf(prompt) : null;
+  return (
+    <div className="agent-diff-card">
+      <div className="agent-diff-card-head">
+        <span className="agent-diff-card-title">System prompt</span>
+        {diff ? <span className="agent-diff-counts">{diff.countLine}</span> : null}
+      </div>
+      {prompt.kind === "unknown" ? <p className="agent-diff-message muted">{prompt.note}</p> : null}
+      {prompt.kind === "full" ? (
+        <div className="agent-diff-fallback">
+          {prompt.note ? <p className="field-hint">{prompt.note}</p> : null}
+          <pre className="code-block rs-detail-prompt">{prompt.text}</pre>
+        </div>
+      ) : null}
+      {diff ? <PromptDiffLines lines={diff.lines} className="rs-detail-prompt" /> : null}
     </div>
   );
 }

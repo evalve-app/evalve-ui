@@ -52,6 +52,7 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
   const detail = loop.loop;
   // The Experiments whose Runs show. The evidence of their Runs loads, for the links of the squares.
   const [openRuns, setOpenRuns] = useState<number[]>([]);
+  const [selectedExperiments, setSelectedExperiments] = useState<number[]>([]);
   const evidence = useRunEvidence(loopId, detail, openRuns);
   // "Preview empty states" shows the Loop with no Experiments.
   const experiments = useMemo(
@@ -137,7 +138,15 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
 
       {detail && experiments?.rows.length ? (
         <>
-          <ExperimentsSection view={experiments} open={openRuns} onOpenChange={setOpenRuns} evidenceFailed={evidence.failed} />
+          <ExperimentsSection
+            view={experiments}
+            open={openRuns}
+            onOpenChange={setOpenRuns}
+            evidenceFailed={evidence.failed}
+            selected={selectedExperiments}
+            onSelectionChange={setSelectedExperiments}
+            onCompare={(selection) => navigate(`compare?laps=${selection.join(",")}`)}
+          />
           {/* Each ended Loop shows how it ended. A Canceled or Failed Loop says that it did not finish. */}
           <FinalResultsSection view={loopEnd(detail, sessionName)} />
         </>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { casesWarning, cohortCases, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, compareExperimentSettings, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -43,6 +43,34 @@ const opened = (prompt: DetailPrompt) => {
   const { lines, countLine } = promptDiffOf(prompt);
   return { lines, countLine };
 };
+
+describe("settings on the backend Compare page", () => {
+  it("compares selected Experiments even when one inherits from an unselected base", () => {
+    const l = loop([
+      experiment(0),
+      experiment(1, { override: { system_prompt: "Base prompt" } }),
+      experiment(2, { override: { model: "candidate-model" } }),
+      experiment(3, { base_experiment: 0, override: { system_prompt: "Different prompt" } }),
+    ]);
+    l.setup.control_model = "control-model";
+
+    const [comparison] = compareExperimentSettings(l, [2, 3]);
+    expect(comparison.prompt).toEqual({ kind: "diff", before: "Base prompt", after: "Different prompt" });
+    expect(comparison.before.settings.model).toBe("candidate-model");
+    expect(comparison.after.settings.model).toBe("control-model");
+  });
+
+  it("keeps adjacent pairs and identifies either missing prompt", () => {
+    const l = loop([experiment(0), experiment(1), experiment(2, { base_experiment: 0, override: {} })]);
+    const comparisons = compareExperimentSettings(l, [0, 1, 2]);
+
+    expect(comparisons.map(({ before, after }) => [before.number, after.number])).toEqual([[0, 1], [1, 2]]);
+    expect(comparisons.map(({ prompt }) => prompt)).toEqual([
+      { kind: "full", text: "Prompt 1", note: "The system prompt for Control experiment is unavailable." },
+      { kind: "full", text: "Prompt 1", note: "The system prompt for Experiment 2 is unavailable." },
+    ]);
+  });
+});
 
 describe("the Experiment rows of a backend Loop", () => {
   it("has one row for each Experiment, in number order", () => {

@@ -1,7 +1,7 @@
 import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
-import { ChevronDown } from "lucide-react";
-import { Badge } from "../../../design-system/components";
+import { ChevronDown, GitCompareArrows } from "lucide-react";
+import { Badge, Button, Checkbox } from "../../../design-system/components";
 import { evidenceWarning, type EvaluatorColumn, type ExperimentRow, type ExperimentsView, type SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
 import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
@@ -18,17 +18,25 @@ export function ExperimentsSection({
   open,
   onOpenChange,
   evidenceFailed,
+  selected,
+  onSelectionChange,
+  onCompare,
 }: {
   view: ExperimentsView;
   open: number[];
   onOpenChange: Dispatch<SetStateAction<number[]>>;
   evidenceFailed: number;
+  selected: number[];
+  onSelectionChange: (selection: number[]) => void;
+  onCompare: (selection: number[]) => void;
 }) {
   const { agentId = "" } = useParams();
   const toggle = (n: number) => onOpenChange((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
   // The detail loads nothing, so its open state stays here.
   const [openDetail, setOpenDetail] = useState<number[]>([]); // the Experiments whose detail shows; all closed at first
   const toggleDetail = (n: number) => setOpenDetail((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
+  const selection = view.rows.map((row) => row.number).filter((number) => selected.includes(number));
+  const canCompare = selection.length === 2;
 
   return (
     <section className="panel" aria-label="Experiments">
@@ -37,14 +45,11 @@ export function ExperimentsSection({
           <div className="panel-title">Experiments</div>
           <div className="panel-sub">One row for each Experiment, with its mean pass^k and one square for each session of the cohort.</div>
         </div>
+        <Button variant="outline" size="sm" icon={GitCompareArrows} disabled={!canCompare} onClick={() => onCompare(selection)}>
+          Compare experiments
+        </Button>
       </div>
-      <div className="rs-legend">
-        {view.legend.map((entry) => (
-          <span key={entry.state}>
-            <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
-          </span>
-        ))}
-      </div>
+      <SessionLegend entries={view.legend} />
       {open.length ? (
         <div className="rs-legend" aria-label="The squares of a Run">
           {view.runLegend.map((entry) => (
@@ -59,6 +64,7 @@ export function ExperimentsSection({
         <table className="results-table">
           <thead>
             <tr>
+              <th aria-label="Select experiments to compare" />
               <th>Experiment</th>
               <th>Mean pass^k</th>
               <th>Sessions</th>
@@ -76,12 +82,20 @@ export function ExperimentsSection({
               return (
                 <Fragment key={row.number}>
                   <tr>
+                    <td>
+                      <Checkbox
+                        aria-label={`Select ${experimentName(row.number)}`}
+                        checked={selection.includes(row.number)}
+                        disabled={canCompare && !selection.includes(row.number)}
+                        onCheckedChange={(checked) => onSelectionChange(checked ? [...selection, row.number] : selection.filter((number) => number !== row.number))}
+                      />
+                    </td>
                     <td className="rs-experiment">
                       <ExperimentCell agentId={agentId} row={row} />
                     </td>
                     <td className="rs-rate">{row.mean}</td>
                     <td>
-                      <Squares squares={row.sessions} />
+                      <SessionSquares squares={row.sessions} />
                     </td>
                     <td>
                       <div className="rs-state-cell">
@@ -112,7 +126,7 @@ export function ExperimentsSection({
                   </tr>
                   {detailOpen ? (
                     <tr id={detailId} className="rs-detail-row">
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <ExperimentDetailPanel detail={row.detail} />
                       </td>
                     </tr>
@@ -120,7 +134,7 @@ export function ExperimentsSection({
                   {isOpen
                     ? row.runs.map((run, i) => (
                         <tr key={run.number} id={runIds[i]} className="rs-run">
-                          <td className="rs-run-name">
+                          <td className="rs-run-name" colSpan={2}>
                             {run.name}
                             {run.confirmation ? <span className="rs-kind rs-run-tag">Confirmation</span> : null}
                           </td>
@@ -180,8 +194,20 @@ function ExperimentCell({ agentId, row }: { agentId: string; row: ExperimentRow 
   );
 }
 
+export function SessionLegend({ entries }: { entries: ExperimentsView["legend"] }) {
+  return (
+    <div className="rs-legend">
+      {entries.map((entry) => (
+        <span key={entry.state}>
+          <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 // One square for each session of the cohort.
-function Squares({ squares }: { squares: SessionSquare[] }) {
+export function SessionSquares({ squares }: { squares: SessionSquare[] }) {
   if (!squares.length) return <span className="muted">—</span>;
   return (
     <div className="rs-squares">
