@@ -174,14 +174,14 @@ function baseText(e: Experiment): string | null {
   return `Base: ${e.base_experiment === 0 ? CONTROL : experimentName(e.base_experiment)}`;
 }
 
-function sessionSquare(s: Session, ctx: Context): SessionSquare {
+function sessionSquare(s: Session, ctx: Pick<Context, "caseName">): SessionSquare {
   const { state, label } = !s.counts ? NOT_COUNTED : s.group ? GROUP[s.group] : NO_GROUP;
   return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)}: ${label}` };
 }
 
 // Sessions in case order; `id` gives the session of an item. The backend gives
 // the cohort order, which a stable sort keeps for the sessions with no case.
-function inCaseOrder<T>(items: readonly T[], ctx: Context, id: (item: T) => string): T[] {
+function inCaseOrder<T>(items: readonly T[], ctx: Pick<Context, "casePlace">, id: (item: T) => string): T[] {
   return [...items].sort((a, b) => ctx.casePlace(id(a)) - ctx.casePlace(id(b)));
 }
 const sessionId = (s: { session_id: string }) => s.session_id;
@@ -268,7 +268,7 @@ function editLabel(e: Experiment, before: RanWith): ExperimentDetail["edit"] {
 // override does not give, what its base ran with, along the base chain. The
 // Control Experiment ran with the Control prompt and Control model of the
 // Loop settings. A base always has a lower number, which ends the chain.
-function ranWith(number: number, ctx: Context): RanWith {
+function ranWith(number: number, ctx: Pick<Context, "loop" | "experiment">): RanWith {
   if (number === 0) return { system_prompt: ctx.loop.setup.control_prompt ?? null, model: ctx.loop.setup.control_model ?? null };
   const e = ctx.experiment(number);
   if (!e) return { system_prompt: null, model: null };
@@ -296,6 +296,34 @@ export function promptDiffOf(prompt: Extract<DetailPrompt, { kind: "diff" }>): P
   return cachedPromptDiff(prompt.before, prompt.after);
 }
 
+export function compareExperimentSettings(loop: LoopDetail, numbers: number[]) {
+  const ctx = { loop, experiment: (number: number) => loop.experiments.find((e) => e.number === number) };
+  const selected = numbers.map((number) => ({
+    number,
+    name: experimentName(number),
+    settings: ranWith(number, ctx),
+  }));
+  return selected.slice(1).map((after, index) => {
+    const before = selected[index];
+    const oldPrompt = before.settings.system_prompt;
+    const newPrompt = after.settings.system_prompt;
+    const knownPrompt = newPrompt ?? oldPrompt;
+    let prompt: DetailPrompt;
+    if (oldPrompt != null && newPrompt != null) {
+      prompt = oldPrompt === newPrompt
+        ? { kind: "full", text: newPrompt, note: "Both Experiments use the same system prompt." }
+        : { kind: "diff", before: oldPrompt, after: newPrompt };
+    } else if (knownPrompt != null) {
+      const missing = oldPrompt == null ? before : after;
+      prompt = { kind: "full", text: knownPrompt, note: `The system prompt for ${missing.name} is unavailable.` };
+    } else {
+      prompt = { kind: "unknown", note: "The system prompt is unavailable for both Experiments." };
+    }
+
+    return { before, after, prompt };
+  });
+}
+
 // The model of an Experiment, with the model of its base when it changed.
 function detailModel(after: string | null, before: string | null | undefined): string {
   if (after == null) return "The Control Experiment's model is not known yet";
@@ -304,7 +332,7 @@ function detailModel(after: string | null, before: string | null | undefined): s
 
 // The sessions that did worse than in the Control Experiment. The backend
 // knows them after the first n complete Runs.
-function worseSessions(e: Experiment, ctx: Context): ExperimentDetail["worse"] {
+function worseSessions(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">): ExperimentDetail["worse"] {
   if (e.number === 0) return null;
   if (e.worse_sessions == null) return { sessions: [], note: ctx.n == null ? "Not known yet" : `Known after the first ${ctx.n} complete Runs` };
   const sessions = inCaseOrder(e.worse_sessions, ctx, (id) => id).map(ctx.caseName);
@@ -335,20 +363,26 @@ function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
   };
 }
 
-// One Experiment row.
-function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
+function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">) {
   return {
     number: e.number,
     name: experimentName(e.number, "short"),
-    experimentId: e.experiment_id,
     mean: meanCell(e, ctx.n),
+    sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
+  };
+}
+
+// One Experiment row.
+function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
+  return {
+    ...experimentSummary(e, ctx),
+    experimentId: e.experiment_id,
     base: baseText(e),
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
     badge: badge(e),
     // The backend keeps a finished Control Experiment `complete`, even when it met the target.
     winner: e.state === "passed" || (e.number === 0 && ctx.loop.outcome === "already_passing"),
     baseTag: e.number === ctx.baseTagged ? BASE_TAG : null,
-    sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
     runs: runRows(e, ctx),
     detail: experimentDetail(e, ctx),
   };
@@ -357,10 +391,33 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
 // The key of one Run of one Experiment, for a map.
 const runKey = (experiment: number, run: number) => `${experiment}:${run}`;
 
-// The view model of the Experiments section of a backend Loop.
-export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsInput): ExperimentsView {
+function summaryContext(n: number | null, cases: CaseInfo[]) {
   const names = new Map(cases.map((c) => [c.id, c.name]));
   const places = new Map(cases.map((c, i) => [c.id, i]));
+  return {
+    n,
+    caseName: (id: string) => names.get(id) ?? id,
+    casePlace: (id: string) => places.get(id) ?? cases.length,
+  };
+}
+
+function sessionLegend(n: number | null): ExperimentsView["legend"] {
+  return [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }];
+}
+
+export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[]) {
+  const ctx = summaryContext(n, cases);
+  return {
+    rows: experiments.map((experiment) => ({
+      ...experimentSummary(experiment, ctx),
+      worse: worseSessions(experiment, ctx),
+    })),
+    legend: sessionLegend(n),
+  };
+}
+
+// The view model of the Experiments section of a backend Loop.
+export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsInput): ExperimentsView {
   const n = loop.setup.n ?? null;
   // The backend takes a removed evaluator out of the Loop settings when the Loop goes on to a change, and reports it on the Control Experiment.
   const gating = loop.setup.evaluators.map((e) => e.ref);
@@ -372,9 +429,7 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   // While the Loop runs, the next change builds on the best Experiment, or on the Control Experiment when no Experiment did better.
   const ctx: Context = {
     loop,
-    caseName: (id) => names.get(id) ?? id,
-    casePlace: (id) => places.get(id) ?? cases.length,
-    n,
+    ...summaryContext(n, cases),
     evaluators: [...gating, ...removed.filter((ref) => !gating.includes(ref))],
     removed: new Set(removed),
     resultSessions: (experiment, run) => resultSessions.get(runKey(experiment, run)) ?? new Map(),
@@ -384,7 +439,7 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);
   return {
     rows: experiments.map((e) => experimentRow(e, ctx)),
-    legend: [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }],
+    legend: sessionLegend(n),
     runLegend: RUN_LEGEND,
   };
 }
