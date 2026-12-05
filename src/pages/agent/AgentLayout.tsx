@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation, useParams } from "react-router";
+import { Link, Outlet, useLocation, useMatch, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Bot, ChevronRight } from "lucide-react";
 import { getAgent } from "../../api/client";
@@ -17,10 +17,11 @@ const TABS: { path: string; label: string; also?: string[] }[] = [
 export function AgentLayout() {
   const { agentId = "" } = useParams();
   const location = useLocation();
+  const loopTab = useMatch("/agents/:agentId/loop/*");
   const agent = useQuery({ queryKey: ["agent", agentId], queryFn: () => getAgent(agentId) });
 
   return (
-    <div className="agent-page">
+    <div className={loopTab ? "agent-page loop-contrast" : "agent-page"}>
       <div className="agent-header">
         <nav className="breadcrumb" aria-label="Breadcrumb">
           <Link to="/agents">Agents</Link>
