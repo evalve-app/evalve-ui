@@ -1,7 +1,7 @@
 import { promptDiffOf, type DetailPrompt, type ExperimentDetail } from "../../../lib/loopExperiments";
 import { PromptDiffLines } from "./PromptDiffLines";
 
-// What an Experiment of a backend Loop opens to show, next to "Show runs": the
+// The read-only detail of an Experiment shows the
 // field that it changed, its model and its prompt, each against its base, the
 // sessions that did worse, the cost of each session, and the evaluators that
 // the Control Experiment removed. The view model (`experimentDetail` in loopExperiments.ts) makes all

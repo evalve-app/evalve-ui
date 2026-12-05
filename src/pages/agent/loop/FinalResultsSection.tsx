@@ -28,7 +28,7 @@ export function FinalResultsSection({ view }: { view: FinalResultsView | null })
           {view.cards.map((card) => (
             <div key={card.label} className="final-results-card">
               <span className="final-results-card-label">{card.label}</span>
-              <span className="final-results-card-value">{card.value}</span>
+              <span className={card.tone ? `final-results-card-value reliability-${card.tone}` : "final-results-card-value"}>{card.value}</span>
               <span className="final-results-card-sub">{card.sub}</span>
             </div>
           ))}

@@ -45,8 +45,8 @@ describe("the status and the outcome of a backend Loop", () => {
   it.each([
     ["max_experiments", "Limit on Experiments reached"],
     ["budget_reached", "Budget reached"],
-  ] as const)("shows Completed in the muted tone for %s", (outcome, text) => {
-    expect(shown({ status: "completed", outcome })).toEqual({ status: "Completed", tone: "muted", text });
+  ] as const)("shows Stopped in the muted tone for %s", (outcome, text) => {
+    expect(shown({ status: "completed", outcome })).toEqual({ status: "Stopped", tone: "muted", text });
     expect(backendLoopOutcome(facts({ status: "completed", outcome }))).toMatchObject({ passed: false, winnerLap: null });
   });
 
@@ -74,10 +74,7 @@ describe("the status and the outcome of a backend Loop", () => {
     expect(shown({ status: "completed", outcome: "passed" }).text).toBe("An experiment passed");
   });
 
-  it("never shows Stopped", () => {
-    const statuses = (["running", "completed", "failed", "cancelled"] as const).map((status) => shown({ status, outcome: status === "completed" ? "max_experiments" : null }).status);
-    expect(statuses).not.toContain("Stopped");
-  });
+
 });
 
 describe("the badge of a Skill Loop with no result", () => {

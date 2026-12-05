@@ -75,7 +75,7 @@ export function LoopComparePage() {
               <thead>
                 <tr>
                   <th>Experiment</th>
-                  <th>Mean pass^k</th>
+                  <th>Reliability score</th>
                   <th>Sessions</th>
                   <th>Sessions that did worse than Control</th>
                 </tr>

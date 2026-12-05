@@ -13,7 +13,7 @@ import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopEnd } from "../../../lib/loopEnd";
 import { casesWarning, experimentsSection } from "../../../lib/loopExperiments";
 import { loopOutcomeText, type LoopOutcome } from "../../../lib/loopStatus";
-import { firstChangeWait } from "../../../lib/loopTarget";
+import { firstChangeWait, reliabilityTarget } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
 import { useNow } from "../../../lib/useNow";
 import { ExperimentsSection } from "./ExperimentsSection";
@@ -24,7 +24,7 @@ import { useBackendLoopDetail, type BackendLoopDetail } from "./useBackendLoop";
 import { useCancelLoop } from "./useCancelLoop";
 import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
 import { useRunEvidence } from "./useRunEvidence";
-import { ControlTargetSection } from "./ControlTargetSection";
+import { FirstChangeCountdown } from "./FirstChangeCountdown";
 import { useLoopStatusCheck } from "./useLoopStatusCheck";
 
 // One backend Loop, at loop/:loopId. The Evalve backend gives its status, its
@@ -65,9 +65,10 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
   const sessionName = (id: string) => loop.cases.find((c) => c.id === id)?.name ?? id;
   // False when the Loop ends, so the button, the question and the alert go away together.
   const canCancel = detail ? canCancelLoop(detail, viewer) : false;
+  const firstChangeDeadline = detail ? firstChangeWait(detail)?.deadline : null;
 
   return (
-    <div className="tab-page">
+    <div className="tab-page loop-review-page">
       <div className="detail-header">
         <button type="button" className="back-link" onClick={() => navigate(`/agents/${agentId}/loop`)}>
           <ArrowLeft size={14} aria-hidden />
@@ -81,6 +82,7 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
             // A read of the Loop takes the Loop lock, so "Refresh" waits for the cancel.
             refreshDisabled={cancel.isPending || statusCheck.busy}
             onRefresh={() => queryClient.invalidateQueries()}
+            countdown={firstChangeDeadline ? <FirstChangeCountdown deadline={firstChangeDeadline} statusCheck={statusCheck} cancelBusy={cancel.isPending} /> : null}
             cancelControl={
               canCancel ? (
                 <CancelLoop
@@ -134,12 +136,12 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
       ) : null}
 
       {detail ? <LoopSetupCard agentId={agentId} loop={loop} detail={detail} /> : null}
-      {detail ? <ControlTargetSection loop={detail} cases={loop.cases} statusCheck={statusCheck} cancelBusy={cancel.isPending} /> : null}
 
       {detail && experiments?.rows.length ? (
         <>
           <ExperimentsSection
             view={experiments}
+            attempts={detail.setup.k}
             open={openRuns}
             onOpenChange={setOpenRuns}
             evidenceFailed={evidence.failed}
@@ -147,10 +149,10 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
             onSelectionChange={setSelectedExperiments}
             onCompare={(selection) => navigate(`compare?laps=${selection.join(",")}`)}
           />
-          {/* Each ended Loop shows how it ended. A Canceled or Failed Loop says that it did not finish. */}
-          <FinalResultsSection view={loopEnd(detail, sessionName)} />
+
         </>
       ) : null}
+      {detail && !preview ? <FinalResultsSection view={loopEnd(detail, sessionName)} /> : null}
     </div>
   );
 }
@@ -160,12 +162,14 @@ function LoopHeader({
   detail,
   viewer,
   cancelControl,
+  countdown,
   refreshDisabled,
   onRefresh,
 }: {
   outcome: LoopOutcome;
   detail: LoopDetail;
   viewer: string | null;
+  countdown: ReactNode;
   cancelControl: ReactNode; // "Cancel Loop", or null for a viewer who cannot cancel this Loop
   refreshDisabled: boolean;
   onRefresh: () => void;
@@ -191,6 +195,7 @@ function LoopHeader({
             <h2 className="detail-title">{detail.name}</h2>
             <LoopStatus outcome={outcome} withText />
           </div>
+          {countdown}
           {loopTask ? <p className={loopTask.failed ? "field-hint field-hint-warning" : "field-hint"}>{loopTask.text}</p> : null}
           {runId ? <ClaimedReplays runId={runId} /> : null}
           {outcome.kind === "running" && outcome.idleDeadline && !firstChangeWait(detail) ? <p className="field-hint">The Loop stops if no change comes by {formatDateTime(outcome.idleDeadline)}.</p> : null}
@@ -270,5 +275,35 @@ function CancelLoop({ confirming, busy, onAsk, onKeep, onConfirm }: { confirming
 function LoopSetupCard({ agentId, loop, detail }: { agentId: string; loop: BackendLoopDetail; detail: LoopDetail }) {
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const cohort = findSetupCohort(cohorts.data ?? [], versionsByCohort, loop.cohortVersionId);
-  return <SetupCard fields={setupFields({ slug: detail.slug, hypothesis: detail.setup.hypothesis ?? "", evalve: loop.setup, settings: null, cohort })} />;
+  const [compact, setCompact] = useState(false);
+  const fields = setupFields({ slug: detail.slug, hypothesis: detail.setup.hypothesis ?? "", evalve: loop.setup, settings: null, cohort });
+  const target = reliabilityTarget(detail.setup.target);
+  const details = [
+    ["Agent version", detail.setup.agent_version ?? "—"],
+    ["Cohort", fields.cohort],
+    ["Evaluators", fields.gatingEvaluators.join(", ")],
+    ["Allowed changes", fields.changes.join(", ")],
+    ["Runs per Experiment", fields.rules?.n ?? "—"],
+    ["Reliability attempts", fields.rules?.k ?? "—"],
+    ["Target reliability", target],
+    ["Experiment limit", fields.rules?.maxExperiments ?? "—"],
+    ["Loop budget", fields.budget],
+  ];
+  return (
+    <section className="loop-setup-review" aria-label="Loop setup">
+      <div className="loop-setup-switch" role="group" aria-label="Setup view">
+        <Button size="sm" variant={compact ? "outline" : "default"} aria-pressed={!compact} onClick={() => setCompact(false)}>Full setup</Button>
+        <Button size="sm" variant={compact ? "default" : "outline"} aria-pressed={compact} onClick={() => setCompact(true)}>Details</Button>
+      </div>
+      {compact ? (
+        <div className="panel loop-setup-summary">
+          <h3 className="panel-title">Loop details</h3>
+          {detail.setup.hypothesis ? <p className="field-hint">{detail.setup.hypothesis}</p> : null}
+          <dl>
+            {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+        </div>
+      ) : <SetupCard fields={fields} targetReliability={target} />}
+    </section>
+  );
 }

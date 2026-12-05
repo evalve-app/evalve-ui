@@ -67,7 +67,7 @@ export function backendLoopOutcome(loop: BackendLoopFacts): LoopOutcome {
 // The word and the dot tone of the status badge.
 export function loopStatusLabel(outcome: LoopOutcome): { status: string; tone: "success" | "warning" | "destructive" | "muted" } {
   if (outcome.kind === "running") return { status: "Running", tone: "warning" };
-  if (outcome.kind === "completed") return { status: "Completed", tone: outcome.passed ? "success" : "muted" };
+  if (outcome.kind === "completed") return outcome.passed ? { status: "Completed", tone: "success" } : { status: "Stopped", tone: "muted" };
   if (outcome.kind === "failed") return { status: "Failed", tone: "destructive" };
   if (outcome.kind === "canceled") return { status: "Canceled", tone: "muted" };
   return { status: "No result", tone: "muted" };

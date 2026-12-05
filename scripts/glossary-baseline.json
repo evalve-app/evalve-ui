@@ -107,7 +107,7 @@
   "src/pages/agent/loop/CaseCell.tsx": {
     "trial": 2
   },
-  "src/pages/agent/loop/ControlTargetSection.tsx": {
+  "src/pages/agent/loop/ExperimentSessions.tsx": {
     "baseline session": 1
   },
   "src/pages/agent/loop/LapViews.tsx": {

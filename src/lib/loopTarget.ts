@@ -35,27 +35,12 @@ function roundHalfUp(value: string, places: number): string {
 }
 
 // -1, 0 or 1 as `a` is below, equal to or above `b`.
-function compareDecimal(a: string, b: string): number {
+export function compareDecimal(a: string, b: string): number {
   const [aw, af = ""] = plain(a).split(".");
   const [bw, bf = ""] = plain(b).split(".");
   const width = Math.max(af.length, bf.length);
   const difference = BigInt(aw + af.padEnd(width, "0")) - BigInt(bw + bf.padEnd(width, "0"));
   return difference < 0n ? -1 : difference > 0n ? 1 : 0;
-}
-
-// Presentation only: the backend owns all means, groups and decisions.
-// A mean pass^k or a target shows with two decimals, the same as the
-// Experiments section shows it (`meanText` in format.ts). When a mean below its
-// target would show the same text as the target, it gets just enough more
-// decimals to stay apart from it: 0.99996 against 1.0 is "0.99996", not "1.00".
-export function meanDecimal(mean: string, target?: string | null): string {
-  const shown = roundHalfUp(mean, 2);
-  if (target == null || compareDecimal(mean, target) >= 0 || shown !== roundHalfUp(target, 2)) return shown;
-  for (let places = 3; places <= 20; places++) {
-    const precise = roundHalfUp(mean, places);
-    if (compareDecimal(precise, shown) !== 0) return precise;
-  }
-  return shown;
 }
 
 // The backend's comparison rule (sc-646): both sides round to two decimals on
@@ -65,16 +50,41 @@ export function reachesAfterRounding(score: string, target: string): boolean {
   return compareDecimal(roundHalfUp(score, 2), roundHalfUp(target, 2)) >= 0;
 }
 
-// The note for a score that the backend says met its target, when only the
-// comparison rounding made it qualify. Null when the score met the target as it is.
-export function roundingNote(score: string | null | undefined, target: string): string | null {
+// Shift the decimal point without converting the backend value to a floating-point number.
+function percentText(value: string): string {
+  const [whole, fraction = ""] = plain(value).split(".");
+  const integer = Number(whole) * 100 + Number(fraction.slice(0, 2).padEnd(2, "0"));
+  const decimals = fraction.slice(2).replace(/0+$/, "");
+  return `${integer}${decimals ? `.${decimals}` : ""}%`;
+}
+
+export function reliabilityPercent(score: string | null | undefined, target?: string): string {
+  if (score == null) return "—";
+  const shown = roundHalfUp(score, 2);
+  // Keep an actual score distinct from 0%, 100%, or a target it only reached through rounding.
+  const boundary = compareDecimal(shown, "0") === 0 || compareDecimal(shown, "1") === 0 ? shown : target;
+  const precise = boundary && compareDecimal(score, boundary) !== 0 && shown === roundHalfUp(boundary, 2)
+    ? plain(score)
+    : shown;
+  return percentText(precise);
+}
+
+export function reliabilityTarget(target: string): string {
+  return percentText(target);
+}
+
+export function reliabilityTone(score: string | null, control: string | null, metTarget: boolean): "success" | "destructive" | undefined {
+  if (score == null) return undefined;
+  if (metTarget) return "success";
+  if (control != null && compareDecimal(score, control) < 0) return "destructive";
+}
+
+export function reliabilityRoundingNote(score: string | null | undefined, target: string): string | null {
   if (score == null || compareDecimal(score, target) >= 0 || !reachesAfterRounding(score, target)) return null;
-  return `Met the target after rounding: ${meanDecimal(score, target)} rounds to ${roundHalfUp(score, 2)} for the target check.`;
+  return `Met the target after rounding to ${percentText(roundHalfUp(target, 2))} for the target check.`;
 }
 
 export const FIRST_CHANGE_TEXT = "Waiting for the coding agent's first change";
-export const WAIT_EXPIRED_TEXT = "Loop stopped: the wait limit expired";
-export const ALREADY_PASSING_TEXT = "The Control Experiment already met the target";
 
 // The complete Runs of the Control Experiment, in order. Together they decide
 // which evaluations count in each Run of the Loop, so the backend changes the
@@ -88,32 +98,6 @@ export function completeRuns(control: ControlExperiment | null): ControlExperime
 export function firstChangeWait(loop: Pick<LoopDetail, "status" | "next" | "needs">): { deadline: string | null } | null {
   if (loop.status !== "running" || loop.next?.action !== "needs_change" || loop.needs?.experiment !== 1) return null;
   return { deadline: loop.needs.idle_deadline };
-}
-
-// What the Control Experiment section shows: the starting score against the
-// fixed target, the rounding note, and the next step. The evidence of the
-// sessions shows in every state, beside this.
-export type ControlView = {
-  score: string;
-  target: string;
-  note: string | null;
-  nextStep: string | null;
-  deadline: string | null;
-};
-
-export function controlView(loop: Pick<LoopDetail, "status" | "outcome" | "next" | "needs" | "setup" | "experiments">): ControlView | null {
-  const control = controlExperiment(loop);
-  if (control?.mean == null) return null;
-  const target = loop.setup.target;
-  const wait = firstChangeWait(loop);
-  const passing = loop.outcome === "already_passing";
-  return {
-    score: meanDecimal(control.mean, target),
-    target: meanDecimal(target),
-    note: passing ? roundingNote(control.mean, target) : null,
-    nextStep: passing ? ALREADY_PASSING_TEXT : loop.outcome === "stopped_idle" ? WAIT_EXPIRED_TEXT : wait ? FIRST_CHANGE_TEXT : null,
-    deadline: wait?.deadline ?? null,
-  };
 }
 
 export function deadlinePassed(deadline: string | null, now: number): boolean {

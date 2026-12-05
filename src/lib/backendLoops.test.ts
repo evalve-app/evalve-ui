@@ -18,6 +18,8 @@ const item = (over: Partial<LoopListItem> = {}): LoopListItem => ({
   updated_at: "2026-11-02T10:00:00Z",
   hypothesis: "Refunds fail on day 30.",
   experiments: 3,
+  control_mean: null,
+  winner_mean: null,
   spend: { recorded_usd: "1.2", accounted_usd: "1.2", budget_usd: "5" },
   next_action: "replay",
   ...over,
@@ -96,9 +98,14 @@ describe("the rows of the Loop list", () => {
     expect(rows.map((r) => r.key)).toEqual(["loop:new", "skill:greeting", "loop:old"]);
   });
 
-  it("counts the Experiments tried without the Control Experiment, and shows the spend of the budget", () => {
-    const [row] = loopListRows([item({ experiments: 3 })], [], false);
-    expect(row).toMatchObject({ kind: "backend", experimentsTried: 2, spend: "$1.20 of $5.00" });
+  it("shows the confirmed Winner's initial score from the list contract", () => {
+    const [row] = loopListRows([item({ status: "completed", outcome: "passed", control_mean: "0.50", winner_mean: "0.92" })], [], false);
+    expect(row).toMatchObject({ kind: "backend", controlScore: "50%", winnerScore: "92%", spend: "$1.20 of $5.00" });
+  });
+
+  it.each(["max_experiments", "already_passing", null] as const)("leaves the Winner empty for %s", (outcome) => {
+    const [row] = loopListRows([item({ outcome, control_mean: "0.50", winner_mean: null })], [], false);
+    expect(row).toMatchObject({ controlScore: "50%", winnerScore: null });
   });
 
   it("hides the Skill Loops for Only my Loops", () => {

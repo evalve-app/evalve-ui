@@ -20,7 +20,7 @@ export type SetupEdit = {
   changes: SetupOption<ChangeField>[];
 };
 
-export function SetupCard({ fields }: { fields: SetupFields }) {
+export function SetupCard({ fields, targetReliability }: { fields: SetupFields; targetReliability?: string }) {
   return (
     <fieldset className="setup-card" disabled aria-label="Loop setup">
       <div className="setup-col">
@@ -40,7 +40,7 @@ export function SetupCard({ fields }: { fields: SetupFields }) {
         <Section title="What may change" hint="Each experiment changes exactly one of these, as an override on the same agent version.">
           <CheckList items={fields.changes} />
         </Section>
-        <SavedLoopSettings fields={fields} />
+        <SavedLoopSettings fields={fields} targetReliability={targetReliability} />
       </div>
     </fieldset>
   );
@@ -82,16 +82,16 @@ export function NewLoopSetupCard({ edit }: { edit: SetupEdit }) {
   );
 }
 
-function SavedLoopSettings({ fields }: { fields: SetupFields }) {
+function SavedLoopSettings({ fields, targetReliability }: { fields: SetupFields; targetReliability?: string }) {
   return (
     <>
-      <Section title="Success" hint={fields.rules ? "The target is a mean pass^k. An Experiment that reaches it gets a new set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
+      <Section title="Success" hint={fields.rules ? "An Experiment that reaches the target gets a fresh set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
         <div className="setup-grid">
           {fields.rules ? (
             <>
               <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
-              <UnitField label="k" unit="Runs" value={fields.rules.k} />
-              <UnitField label="Target" unit="" value={fields.rules.target} />
+              <UnitField label={targetReliability ? "Reliability attempts" : "k"} unit="Runs" value={fields.rules.k} />
+              <UnitField label={targetReliability ? "Target reliability" : "Target"} unit="" value={targetReliability ?? fields.rules.target} />
             </>
           ) : <UnitField label="Consecutive green runs" unit="runs" value={fields.greenRuns} />}
         </div>
