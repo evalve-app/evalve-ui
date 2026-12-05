@@ -9,15 +9,13 @@ import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
 import { buildEvalveLoopPrompt } from "../../../lib/evalveLoopHandoff";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
-import { cohortVersionText, newLoopRules, type SetupValues } from "../../../lib/loopSetup";
+import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
 import { useCohorts } from "../../../lib/useCohorts";
 import { CHANGE_FIELD_LABELS, slugify } from "../../../lib/loops";
 import { NewLoopSetupCard } from "./SetupCard";
 
-// What an Experiment of a Loop on the Evalve backend can change.
-type Change = "system_prompt" | "model";
-const CHANGES: Change[] = ["system_prompt", "model"];
+const CHANGES: LoopChangeOptions["changes"] = ["system_prompt", "model"];
 // How often the page requests the Loops of the viewer while it waits for the coding agent to start the Loop.
 const POLL_MS = 4000;
 
@@ -91,7 +89,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const [hypothesis, setHypothesis] = useState("");
   const [cohortVersionId, setCohortVersionId] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
-  const [changes, setChanges] = useState<Change[]>(["system_prompt"]);
+  const [{ changes, draftPr }, setChangeOptions] = useState<LoopChangeOptions>({
+    changes: ["system_prompt"],
+    draftPr: false,
+  });
   const [n, setN] = useState("");
   const [k, setK] = useState("");
   const [target, setTarget] = useState("");
@@ -121,15 +122,17 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const selectedEvaluators = agentEvaluators.filter((e) => chosen.includes(e.name)).map((e) => ({ ref: `${e.name}@${e.latest_version}` }));
 
   // The values of the editable setup card, and the function that takes its changes.
-  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, n, k, target, maxExperiments, budget };
+  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, n, k, target, maxExperiments, budget, draftPr };
   const rules = newLoopRules(setup, cohort?.caseCount ?? null);
+  const setupLocked = approval !== "edit";
   function changeSetup(change: Partial<SetupValues>) {
     if (change.name !== undefined) setName(change.name);
     if (change.hypothesis !== undefined) setHypothesis(change.hypothesis);
     if (change.cohortVersionId !== undefined) setCohortVersionId(change.cohortVersionId);
     if (change.evaluators !== undefined) setPicked(change.evaluators);
-    // In the sequence in which the person selected them: the handoff prompt lists them in this sequence.
-    if (change.changes !== undefined) setChanges(change.changes.filter((field): field is Change => field !== "model_params"));
+    if (change.changes !== undefined || change.draftPr !== undefined) {
+      setChangeOptions((current) => updateLoopChangeOptions(current, change, setupLocked));
+    }
     if (change.n !== undefined) setN(change.n);
     if (change.k !== undefined) setK(change.k);
     if (change.target !== undefined) setTarget(change.target);
@@ -165,6 +168,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         target: rules.target,
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
+        ...(draftPr ? { draft_pr: true as const } : {}),
       },
     )
     : "";
@@ -284,7 +288,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             values: setup,
             rules,
             onChange: changeSetup,
-            locked: approval !== "edit",
+            locked: setupLocked,
             nameTaken: taken,
             cohortVersions: cohortOptions.map((o) => ({ id: o.id, label: o.text })),
             evaluators: visibleEvaluators.map((e) => ({ id: e.name, label: `${e.name}@${e.latest_version}` })),

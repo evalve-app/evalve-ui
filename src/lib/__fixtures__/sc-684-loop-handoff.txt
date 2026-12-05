@@ -1,0 +1,41 @@
+Run this Evalve Loop from the root of the agent project. Use only the `evalve_*` tools of the Evalve MCP to run it.
+
+Loop parameters (5 Runs per Experiment, reliability across 3 attempts)
+
+```json
+{
+  "name": "Refund policy pilot",
+  "agent_version": "00000000-0000-4000-8000-000000000004@4",
+  "hypothesis": "The agent reads the 30-day window as exclusive.",
+  "cohort_version_id": "00000000-0000-4000-8000-000000000001",
+  "evaluators": [
+    {
+      "ref": "refund_policy@3"
+    }
+  ],
+  "allowed_changes": [
+    "system_prompt",
+    "model"
+  ],
+  "target": "1.0000",
+  "max_experiments": 6,
+  "budget_usd": "1.25"
+}
+```
+
+If `n` or `k` is absent from the JSON, leave it out of the start call so that the backend applies its default. Use the `target` exactly as supplied.
+
+Start with the exact approved `agent_version` in the JSON. If it is unavailable, explain why and wait for me to select and approve a replacement in New Loop before starting.
+Find `tool_policy`, the `params` and `connection_id` of each evaluator, and `control_estimate_usd` in this project. Ask me when one is missing or not clear.
+Find `allowed_models` in the agent project. Confirm each model name with me before starting the Loop, even if you found it in the project.
+
+`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.
+
+Call `evalve_loop_start` with these parameters and the values that you found. Then follow the tool descriptions: call `evalve_loop_status` each minute, and send a change with `evalve_loop_propose_experiment` when the next action is `needs_change`. When the Loop ends, report the outcome and the Winner or Best Experiment if the backend names one.
+
+If the `evalve_*` tools are missing, stop and tell me to run these two commands in this project. Then I set `KITARU_API_KEY` and start you again.
+
+```sh
+uv add "evalve-mcp @ git+https://github.com/evalve-app/evalve-backend@v0.2.2#subdirectory=evalve-mcp"
+uv run evalve-mcp setup --server https://dashboard.example.com/evalve
+```

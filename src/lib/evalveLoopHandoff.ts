@@ -17,6 +17,7 @@ export type LoopParameters = {
   target: string; // a decimal from 0 to 1, including the default of 1
   max_experiments: number;
   budget_usd: string; // a decimal string, as the backend sends money
+  draft_pr?: true; // omit unless the teammate opts in
 };
 
 // - `dashboardOrigin`: the Evalve backend is at `/evalve` on the origin of the dashboard.
@@ -42,8 +43,18 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
     modelInstructions,
     "",
     "`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.",
+    ...(parameters.draft_pr ? [
+      "",
+      "Before starting, check that `evalve_loop_start` accepts `draft_pr` and `evalve_loop_record_draft_pr` is available. If the Evalve MCP is installed and either is missing, stop and explain that this handoff requires an Evalve MCP version with draft PR support. Wait for compatible tools or a new approved handoff with Create a draft PR unchecked before starting.",
+    ] : []),
     "",
     "Call `evalve_loop_start` with these parameters and the values that you found. Then follow the tool descriptions: call `evalve_loop_status` each minute, and send a change with `evalve_loop_propose_experiment` when the next action is `needs_change`. When the Loop ends, report the outcome and the Winner or Best Experiment if the backend names one.",
+    ...(parameters.draft_pr ? [
+      "",
+      "When the Loop ends `passed`, follow the draft PR instructions returned by `evalve_loop_status`. They tell you when to create one draft PR in the agent repo. Carry out those instructions without a new request from me, then report the result with `evalve_loop_record_draft_pr`.",
+      "",
+      "If `evalve_loop_start` refuses because the approved agent version has no recorded commit, explain that the Loop did not start. To use the same version, ask me to open New Loop again, leave Create a draft PR unchecked, and approve the updated setup. I can apply the winning change myself if the Loop passes. If I still want a draft PR, explain that `evalve_agent_build` can produce a candidate version. Even if the rebuild succeeds, wait for me to select the replacement version in New Loop and approve the updated setup. Start again only with the new approved handoff.",
+    ] : []),
     "",
     "If the `evalve_*` tools are missing, stop and tell me to run these two commands in this project. Then I set `KITARU_API_KEY` and start you again.",
     "",

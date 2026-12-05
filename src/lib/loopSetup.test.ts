@@ -1,8 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { cohortVersionText, findSetupCohort, newLoopRules, parseTarget, setupFields } from "./loopSetup";
+import { cohortVersionText, draftPrAvailability, findSetupCohort, newLoopRules, parseTarget, setupFields, updateLoopChangeOptions, type LoopChangeOptions } from "./loopSetup";
 import { parseEvalveLoop, parseSettings } from "./loops";
 
 const cohort = { name: "Refund requests", version: "v3", caseCount: 23 };
+
+describe("draft PR opt-in", () => {
+  const setup: LoopChangeOptions = { changes: ["system_prompt", "model"], draftPr: false };
+
+  it("clears consent when System prompt is removed and requires a fresh opt-in when it returns", () => {
+    const optedIn = updateLoopChangeOptions(setup, { draftPr: true }, false);
+    expect(optedIn.draftPr).toBe(true);
+
+    const modelOnly = updateLoopChangeOptions(optedIn, { changes: ["model"] }, false);
+    expect(modelOnly.draftPr).toBe(false);
+    expect(draftPrAvailability(modelOnly.changes)).toEqual({ disabled: true, needsSystemPrompt: true });
+    expect(updateLoopChangeOptions(modelOnly, { draftPr: true }, false).draftPr).toBe(false);
+
+    const restored = updateLoopChangeOptions(modelOnly, { changes: ["model", "system_prompt"] }, false);
+    expect(restored).toEqual({ changes: ["model", "system_prompt"], draftPr: false });
+    expect(draftPrAvailability(restored.changes)).toEqual({ disabled: false, needsSystemPrompt: false });
+  });
+
+  it("keeps consent when only Model is removed", () => {
+    const optedIn = updateLoopChangeOptions(setup, { draftPr: true }, false);
+    expect(updateLoopChangeOptions(optedIn, { changes: ["system_prompt"] }, false)).toEqual({ changes: ["system_prompt"], draftPr: true });
+  });
+
+  it("disables the checkbox and preserves the approved choice until the setup is unlocked", () => {
+    const optedIn = updateLoopChangeOptions(setup, { draftPr: true }, false);
+    expect(draftPrAvailability(optedIn.changes, true)).toEqual({ disabled: true, needsSystemPrompt: false });
+    expect(updateLoopChangeOptions(optedIn, { draftPr: false, changes: ["model"] }, true)).toBe(optedIn);
+    expect(updateLoopChangeOptions(setup, { draftPr: true }, true)).toBe(setup);
+    expect(updateLoopChangeOptions(optedIn, { draftPr: false }, false).draftPr).toBe(false);
+  });
+});
 
 describe("setupFields", () => {
   it("shows the setup that the runner wrote for a new loop", () => {
