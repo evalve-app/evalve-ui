@@ -1,5 +1,13 @@
 /* evalve: generated from tokens.json by scripts/build-tokens.mjs. Do not edit by hand. */
 :root {
+  --loop-background: #f2f5f9;
+  --loop-muted-foreground: #45566b;
+  --loop-border: #d3dce6;
+  --loop-input-border: #c5d0dd;
+  --loop-table-header: #e9eef5;
+  --loop-session-pass: #27806a;
+  --loop-session-inconsistent: #d47a12;
+  --loop-session-not-counted-border: #8592a3;
   --surface-background: #f8fafc;
   --surface-card: #ffffff;
   --surface-popover: #ffffff;
@@ -94,6 +102,14 @@
 }
 
 [data-theme="dark"] {
+  --loop-background: #0b1220;
+  --loop-muted-foreground: #94a3b8;
+  --loop-border: #273449;
+  --loop-input-border: #334155;
+  --loop-table-header: #1e293b;
+  --loop-session-pass: #5cc6aa;
+  --loop-session-inconsistent: #facc15;
+  --loop-session-not-counted-border: #64748b;
   --surface-background: #0b1220;
   --surface-card: #0f172a;
   --surface-popover: #131c31;

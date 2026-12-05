@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { casesWarning, cohortCases, compareExperimentSettings, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, compareExperimentSettings, compareExperimentSummaries, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -28,7 +28,7 @@ const experiment = (number: number, over: Partial<Experiment> = {}): Experiment 
 const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDetail => ({
   loop_id: "loop-657", name: "Refunds", slug: "refunds", agent_id: "agent", owner_account_id: "owner", status: "completed", outcome: "max_experiments", reason: null,
   created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
-  setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false },
+  setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false, draft_pr: false },
   next: null, needs: null,
   spend: { recorded_usd: "1", accounted_usd: "1", budget_usd: "5" }, runs: { used: 6, max: 45 },
   experiments, winner: null, best_experiment: null, no_experiment_did_better: false,
@@ -72,18 +72,32 @@ describe("settings on the backend Compare page", () => {
   });
 });
 
+describe("experiment comparison scores", () => {
+  it("shows initial and confirmation percentages separately, including a missed target", () => {
+    const candidates = [
+      experiment(1, { mean: "0.97", state: "not_passed", confirmation_mean: "0.65" }),
+      experiment(2, { mean: "0.92", state: "passed", confirmation_mean: "0.89996" }),
+      experiment(3, { mean: "0.89", confirmation_mean: null }),
+    ];
+    const { rows } = compareExperimentSummaries(candidates, N, cases, "0.90");
+    expect(rows.map(({ mean, confirmation }) => [mean, confirmation])).toEqual([
+      ["97%", "65%"], ["92%", "89.996%"], ["89%", null],
+    ]);
+  });
+});
+
 describe("the Experiment rows of a backend Loop", () => {
   it("has one row for each Experiment, in number order", () => {
     const rows = section(loop([experiment(2), experiment(0), experiment(1)])).rows;
-    expect(rows.map((r) => [r.number, r.name])).toEqual([[0, "Control"], [1, "1"], [2, "2"]]);
+    expect(rows.map((r) => [r.number, r.name])).toEqual([[0, "Control"], [1, "Experiment 1"], [2, "Experiment 2"]]);
   });
 
-  it("shows the mean as two decimals", () => {
-    expect(row(loop([experiment(0, { mean: "0.8250" })]), 0).mean).toBe("0.83");
+  it("shows the mean as a percentage", () => {
+    expect(row(loop([experiment(0, { mean: "0.8250" })]), 0).mean).toBe("83%");
   });
 
   it("shows the confirmation mean next to the mean", () => {
-    expect(row(loop([experiment(1, { state: "passed", mean: "0.9100", confirmation_mean: "0.8800" })]), 1).mean).toBe("0.91 · confirmed 0.88");
+    expect(row(loop([experiment(1, { state: "passed", mean: "0.9100", confirmation_mean: "0.8800" })]), 1)).toMatchObject({ mean: "91%", confirmation: { score: "88%" } });
   });
 
   // "Run x of n": x is the Run of the first n complete Runs that runs now. An incomplete Run gets a retry, so it does not count.
@@ -119,14 +133,25 @@ describe("the Experiment rows of a backend Loop", () => {
   });
 
   it("marks only the Experiment that passed as the winner", () => {
-    const rows = section(loop([experiment(0), experiment(1, { state: "not_passed" }), experiment(2, { state: "passed" })])).rows;
+    const winner = { experiment: 2, experiment_id: "exp-2", override: {}, change: "", mean: "0.92", confirmation_mean: "0.90" };
+    const rows = section(loop([experiment(0), experiment(1, { state: "not_passed" }), experiment(2, { state: "passed" })], { outcome: "passed", winner })).rows;
     expect(rows.map((r) => r.winner)).toEqual([false, false, true]);
   });
 
-  it("marks the Control Experiment as the winner when the Loop ends as already passing", () => {
-    // The backend keeps a finished Control Experiment `complete`, even when it met the target.
-    expect(row(loop([experiment(0, { state: "complete" })], { outcome: "already_passing" }), 0).winner).toBe(true);
-    expect(row(loop([experiment(0, { state: "complete" })]), 0).winner).toBe(false);
+  it("shows Control passed, with a green score and no Winner", () => {
+    expect(row(loop([experiment(0, { state: "complete" })], { outcome: "already_passing" }), 0)).toMatchObject({
+      winner: false, meanTone: "success", badge: { label: "Control passed" },
+    });
+  });
+
+  it("colors lower scores red and a target-reaching score green", () => {
+    const rows = section(loop([
+      experiment(0, { mean: "0.60" }),
+      experiment(1, { mean: "0.50" }),
+      experiment(2, { state: "confirming", mean: "0.79996" }),
+    ], { status: "running", outcome: null })).rows;
+    expect(rows.map((r) => r.meanTone)).toEqual([undefined, "destructive", "success"]);
+    expect(rows[2]).toMatchObject({ mean: "79.996%", winner: false });
   });
 
   it('gives the Control Experiment no "Below target" badge', () => {
@@ -199,7 +224,7 @@ describe("the legend of the Run squares", () => {
   it("names each square of an evaluation", () => {
     expect(section(loop([experiment(0)])).runLegend).toEqual([
       { state: "pass", label: "Pass" },
-      { state: "fail", label: "Fail, or N/A where the evaluator applies" },
+      { state: "fail", label: "Fail" },
       { state: "not-counted", label: "Not counted" },
       { state: "unscored", label: "No score" },
     ]);

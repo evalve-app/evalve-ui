@@ -44,10 +44,10 @@ export function LoopListTab() {
   const settled = !loops.isPending && !experiments.isPending;
 
   return (
-    <div className="tab-page">
+    <div className="tab-page loop-review-page">
       <div className="toolbar">
         <div className="toolbar-left">
-          <p className="toolbar-intro">Change one thing per experiment and replay the cohort until every case passes the required number of times in a row.</p>
+          <p className="toolbar-intro">Test one change per Experiment and confirm which changes meet the reliability target.</p>
         </div>
         <div className="toolbar-right">
           <label className="toolbar-switch" htmlFor="only-my-loops">
@@ -95,17 +95,15 @@ export function LoopListTab() {
       ) : null}
 
       {rows.length > 0 ? (
-        <div className="table-card">
+        <div className="table-card loop-list-table" role="region" aria-label="Loop list" tabIndex={0}>
           <table className="data-table">
             <thead>
               <tr>
                 <th className="fill">Loop</th>
-                <th>Loop owner</th>
                 <th>Status</th>
-                <th className="num" title="The experiments after the control experiment. Each one tests one change.">
-                  Changes tried
-                </th>
+                <th>Control → Winner</th>
                 <th>Spend</th>
+                <th>Owner</th>
                 <th>Updated</th>
               </tr>
             </thead>
@@ -141,15 +139,18 @@ function LoopListRow({ row, onOpen }: { row: LoopRow; onOpen: () => void }) {
             <span className="exp-name" title={name}>{name}</span>
             {row.kind === "skill" ? <Badge variant="neutral">Skill Loop</Badge> : null}
           </span>
-          {row.hypothesis ? <span className="exp-desc">{row.hypothesis}</span> : null}
         </div>
       </td>
-      <td>{row.kind === "backend" ? <OwnerName ownerAccountId={row.ownerAccountId} /> : null}</td>
       <td>
         <LoopStatus outcome={row.outcome} withText />
       </td>
-      <td className="num mono">{row.experimentsTried}</td>
+      <td className="loop-list-score">
+        {row.kind === "backend" ? (
+          <><span>{row.controlScore}</span><span className="muted" aria-hidden> → </span><span className={row.winnerScore ? "reliability-success" : "muted"}>{row.winnerScore ?? "—"}</span></>
+        ) : "—"}
+      </td>
       <td className="mono">{row.kind === "backend" ? row.spend : null}</td>
+      <td>{row.kind === "backend" ? <OwnerName ownerAccountId={row.ownerAccountId} /> : null}</td>
       <td className="muted">{formatRelative(row.updatedAt)}</td>
     </tr>
   );

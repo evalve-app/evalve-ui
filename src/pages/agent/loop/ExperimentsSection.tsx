@@ -1,10 +1,9 @@
-import { Fragment, useState, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useId, useState, type SyntheticEvent, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
-import { ChevronDown, GitCompareArrows } from "lucide-react";
+import { ChevronDown, CircleHelp, GitCompareArrows } from "lucide-react";
 import { Badge, Button, Checkbox } from "../../../design-system/components";
 import { evidenceWarning, type EvaluatorColumn, type ExperimentRow, type ExperimentsView, type SessionSquare } from "../../../lib/loopExperiments";
 import { experimentName } from "../../../lib/loops";
-import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
 
 // The Experiments section of a backend Loop: one row for each Experiment, which
 // opens to one row for each of its Runs. The view model (`experimentsSection`
@@ -15,6 +14,7 @@ import { ExperimentDetailPanel } from "./ExperimentDetailPanel";
 // number of those Runs whose evidence could not load.
 export function ExperimentsSection({
   view,
+  attempts,
   open,
   onOpenChange,
   evidenceFailed,
@@ -23,6 +23,7 @@ export function ExperimentsSection({
   onCompare,
 }: {
   view: ExperimentsView;
+  attempts: number;
   open: number[];
   onOpenChange: Dispatch<SetStateAction<number[]>>;
   evidenceFailed: number;
@@ -30,44 +31,51 @@ export function ExperimentsSection({
   onSelectionChange: (selection: number[]) => void;
   onCompare: (selection: number[]) => void;
 }) {
-  const { agentId = "" } = useParams();
+  const { agentId = "", loopId = "" } = useParams();
   const toggle = (n: number) => onOpenChange((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
-  // The detail loads nothing, so its open state stays here.
-  const [openDetail, setOpenDetail] = useState<number[]>([]); // the Experiments whose detail shows; all closed at first
-  const toggleDetail = (n: number) => setOpenDetail((cur) => (cur.includes(n) ? cur.filter((x) => x !== n) : [...cur, n]));
   const selection = view.rows.map((row) => row.number).filter((number) => selected.includes(number));
   const canCompare = selection.length === 2;
 
   return (
     <section className="panel" aria-label="Experiments">
       <div className="panel-head">
-        <div>
-          <div className="panel-title">Experiments</div>
-          <div className="panel-sub">One row for each Experiment, with its mean pass^k and one square for each session of the cohort.</div>
-        </div>
+        <h3 className="panel-title">Experiments</h3>
         <Button variant="outline" size="sm" icon={GitCompareArrows} disabled={!canCompare} onClick={() => onCompare(selection)}>
           Compare experiments
         </Button>
       </div>
-      <SessionLegend entries={view.legend} />
-      {open.length ? (
-        <div className="rs-legend" aria-label="The squares of a Run">
-          {view.runLegend.map((entry) => (
-            <span key={entry.state}>
-              <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
-            </span>
-          ))}
-        </div>
-      ) : null}
+
+      <div className="rs-legend" aria-label="The squares of a Run">
+        {view.runLegend.map((entry) => (
+          <span key={entry.state}>
+            <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
+          </span>
+        ))}
+      </div>
       {evidenceFailed ? <p className="field-hint field-hint-warning">{evidenceWarning(evidenceFailed)}</p> : null}
-      <div className="results-wrap">
+      <div className="results-wrap" role="region" aria-label="Experiment results" tabIndex={0}>
         <table className="results-table">
           <thead>
             <tr>
               <th aria-label="Select experiments to compare" />
               <th>Experiment</th>
-              <th>Mean pass^k</th>
-              <th>Sessions</th>
+              <th>
+                <ColumnHelp label="Reliability score" helpLabel="What is Reliability score?">
+                  How likely a session is to pass {attempts === 1 ? "one attempt" : `all ${attempts} attempts`}, averaged across the sessions scored.
+                </ColumnHelp>
+              </th>
+              <th>
+                <ColumnHelp label="Sessions" helpLabel="What do the session colors mean?">
+                  <span className="session-color-key">
+                    {view.legend.map((entry) => (
+                      <span key={entry.state}>
+                        <span className={`rs-square ${entry.state}`} aria-hidden />
+                        {entry.state === "no-group" ? "Waiting for enough Runs" : entry.label}
+                      </span>
+                    ))}
+                  </span>
+                </ColumnHelp>
+              </th>
               <th>State</th>
               <th aria-label="Runs of the Experiment" />
             </tr>
@@ -77,8 +85,6 @@ export function ExperimentsSection({
               const canOpen = row.runs.length > 0;
               const isOpen = canOpen && open.includes(row.number);
               const runIds = row.runs.map((r) => `experiment-${row.number}-run-${r.number}`);
-              const detailOpen = openDetail.includes(row.number);
-              const detailId = `experiment-${row.number}-detail`;
               return (
                 <Fragment key={row.number}>
                   <tr>
@@ -91,9 +97,13 @@ export function ExperimentsSection({
                       />
                     </td>
                     <td className="rs-experiment">
-                      <ExperimentCell agentId={agentId} row={row} />
+                      <ExperimentCell to={`/agents/${agentId}/loop/${loopId}/experiments/${row.number}`} row={row} />
                     </td>
-                    <td className="rs-rate">{row.mean}</td>
+                    <td className="rs-rate">
+                      <span className={row.meanTone ? `reliability-${row.meanTone}` : undefined}>{row.mean}</span>
+                      {row.confirmation ? <div className="rs-run-detail">Confirmation <span className={row.confirmation.tone ? `reliability-${row.confirmation.tone}` : undefined}>{row.confirmation.score}</span></div> : null}
+                      {row.rounding ? <div className="rs-run-detail reliability-rounding">{row.rounding}</div> : null}
+                    </td>
                     <td>
                       <SessionSquares squares={row.sessions} />
                     </td>
@@ -111,10 +121,6 @@ export function ExperimentsSection({
                     </td>
                     <td>
                       <div className="rs-toggles">
-                        <button type="button" className="text-button rs-toggle" aria-expanded={detailOpen} aria-controls={detailId} aria-label={`${detailOpen ? "Hide" : "Show"} the detail of ${experimentName(row.number, "inline")}`} onClick={() => toggleDetail(row.number)}>
-                          {detailOpen ? "Hide detail" : "Show detail"}
-                          <ChevronDown size={14} aria-hidden className={detailOpen ? "chev open" : "chev"} />
-                        </button>
                         {canOpen ? (
                           <button type="button" className="text-button rs-toggle" aria-expanded={isOpen} aria-controls={runIds.join(" ")} aria-label={`${isOpen ? "Hide" : "Show"} runs of ${experimentName(row.number, "inline")}`} onClick={() => toggle(row.number)}>
                             {isOpen ? "Hide runs" : "Show runs"}
@@ -124,13 +130,6 @@ export function ExperimentsSection({
                       </div>
                     </td>
                   </tr>
-                  {detailOpen ? (
-                    <tr id={detailId} className="rs-detail-row">
-                      <td colSpan={6}>
-                        <ExperimentDetailPanel detail={row.detail} />
-                      </td>
-                    </tr>
-                  ) : null}
                   {isOpen
                     ? row.runs.map((run, i) => (
                         <tr key={run.number} id={runIds[i]} className="rs-run">
@@ -154,27 +153,42 @@ export function ExperimentsSection({
           </tbody>
         </table>
       </div>
-      <p className="rs-footer">
-        "Show detail" shows the field that the Experiment changed, its model and its prompt against its base, and the cost of each session. "Show runs" lists each Run of the Experiment, with how many sessions passed and one square for each session and each gating evaluator. A square opens the result session of its replay in a new tab. A session to which no evaluator applies is in neither count.
-      </p>
     </section>
   );
 }
 
-// The name of the Experiment, a link to its Kitaru experiment once there is
-// one, then the Base tag, the field that it changed, its base and its change.
-function ExperimentCell({ agentId, row }: { agentId: string; row: ExperimentRow }) {
+function ColumnHelp({ label, helpLabel, children }: { label: string; helpLabel: string; children: ReactNode }) {
+  const id = useId();
+  const [position, setPosition] = useState<CSSProperties | null>(null);
+  const show = (event: SyntheticEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const left = Math.max(8, Math.min(box.left, window.innerWidth - 248));
+    setPosition(window.innerHeight - box.bottom < 160 && box.top >= 160
+      ? { bottom: window.innerHeight - box.top + 4, left }
+      : { top: box.bottom + 4, left });
+  };
+  const hide = () => setPosition(null);
+  return (
+    <span className="loop-column-help" onMouseLeave={hide}>
+      {label}
+      <button type="button" className="text-button" aria-label={helpLabel} aria-describedby={id}
+        onMouseEnter={show} onFocus={show} onClick={show} onBlur={hide}
+        onKeyDown={(event) => { if (event.key === "Escape") hide(); }}>
+        <CircleHelp size={14} aria-hidden />
+      </button>
+      <span id={id} role="tooltip" className="ev-tooltip rs-tip loop-column-tooltip" hidden={!position} style={position ?? undefined}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
+function ExperimentCell({ to, row }: { to: string; row: ExperimentRow }) {
   const edit = row.detail.edit;
   return (
     <div className="rs-backend-name">
       <span className="rs-name-line">
-        {row.experimentId ? (
-          <Link to={`/agents/${agentId}/experiments/${row.experimentId}`} className="inline-link">
-            {row.name}
-          </Link>
-        ) : (
-          <span>{row.name}</span>
-        )}
+        <Link to={to} className="inline-link">{row.name}</Link>
         {row.baseTag ? (
           <span title={row.baseTag.title}>
             <Badge variant="teal">{row.baseTag.label}</Badge>

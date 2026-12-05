@@ -6,7 +6,7 @@ import type { LoopDetail, LoopListItem } from "../api/evalve";
 import { formatCost } from "./format";
 import type { EvalveSetup, SkillLoopRow } from "./loops";
 import { backendLoopOutcome, type LoopOutcome } from "./loopStatus";
-import { FIRST_CHANGE_TEXT, firstChangeWait } from "./loopTarget";
+import { FIRST_CHANGE_TEXT, firstChangeWait, reliabilityPercent } from "./loopTarget";
 
 // The Loop page and the list poll at this interval while a Loop is running.
 export const LOOP_POLL_MS = 4000;
@@ -152,10 +152,10 @@ export type LoopRow =
       key: string;
       loopId: string;
       name: string;
-      hypothesis: string | null;
+      controlScore: string;
+      winnerScore: string | null;
       ownerAccountId: string;
       outcome: LoopOutcome;
-      experimentsTried: number;
       spend: string;
       updatedAt: string;
     }
@@ -170,10 +170,10 @@ export function loopListRows(backend: LoopListItem[], skill: SkillLoopRow[], onl
       key: `loop:${item.loop_id}`,
       loopId: item.loop_id,
       name: item.name,
-      hypothesis: item.hypothesis,
+      controlScore: reliabilityPercent(item.control_mean),
+      winnerScore: item.outcome === "passed" && item.winner_mean != null ? reliabilityPercent(item.winner_mean) : null,
       ownerAccountId: item.owner_account_id,
       outcome: listItemOutcome(item),
-      experimentsTried: Math.max(item.experiments - 1, 0), // without the Control Experiment
       spend: spendText(item.spend),
       updatedAt: item.updated_at,
     })),

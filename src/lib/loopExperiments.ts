@@ -6,7 +6,8 @@
 // in loopResults.ts).
 import type { LoopDetail, RunDetail } from "../api/evalve";
 import { cachedPromptDiff, type PromptDiff } from "./diff";
-import { formatCost, meanText } from "./format";
+import { formatCost } from "./format";
+import { reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTone } from "./loopTarget";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
 import { runCount } from "./loopEnd";
@@ -94,12 +95,14 @@ export type ExperimentBadge = { label: string; tone: "success" | "info" | "warni
 export type ExperimentRow = {
   number: number;
   name: string; // "Control", or the number of a later Experiment
-  experimentId: string | null; // the Kitaru experiment, for the link; null until the backend makes it
-  mean: string; // "0.82", "0.91 · confirmed 0.88", or "Run 2 of 5" while the Experiment has no mean
+  mean: string;
+  meanTone: ReturnType<typeof reliabilityTone>;
+  confirmation: { score: string; tone: ReturnType<typeof reliabilityTone> } | null;
+  rounding: string | null;
   base: string | null; // "Base: Experiment 1"; null for the Control Experiment
   change: string; // the reason for the change
   badge: ExperimentBadge | null; // null: the Control Experiment that is complete
-  winner: boolean; // the Experiment passed, or the Control Experiment of an `already_passing` Loop: "★ Winner"
+  winner: boolean;
   baseTag: { label: string; title: string } | null; // while the Loop runs: the next change builds on this Experiment
   sessions: SessionSquare[]; // the "Sessions" column, in case order
   runs: RunRow[]; // what "Show runs" lists, in number order
@@ -152,16 +155,16 @@ const BASE_TAG = { label: "Base", title: "The next change builds on this Experim
 
 const completeRuns = (e: Experiment) => e.runs.filter((r) => r.result?.outcome === "complete").length;
 
-// The mean, with the confirmation mean when there is one. With no mean yet,
+// The initial reliability score. With no mean yet,
 // the Run of the first n complete Runs that runs now: an incomplete Run gets a
 // retry, so it does not count. An Experiment that ended with no mean shows its
 // complete Runs.
-function meanCell(e: Experiment, n: number | null): string {
+function meanCell(e: Experiment, n: number | null, target?: string): string {
   if (e.mean == null) {
     const x = completeRuns(e) + (e.state === "running" ? 1 : 0);
     return n == null ? `Run ${x}` : `Run ${Math.min(x, n)} of ${n}`;
   }
-  return e.confirmation_mean == null ? meanText(e.mean) : `${meanText(e.mean)} · confirmed ${meanText(e.confirmation_mean)}`;
+  return reliabilityPercent(e.mean, target);
 }
 
 // The badge of the state. The Control Experiment has no target to reach, so it gets no "Below target".
@@ -208,7 +211,7 @@ const REMOVED = "Removed after the Control Experiment";
 
 const RUN_LEGEND: ExperimentsView["runLegend"] = [
   { state: "pass", label: "Pass" },
-  { state: "fail", label: "Fail, or N/A where the evaluator applies" },
+  { state: "fail", label: "Fail" },
   { state: "not-counted", label: "Not counted" },
   { state: "unscored", label: "No score" },
 ];
@@ -363,25 +366,35 @@ function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
   };
 }
 
-function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">) {
+function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">, target?: string) {
   return {
     number: e.number,
-    name: experimentName(e.number, "short"),
-    mean: meanCell(e, ctx.n),
+    name: e.number === 0 ? "Control" : experimentName(e.number),
+    mean: meanCell(e, ctx.n, target),
     sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
   };
 }
 
 // One Experiment row.
 function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
+  const { outcome, winner, setup } = ctx.loop;
+  const controlMean = ctx.experiment(0)?.mean ?? null;
+  const controlPassed = e.number === 0 && outcome === "already_passing";
+  const qualifiedBeforeStop = e.state === "incomplete" && e.mean != null && reachesAfterRounding(e.mean, setup.target);
+  const initialQualified = controlPassed || qualifiedBeforeStop || e.state === "confirming" || e.state === "passed" || e.state === "not_passed";
+  const won = outcome === "passed" && winner?.experiment === e.number;
   return {
-    ...experimentSummary(e, ctx),
-    experimentId: e.experiment_id,
+    ...experimentSummary(e, ctx, setup.target),
+    meanTone: reliabilityTone(e.mean, controlMean, initialQualified),
+    confirmation: e.confirmation_mean == null ? null : {
+      score: reliabilityPercent(e.confirmation_mean, setup.target),
+      tone: reliabilityTone(e.confirmation_mean, controlMean, won),
+    },
+    rounding: initialQualified ? reliabilityRoundingNote(e.mean, setup.target) : null,
     base: baseText(e),
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
-    badge: badge(e),
-    // The backend keeps a finished Control Experiment `complete`, even when it met the target.
-    winner: e.state === "passed" || (e.number === 0 && ctx.loop.outcome === "already_passing"),
+    badge: controlPassed ? { label: "Control passed", tone: "success", title: "Control met the target" } : badge(e),
+    winner: won,
     baseTag: e.number === ctx.baseTagged ? BASE_TAG : null,
     runs: runRows(e, ctx),
     detail: experimentDetail(e, ctx),
@@ -405,11 +418,12 @@ function sessionLegend(n: number | null): ExperimentsView["legend"] {
   return [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }];
 }
 
-export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[]) {
+export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[], target?: string) {
   const ctx = summaryContext(n, cases);
   return {
     rows: experiments.map((experiment) => ({
-      ...experimentSummary(experiment, ctx),
+      ...experimentSummary(experiment, ctx, target),
+      confirmation: experiment.confirmation_mean == null ? null : reliabilityPercent(experiment.confirmation_mean, target),
       worse: worseSessions(experiment, ctx),
     })),
     legend: sessionLegend(n),

@@ -27,6 +27,7 @@ import { LoopListTab } from "./pages/agent/loop/LoopListTab";
 import { NewLoopPage } from "./pages/agent/loop/NewLoopPage";
 import { SkillLoopPage } from "./pages/agent/loop/SkillLoopPage";
 import { LoopComparePage, SkillLoopComparePage } from "./pages/agent/loop/LoopComparePage";
+import { LoopExperimentPage } from "./pages/agent/loop/LoopExperimentPage";
 import { LoopPage } from "./pages/agent/loop/LoopPage";
 
 const NAV = [
@@ -63,6 +64,7 @@ function AppRoutes() {
           <Route path="loop" element={<LoopListTab />} />
           <Route path="loop/new" element={<NewLoopPage />} />
           <Route path="loop/:loopId" element={<LoopPage />} />
+          <Route path="loop/:loopId/experiments/:experimentNumber" element={<LoopExperimentPage />} />
           <Route path="loop/:loopId/compare" element={<LoopComparePage />} />
           <Route path="skill-loop/:slug" element={<SkillLoopPage />} />
           <Route path="skill-loop/:slug/compare" element={<SkillLoopComparePage />} />

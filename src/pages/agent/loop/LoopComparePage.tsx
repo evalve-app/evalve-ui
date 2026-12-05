@@ -35,7 +35,7 @@ export function LoopComparePage() {
     .sort((a, b) => a.number - b.number);
   const missing = loop ? requested.filter((number) => !experiments.some((experiment) => experiment.number === number)) : [];
   const names = experiments.map((experiment) => experimentName(experiment.number));
-  const summaries = compareExperimentSummaries(experiments, loop?.setup.n ?? null, cases);
+  const summaries = compareExperimentSummaries(experiments, loop?.setup.n ?? null, cases, loop?.setup.target);
   const comparisons = loop && !missing.length ? compareExperimentSettings(loop, experiments.map((experiment) => experiment.number)) : [];
   const casesNote = casesWarning(casesFailed);
 
@@ -75,7 +75,7 @@ export function LoopComparePage() {
               <thead>
                 <tr>
                   <th>Experiment</th>
-                  <th>Mean pass^k</th>
+                  <th>Reliability score</th>
                   <th>Sessions</th>
                   <th>Sessions that did worse than Control</th>
                 </tr>
@@ -84,7 +84,10 @@ export function LoopComparePage() {
                 {summaries.rows.map((row) => (
                   <tr key={row.number}>
                     <th scope="row">{experimentName(row.number)}</th>
-                    <td className="rs-rate">{row.mean}</td>
+                    <td className="rs-rate">
+                      {row.mean}
+                      {row.confirmation != null ? <div className="rs-run-detail">Confirmation {row.confirmation}</div> : null}
+                    </td>
                     <td><SessionSquares squares={row.sessions} /></td>
                     <td>
                       {row.worse?.note ? <span className="muted">{row.worse.note}</span> : null}

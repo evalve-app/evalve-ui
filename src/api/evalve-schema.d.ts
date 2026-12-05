@@ -632,6 +632,11 @@ export interface components {
         LoopDetail: {
             /** Agent Id */
             agent_id: string;
+            /**
+             * Agent Name
+             * @description The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.
+             */
+            agent_name?: string | null;
             /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
             best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
@@ -664,6 +669,11 @@ export interface components {
             setup: components["schemas"]["LoopSetup"];
             /** Slug */
             slug: string;
+            /**
+             * Source Commit
+             * @description The commit that the pinned agent version was built from: 40 hexadecimal characters. Null when the agent version records no valid commit, and for a Loop that was stored before this field.
+             */
+            source_commit?: string | null;
             spend: components["schemas"]["Spend"];
             /**
              * Status
@@ -696,6 +706,11 @@ export interface components {
         LoopListItem: {
             /** Agent Id */
             agent_id: string;
+            /**
+             * Control Mean
+             * @description The Control Experiment's mean pass^k before target-comparison rounding. Null until scored.
+             */
+            control_mean: string | null;
             /**
              * Created At
              * Format: date-time
@@ -736,6 +751,11 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Winner Mean
+             * @description The Winner's initial mean pass^k before target-comparison rounding. Null until the Loop passes.
+             */
+            winner_mean: string | null;
         };
         /** LoopNext */
         LoopNext: {
@@ -828,6 +848,12 @@ export interface components {
              * @description Optional system prompt selector. Verified against recorded Control Replay calls.
              */
             control_prompt?: string | null;
+            /**
+             * Draft Pr
+             * @description True when the Teammate asks for a draft PR at the end of a `passed` Loop. The start is then refused when the pinned agent version records no commit.
+             * @default false
+             */
+            draft_pr: boolean;
             /** Evaluators */
             evaluators: components["schemas"]["Evaluator"][];
             /** Hypothesis */
@@ -861,6 +887,11 @@ export interface components {
         LoopStarted: {
             /** Agent Id */
             agent_id: string;
+            /**
+             * Agent Name
+             * @description The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.
+             */
+            agent_name?: string | null;
             /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
             best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
@@ -893,6 +924,11 @@ export interface components {
             setup: components["schemas"]["LoopSetup"];
             /** Slug */
             slug: string;
+            /**
+             * Source Commit
+             * @description The commit that the pinned agent version was built from: 40 hexadecimal characters. Null when the agent version records no valid commit, and for a Loop that was stored before this field.
+             */
+            source_commit?: string | null;
             spend: components["schemas"]["Spend"];
             /**
              * Status
@@ -1250,6 +1286,12 @@ export interface components {
              * @description Optional system prompt selector. Verified against recorded Control Replay calls.
              */
             control_prompt?: string | null;
+            /**
+             * Draft Pr
+             * @description True when the Teammate asks for a draft PR at the end of a `passed` Loop. The start is then refused when the pinned agent version records no commit.
+             * @default false
+             */
+            draft_pr: boolean;
             /** Evaluators */
             evaluators: components["schemas"]["Evaluator"][];
             /** Hypothesis */
