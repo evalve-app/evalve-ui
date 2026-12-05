@@ -55,7 +55,7 @@ The app is almost read-only. The only calls that change anything are sign in, si
 
 ### New Loop form (sc-684)
 
-The form selects the latest available agent version on first load and keeps the selection when a newer version appears. Approve verifies the selected ID and pins it in the handoff as `agent_version`. If the version becomes unavailable, the teammate can choose and approve a replacement with the other fields preserved. Target reliability is entered as a percentage under Advanced settings.
+The form selects the latest available agent version on first load and keeps the selection when a newer version appears. Approve verifies the selected ID and pins the backend reference `<agent ID>@<version number>` in the handoff as `agent_version`. If the version becomes unavailable, the teammate can choose and approve a replacement with the other fields preserved. Target reliability is entered as a percentage under Advanced settings.
 
 The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, a decimal rounded up to two places, which defaults to 1.00. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
 

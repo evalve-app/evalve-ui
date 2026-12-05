@@ -3,7 +3,7 @@ import { buildEvalveLoopPrompt, type LoopParameters } from "./evalveLoopHandoff"
 
 describe("buildEvalveLoopPrompt", () => {
   const parameters: LoopParameters = {
-    agent_version: "00000000-0000-4000-8000-000000000004",
+    agent_version: "00000000-0000-4000-8000-000000000004@4",
     name: "Refund policy pilot",
     hypothesis: "The agent reads the 30-day window as exclusive.",
     cohort_version_id: "00000000-0000-4000-8000-000000000001",

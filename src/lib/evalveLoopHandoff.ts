@@ -7,7 +7,7 @@
 // applies its own defaults. The coding agent finds the remaining fields.
 export type LoopParameters = {
   name: string;
-  agent_version: string; // approved Kitaru agent version ID
+  agent_version: `${string}@${number}`; // backend reference for the approved version
   hypothesis?: string;
   cohort_version_id: string;
   evaluators: { ref: string }[]; // each `name@version`

@@ -31,16 +31,16 @@ export function NewLoopPage() {
 
 function NewLoopForm({ agentId }: { agentId: string }) {
   const navigate = useNavigate();
-  const versions = useQuery({ queryKey: ["versions", agentId], queryFn: () => listAgentVersions(agentId) });
+  const versions = useQuery({ queryKey: ["versions", agentId], queryFn: () => listAgentVersions(agentId), refetchOnMount: "always" });
   const orderedVersions = useMemo(() => [...(versions.data ?? [])].sort((a, b) => b.version - a.version), [versions.data]);
-  const latestId = orderedVersions[0]?.id;
+  const latestId = versions.isFetchedAfterMount && versions.isSuccess ? orderedVersions[0]?.id : undefined;
   const [selectedId, setSelectedId] = useState("");
   useEffect(() => {
     if (latestId) setSelectedId((current) => current || latestId);
   }, [latestId]);
   const selectedVersion = orderedVersions.find((v) => v.id === selectedId);
   const versionProblem = versions.isError ? "Could not load agent versions."
-    : versions.isPending ? "Loading agent versions…"
+    : !versions.isFetchedAfterMount || versions.isPending ? "Loading agent versions…"
     : selectedId && !selectedVersion ? "The selected agent version is no longer available. Choose another version."
     : !latestId ? "This agent has no available versions." : null;
 
@@ -75,7 +75,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
-  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersionId: string; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
+  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersion: { id: string; version: number }; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
   const agentEvaluators = approved?.evaluators ?? liveEvaluators;
   const cohortOptions = approved ? [approved.cohort] : liveCohortOptions;
   // Before Approve, only the answer of the newest health call counts: the query keeps the version of an older
@@ -137,7 +137,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (change.budget !== undefined) setBudget(change.budget);
   }
 
-  const agentVersionId = approved?.agentVersionId ?? selectedVersion?.id;
+  const agentVersion = approved?.agentVersion ?? selectedVersion;
   const problems = [
     !approved && versionProblem,
     !slug && "Give the loop a name.",
@@ -145,17 +145,17 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     !cohort && "Pick a cohort.",
     selectedEvaluators.length === 0 && "Pick at least one evaluator.",
     changes.length === 0 && "Pick at least one thing that may change.",
-    rules.errors.budget,
+    ...Object.values(rules.errors),
     !backendVersion && (health.isPending ? "Reading the Evalve backend…" : "Could not reach the Evalve backend."),
   ].filter(Boolean) as string[];
-  const hasProblem = problems.length > 0 || Object.values(rules.errors).some(Boolean);
+  const hasProblem = problems.length > 0;
 
-  const prompt = agentVersionId && backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
+  const prompt = agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
       { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
       {
         name: name.trim(),
-        agent_version: agentVersionId,
+        agent_version: `${agentId}@${agentVersion.version}`,
         ...(hypothesis.trim() ? { hypothesis: hypothesis.trim() } : {}),
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
@@ -176,7 +176,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (!buttons.approve || !liveVersion || !cohort || !selectedVersion) return;
     const mine = approvalNumber.current;
     // The Loops of the viewer are not known yet: the list that the page has can be old (see `startedLoop`).
-    setApproved({ evaluators: liveEvaluators, cohort, agentVersionId: selectedVersion.id, version: liveVersion, seenIds: null, reading: true });
+    setApproved({ evaluators: liveEvaluators, cohort, agentVersion: selectedVersion, version: liveVersion, seenIds: null, reading: true });
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
@@ -192,13 +192,13 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     setApproved((current) => current && { ...current, seenIds, reading: false });
   }
   useEffect(() => {
-    if (approved && versions.isSuccess && !selectedVersion) {
+    if (approved && versions.isSuccess && !orderedVersions.some((v) => v.id === approved.agentVersion.id)) {
       approvalNumber.current += 1;
       setApproved(null);
       setApproval("edit");
       setCopyFailed(false);
     }
-  }, [approved, versions.isSuccess, selectedVersion]);
+  }, [approved, versions.isSuccess, orderedVersions]);
 
   function cancelApproval() {
     if (!buttons.cancel) return;
