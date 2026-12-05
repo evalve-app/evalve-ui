@@ -69,7 +69,11 @@ If the approved version has no recorded commit, the start with `draft_pr: true` 
 
 The Loop list shows the reliability scores of Control and the confirmed Winner from the list response. The Winner column uses the initial score. The Loop detail page keeps the initial and confirmation scores separate. A Loop that ends at a budget or Experiment limit shows Stopped.
 
-Loop detail opens in Full setup. Details shows the same settings in a compact view. Both show the fixed target. The header checks backend status when the first-change countdown expires. The Experiments table links to read-only pages for Control and each Experiment. These pages show the model, prompt, session costs and evaluator evidence.
+Loop details shows the saved settings in one compact, read-only view, including the fixed target and **Create a draft PR**. The header checks backend status when the first-change countdown expires. The Experiments table links to read-only pages for Control and each Experiment. These pages show the model, prompt, session costs and evaluator evidence.
+
+### Draft PR results (sc-682)
+
+When an opted-in Loop passes, Final results shows that it is waiting for the Loop owner's coding agent, the opened draft PR with its GitHub link, branch and commit, or the reason there is no draft PR. A failed attempt also says when the coding agent will try again. The Loop page keeps reading the backend every four seconds while visible until it receives `opened` or `not_created`. The final Confirmation Run's collection time keeps the end time and duration stable as reports arrive.
 
 ## The Loop tab
 

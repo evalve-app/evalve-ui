@@ -112,7 +112,7 @@ export type ExperimentRow = {
 export type ExperimentsView = {
   rows: ExperimentRow[]; // in number order
   legend: { state: SessionSquareState; label: string }[];
-  runLegend: { state: RunSquareState; label: string }[]; // the squares of the Run rows
+  squareLegend: { state: RunSquareState | "inconsistent"; label: string }[];
 };
 
 // What the Loop knows that each row needs.
@@ -209,8 +209,9 @@ function runSquareState(s: RunSession, evaluation: RunSession["evaluations"][str
 
 const REMOVED = "Removed after the Control Experiment";
 
-const RUN_LEGEND: ExperimentsView["runLegend"] = [
+const SQUARE_LEGEND: ExperimentsView["squareLegend"] = [
   { state: "pass", label: "Pass" },
+  { state: "inconsistent", label: "Mixed" },
   { state: "fail", label: "Fail" },
   { state: "not-counted", label: "Not counted" },
   { state: "unscored", label: "No score" },
@@ -454,7 +455,7 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   return {
     rows: experiments.map((e) => experimentRow(e, ctx)),
     legend: sessionLegend(n),
-    runLegend: RUN_LEGEND,
+    squareLegend: SQUARE_LEGEND,
   };
 }
 

@@ -24,10 +24,12 @@
     "pass rate": 1
   },
   "src/lib/loopExperiments.test.ts": {
-    "baseline session": 1
+    "baseline session": 1,
+    "mixed": 1
   },
   "src/lib/loopExperiments.ts": {
-    "baseline session": 1
+    "baseline session": 1,
+    "mixed": 1
   },
   "src/lib/loopResults.test.ts": {
     "regressed": 2,

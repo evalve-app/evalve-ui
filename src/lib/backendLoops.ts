@@ -16,6 +16,21 @@ export function loopPollInterval(statuses: LoopListItem["status"][]): number | f
   return statuses.includes("running") ? LOOP_POLL_MS : false;
 }
 
+export function passedWithDraftPr(loop: Pick<LoopDetail, "status" | "outcome" | "setup">): boolean {
+  return loop.status === "completed" && loop.outcome === "passed" && loop.setup.draft_pr === true;
+}
+
+export function loopDetailPollInterval(
+  loop: Pick<LoopDetail, "status" | "outcome" | "setup" | "draft_pr"> | undefined,
+  pollDraftPr: boolean,
+): number | false {
+  if (!loop) return false;
+  if (loop.status === "running") return LOOP_POLL_MS;
+  if (!pollDraftPr || !passedWithDraftPr(loop)) return false;
+  const state = loop.draft_pr?.state;
+  return state === "opened" || state === "not_created" ? false : LOOP_POLL_MS;
+}
+
 export function detailOutcome(loop: LoopDetail): LoopOutcome {
   const outcome = backendLoopOutcome({
     status: loop.status,
@@ -42,11 +57,13 @@ export function listItemOutcome(item: LoopListItem): LoopOutcome {
   });
 }
 
-// The time at which a backend Loop ended, for the "Ended" line of the Loop
-// page. Null while the Loop runs. The backend sets `updated_at` in the same
-// write that ends the Loop.
-export function loopEndedAt(loop: Pick<LoopDetail, "status" | "updated_at">): string | null {
-  return loop.status === "running" ? null : loop.updated_at;
+// Draft PR reports can update a completed Loop. Use the final Confirmation
+// Run's collection time for opted-in Loops that passed.
+export function loopEndedAt(loop: Pick<LoopDetail, "status" | "outcome" | "setup" | "winner" | "experiments" | "updated_at">): string | null {
+  if (loop.status === "running") return null;
+  if (!passedWithDraftPr(loop)) return loop.updated_at;
+  const winner = loop.experiments.find((experiment) => experiment.number === loop.winner?.experiment);
+  return winner?.runs.at(-1)?.collected_at ?? null;
 }
 
 // The Loop page warns when a Loop has waited this long for the coding agent.

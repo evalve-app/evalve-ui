@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail, LoopListItem } from "../api/evalve";
-import { agentWaitSince, agentWaitTooLong, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, claimedReplaysRunId, loopTaskHint, ownerLabel, spendText } from "./backendLoops";
+import { agentWaitSince, agentWaitTooLong, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, loopDetailPollInterval, claimedReplaysRunId, loopTaskHint, ownerLabel, spendText } from "./backendLoops";
 import type { SkillLoopRow } from "./loops";
 
 type BackendRunResult = LoopDetail["experiments"][number]["runs"][number]["result"];
@@ -38,11 +38,39 @@ const setup = {
   tool_policy: {},
 } as unknown as LoopDetail["setup"];
 
+const passedLoop = {
+  status: "completed",
+  outcome: "passed",
+  setup: { ...setup, draft_pr: true },
+  draft_pr: null,
+  winner: { experiment: 1, experiment_id: "e1", override: {}, change: "", mean: "0.9", confirmation_mean: "0.9" },
+  experiments: [],
+  updated_at: "2026-11-18T14:58:00Z",
+} as const satisfies Pick<LoopDetail, "status" | "outcome" | "setup" | "draft_pr" | "winner" | "experiments" | "updated_at">;
+
 describe("polling a backend Loop", () => {
   it("polls every 4 seconds while a Loop runs, and stops at an end state", () => {
     expect(loopPollInterval(["completed", "running"])).toBe(4000);
     expect(loopPollInterval(["completed", "failed", "cancelled"])).toBe(false);
     expect(loopPollInterval([])).toBe(false);
+  });
+
+  it("keeps polling the main Loop page while a report is pending or can be retried", () => {
+    expect(loopDetailPollInterval(passedLoop, true)).toBe(4000);
+    expect(loopDetailPollInterval({ ...passedLoop, draft_pr: undefined }, true)).toBe(4000);
+    expect(loopDetailPollInterval({ ...passedLoop, draft_pr: { state: "failed" } }, true)).toBe(4000);
+  });
+
+  it.each(["opened", "not_created"] as const)("stops polling after the %s report", (state) => {
+    expect(loopDetailPollInterval({ ...passedLoop, draft_pr: { state } }, true)).toBe(false);
+  });
+
+  it("limits draft PR polling to opted-in passed Loops on the main Loop page", () => {
+    expect(loopDetailPollInterval(passedLoop, false)).toBe(false);
+    expect(loopDetailPollInterval({ ...passedLoop, setup: { ...setup, draft_pr: false } }, true)).toBe(false);
+    expect(loopDetailPollInterval({ ...passedLoop, outcome: "already_passing" }, true)).toBe(false);
+    expect(loopDetailPollInterval({ ...passedLoop, status: "running", outcome: null }, false)).toBe(4000);
+    expect(loopDetailPollInterval(undefined, true)).toBe(false);
   });
 });
 
@@ -65,11 +93,24 @@ describe("the outcome of a backend Loop", () => {
 
 describe("the end time of a backend Loop", () => {
   it.each(["completed", "cancelled", "failed"] as const)("is the time of the last update for a Loop with the status %s", (status) => {
-    expect(loopEndedAt({ status, updated_at: "2026-11-18T14:58:00Z" })).toBe("2026-11-18T14:58:00Z");
+    expect(loopEndedAt({ ...passedLoop, status, outcome: null })).toBe(passedLoop.updated_at);
   });
 
   it("is null while the Loop runs", () => {
-    expect(loopEndedAt({ status: "running", updated_at: "2026-11-18T14:58:00Z" })).toBeNull();
+    expect(loopEndedAt({ ...passedLoop, status: "running", outcome: null })).toBeNull();
+  });
+
+  it("uses the Winner’s final Confirmation Run time even after a later draft PR report", () => {
+    const collected_at = "2026-11-18T14:40:00Z";
+    const experiments = [{ number: 1, runs: [{ collected_at: "2026-11-18T14:33:00Z" }, { collected_at }] }] as LoopDetail["experiments"];
+    expect(loopEndedAt({ ...passedLoop, experiments })).toBe(collected_at);
+    expect(loopEndedAt({ ...passedLoop, experiments, updated_at: "2026-11-18T15:10:00Z" })).toBe(collected_at);
+  });
+
+  it("omits the end time when the final Confirmation Run has no collection time", () => {
+    expect(loopEndedAt(passedLoop)).toBeNull();
+    const experiments = [{ number: 1, runs: [{ collected_at: "2026-11-18T14:33:00Z" }, { collected_at: null }] }] as LoopDetail["experiments"];
+    expect(loopEndedAt({ ...passedLoop, experiments })).toBeNull();
   });
 });
 
