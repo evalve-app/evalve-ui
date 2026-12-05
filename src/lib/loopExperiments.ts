@@ -418,11 +418,12 @@ function sessionLegend(n: number | null): ExperimentsView["legend"] {
   return [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }];
 }
 
-export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[]) {
+export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[], target?: string) {
   const ctx = summaryContext(n, cases);
   return {
     rows: experiments.map((experiment) => ({
-      ...experimentSummary(experiment, ctx),
+      ...experimentSummary(experiment, ctx, target),
+      confirmation: experiment.confirmation_mean == null ? null : reliabilityPercent(experiment.confirmation_mean, target),
       worse: worseSessions(experiment, ctx),
     })),
     legend: sessionLegend(n),

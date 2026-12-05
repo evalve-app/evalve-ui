@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type SyntheticEvent, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useId, useState, type SyntheticEvent, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Link, useParams } from "react-router";
 import { ChevronDown, CircleHelp, GitCompareArrows } from "lucide-react";
 import { Badge, Button, Checkbox } from "../../../design-system/components";
@@ -59,8 +59,23 @@ export function ExperimentsSection({
             <tr>
               <th aria-label="Select experiments to compare" />
               <th>Experiment</th>
-              <th><ReliabilityHelp attempts={attempts} /></th>
-              <th>Sessions</th>
+              <th>
+                <ColumnHelp label="Reliability score" helpLabel="What is Reliability score?">
+                  How likely a session is to pass {attempts === 1 ? "one attempt" : `all ${attempts} attempts`}, averaged across the sessions scored.
+                </ColumnHelp>
+              </th>
+              <th>
+                <ColumnHelp label="Sessions" helpLabel="What do the session colors mean?">
+                  <span className="session-color-key">
+                    {view.legend.map((entry) => (
+                      <span key={entry.state}>
+                        <span className={`rs-square ${entry.state}`} aria-hidden />
+                        {entry.state === "no-group" ? "Waiting for enough Runs" : entry.label}
+                      </span>
+                    ))}
+                  </span>
+                </ColumnHelp>
+              </th>
               <th>State</th>
               <th aria-label="Runs of the Experiment" />
             </tr>
@@ -86,7 +101,7 @@ export function ExperimentsSection({
                     </td>
                     <td className="rs-rate">
                       <span className={row.meanTone ? `reliability-${row.meanTone}` : undefined}>{row.mean}</span>
-                      {row.confirmation ? <div className="rs-run-detail">Confirmed <span className={row.confirmation.tone ? `reliability-${row.confirmation.tone}` : undefined}>{row.confirmation.score}</span></div> : null}
+                      {row.confirmation ? <div className="rs-run-detail">Confirmation <span className={row.confirmation.tone ? `reliability-${row.confirmation.tone}` : undefined}>{row.confirmation.score}</span></div> : null}
                       {row.rounding ? <div className="rs-run-detail reliability-rounding">{row.rounding}</div> : null}
                     </td>
                     <td>
@@ -142,24 +157,27 @@ export function ExperimentsSection({
   );
 }
 
-function ReliabilityHelp({ attempts }: { attempts: number }) {
+function ColumnHelp({ label, helpLabel, children }: { label: string; helpLabel: string; children: ReactNode }) {
   const id = useId();
-  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
+  const [position, setPosition] = useState<CSSProperties | null>(null);
   const show = (event: SyntheticEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
-    setPosition({ top: box.bottom + 4, left: Math.max(8, Math.min(box.left, window.innerWidth - 248)) });
+    const left = Math.max(8, Math.min(box.left, window.innerWidth - 248));
+    setPosition(window.innerHeight - box.bottom < 160 && box.top >= 160
+      ? { bottom: window.innerHeight - box.top + 4, left }
+      : { top: box.bottom + 4, left });
   };
   const hide = () => setPosition(null);
   return (
-    <span className="reliability-help" onMouseLeave={hide}>
-      Reliability score
-      <button type="button" className="text-button" aria-label="What is Reliability score?" aria-describedby={id}
+    <span className="loop-column-help" onMouseLeave={hide}>
+      {label}
+      <button type="button" className="text-button" aria-label={helpLabel} aria-describedby={id}
         onMouseEnter={show} onFocus={show} onClick={show} onBlur={hide}
         onKeyDown={(event) => { if (event.key === "Escape") hide(); }}>
         <CircleHelp size={14} aria-hidden />
       </button>
-      <span id={id} role="tooltip" className="ev-tooltip rs-tip reliability-tooltip" hidden={!position} style={position ?? undefined}>
-        How likely a session is to pass {attempts === 1 ? "one attempt" : `all ${attempts} attempts`}, averaged across the sessions scored.
+      <span id={id} role="tooltip" className="ev-tooltip rs-tip loop-column-tooltip" hidden={!position} style={position ?? undefined}>
+        {children}
       </span>
     </span>
   );

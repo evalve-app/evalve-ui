@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { casesWarning, cohortCases, compareExperimentSettings, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, compareExperimentSettings, compareExperimentSummaries, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -68,6 +68,20 @@ describe("settings on the backend Compare page", () => {
     expect(comparisons.map(({ prompt }) => prompt)).toEqual([
       { kind: "full", text: "Prompt 1", note: "The system prompt for Control experiment is unavailable." },
       { kind: "full", text: "Prompt 1", note: "The system prompt for Experiment 2 is unavailable." },
+    ]);
+  });
+});
+
+describe("experiment comparison scores", () => {
+  it("shows initial and confirmation percentages separately, including a missed target", () => {
+    const candidates = [
+      experiment(1, { mean: "0.97", state: "not_passed", confirmation_mean: "0.65" }),
+      experiment(2, { mean: "0.92", state: "passed", confirmation_mean: "0.89996" }),
+      experiment(3, { mean: "0.89", confirmation_mean: null }),
+    ];
+    const { rows } = compareExperimentSummaries(candidates, N, cases, "0.90");
+    expect(rows.map(({ mean, confirmation }) => [mean, confirmation])).toEqual([
+      ["97%", "65%"], ["92%", "89.996%"], ["89%", null],
     ]);
   });
 });

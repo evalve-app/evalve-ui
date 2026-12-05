@@ -459,9 +459,12 @@ h1, h2, p { margin: 0; }
 .loop-review-page .reliability-success { color: var(--text-success-text); font-weight: 600; }
 .loop-review-page .reliability-destructive { color: var(--text-destructive-text); font-weight: 600; }
 .reliability-rounding { max-width: 18ch; white-space: normal; }
-.reliability-help { position: relative; display: inline-flex; align-items: center; gap: var(--spacing-1); }
-.reliability-help button { display: inline-flex; padding: var(--spacing-1); }
-.reliability-tooltip { width: min(15rem, calc(100vw - 16px)); text-transform: none; letter-spacing: normal; box-shadow: var(--shadow-md); }
+.loop-column-help { position: relative; display: inline-flex; align-items: center; gap: var(--spacing-1); }
+.loop-column-help button { display: inline-flex; padding: var(--spacing-1); }
+.loop-column-tooltip { width: min(15rem, calc(100vw - 16px)); text-transform: none; letter-spacing: normal; box-shadow: var(--shadow-md); }
+.loop-column-tooltip:has(.session-color-key) { background: var(--surface-popover); color: var(--text-foreground); border: 1px solid var(--border-border); }
+.session-color-key { display: grid; gap: var(--spacing-1); }
+.session-color-key > span { display: flex; align-items: center; gap: var(--spacing-1-5); }
 .experiment-session-table { width: 100%; }
 .experiment-session-table th[scope="rowgroup"] { padding-top: var(--spacing-4); background: var(--surface-muted); text-align: left; text-transform: none; }
 .experiment-session-table th[scope="row"] { font-weight: 400; font-size: 13px; max-width: 320px; overflow-wrap: anywhere; text-transform: none; letter-spacing: normal; background: transparent; }
