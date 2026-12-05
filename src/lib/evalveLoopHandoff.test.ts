@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildEvalveLoopPrompt, type LoopParameters } from "./evalveLoopHandoff";
 
 describe("buildEvalveLoopPrompt", () => {
   const parameters: LoopParameters = {
-    agent_version: "00000000-0000-4000-8000-000000000004@4",
     name: "Refund policy pilot",
+    agent_version: "00000000-0000-4000-8000-000000000004@4",
     hypothesis: "The agent reads the 30-day window as exclusive.",
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
     evaluators: [{ ref: "refund_policy@3" }],
@@ -28,6 +29,30 @@ describe("buildEvalveLoopPrompt", () => {
   it("pins the approved version and requires approval for a replacement", () => {
     expect(JSON.parse(block("json")!).agent_version).toBe(parameters.agent_version);
     expect(prompt).toContain("wait for me to select and approve a replacement");
+  });
+
+  it("keeps the unchecked prompt byte-for-byte identical to the SC-684 handoff", () => {
+    // Captured with the same context and parameters at the SC-684 merge (05dbe4e).
+    const approvedHandoff = readFileSync(new URL("./__fixtures__/sc-684-loop-handoff.txt", import.meta.url), "utf8");
+    expect(prompt).toBe(approvedHandoff);
+  });
+
+  it("sends the draft PR opt-in and delegates creation and reporting to the coding agent", () => {
+    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
+    expect(JSON.parse(block("json", optedIn) ?? "null")).toEqual({ ...parameters, draft_pr: true });
+    expect(optedIn).toContain("When the Loop ends `passed`, follow the draft PR instructions returned by `evalve_loop_status`.");
+    expect(optedIn).toContain("create one draft PR in the agent repo");
+    expect(optedIn).toContain("without a new request from me, then report the result with `evalve_loop_record_draft_pr`");
+  });
+
+  it("explains the missing-commit refusal and requires an updated approved handoff before retrying", () => {
+    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
+    const refusal = optedIn.split("\n\n").find((paragraph) => paragraph.startsWith("If `evalve_loop_start` refuses"));
+    expect(refusal).toContain("the approved agent version has no recorded commit, explain that the Loop did not start");
+    expect(refusal).toContain("open New Loop again, leave Create a draft PR unchecked, and approve the updated setup");
+    expect(refusal).toContain("I can apply the winning change myself if the Loop passes. If I still want a draft PR, explain that `evalve_agent_build` can produce a candidate version");
+    expect(refusal).toContain("Even if the rebuild succeeds, wait for me to select the replacement version in New Loop and approve the updated setup.");
+    expect(refusal).toContain("Start again only with the new approved handoff.");
   });
 
   it("sends explicit Overrides and leaves the optional Control selectors to the coding agent", () => {

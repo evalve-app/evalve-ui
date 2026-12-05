@@ -62,7 +62,12 @@ export type SetupValues = {
   target: string;
   maxExperiments: string;
   budget: number; // USD
+  draftPr: boolean;
 };
+
+export function canCreateDraftPr(changes: readonly ChangeField[]): boolean {
+  return changes.includes("system_prompt");
+}
 
 export const DEFAULT_RELIABILITY_ATTEMPTS = 3;
 const DEFAULT_TARGET_PERCENT = "100";

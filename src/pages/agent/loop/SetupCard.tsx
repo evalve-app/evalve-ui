@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input } from "../../../design-system/components";
-import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, canCreateDraftPr, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { ChangeField } from "../../../lib/loops";
 
 // An item that a person can select in the editable card.
@@ -108,6 +108,8 @@ function SavedLoopSettings({ fields, targetReliability }: { fields: SetupFields;
 
 function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdit }) {
   const compatibilityId = useId();
+  const draftPrId = useId();
+  const draftPrAvailable = canCreateDraftPr(values.changes);
   const { errors } = rules;
   const compatibility = errors.compatibility ? compatibilityId : undefined;
   const attempts = rules.k === 1 ? "attempt" : "attempts";
@@ -121,6 +123,24 @@ function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdi
         <p className="setup-hint" aria-live="polite">
           {rules.maxCompleteRuns === null ? null : <>Up to <strong>{rules.maxCompleteRuns.toLocaleString("en-US")} complete Runs</strong>, including Control and any confirmation Runs.</>}
         </p>
+        <div className="setup-check">
+          <Checkbox
+            id={draftPrId}
+            checked={values.draftPr}
+            disabled={!draftPrAvailable}
+            aria-describedby={`${draftPrId}-${draftPrAvailable ? "help" : "reason"}`}
+            onCheckedChange={(draftPr) => onChange({ draftPr })}
+          />
+          <div>
+            <label className="setup-check-label" htmlFor={draftPrId}>Create a draft PR</label>{" "}
+            <span className="setup-check-help setup-problem" id={`${draftPrId}-reason`} aria-live="polite">
+              {draftPrAvailable ? null : "Allow system prompt changes to create a draft PR."}
+            </span>
+            <div className="setup-check-help" id={`${draftPrId}-help`}>
+              If the Loop passes with a prompt change, your coding agent opens a draft PR for review.
+            </div>
+          </div>
+        </div>
       </Section>
       <div className="setup-section">
         <details className="setup-advanced">
