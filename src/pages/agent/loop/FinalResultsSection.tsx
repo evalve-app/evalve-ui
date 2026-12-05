@@ -57,6 +57,16 @@ export function FinalResultsSection({ view }: { view: FinalResultsView | null })
       {view.note ? (
         <Alert variant="neutral" title={view.note.title}>
           {view.note.text}
+          {view.note.prUrl ? (
+            <a className="inline-link" href={view.note.prUrl} target="_blank" rel="noopener noreferrer">View draft PR on GitHub</a>
+          ) : null}
+          {view.note.prDetails?.length ? (
+            <dl className="final-results-pr-details">
+              {view.note.prDetails.map(({ label, value }) => (
+                <div key={label}><dt>{label}</dt><dd><code>{value}</code></dd></div>
+              ))}
+            </dl>
+          ) : null}
         </Alert>
       ) : null}
     </section>

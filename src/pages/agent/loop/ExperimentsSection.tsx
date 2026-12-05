@@ -45,8 +45,8 @@ export function ExperimentsSection({
         </Button>
       </div>
 
-      <div className="rs-legend" aria-label="The squares of a Run">
-        {view.runLegend.map((entry) => (
+      <div className="rs-legend" aria-label="Session colors">
+        {view.squareLegend.map((entry) => (
           <span key={entry.state}>
             <span className={`rs-square ${entry.state}`} aria-hidden /> {entry.label}
           </span>

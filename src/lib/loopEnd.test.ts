@@ -18,7 +18,7 @@ const loop = (over: Partial<LoopEndLoop> = {}): LoopEndLoop =>
     best_experiment: null,
     no_experiment_did_better: false,
     experiments: [experiment(0, { mean: "0.5100" }), experiment(1), experiment(2)],
-    setup: { n: 5, k: 3, target: "0.9000", max_experiments: 6 },
+    setup: { n: 5, k: 3, target: "0.9000", max_experiments: 6, draft_pr: false },
     created_at: "2026-12-03T10:00:00Z",
     updated_at: "2026-12-03T12:10:00Z",
     ...over,
@@ -44,6 +44,53 @@ describe("the Final results of a backend Loop", () => {
     expect(r.cards.map((c) => c.label)).not.toContain("Control Experiment");
     expect(r.worse).toEqual({ text: "1 session did worse than in the Control Experiment", sessions: [{ id: "s1", name: "refund-01" }] });
     expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy. Open the winning Experiment to see the change." });
+  });
+
+  const passed = (draft_pr: LoopEndLoop["draft_pr"]) => loop({
+    outcome: "passed",
+    setup: { ...loop().setup, draft_pr: true },
+    winner: { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean: "0.92", confirmation_mean: "0.90" },
+    experiments: [experiment(0), experiment(1, {
+      runs: [{ ...completeRun(1), collected_at: "2026-12-03T12:10:00Z" }],
+    })],
+    updated_at: "2026-12-03T13:10:00Z",
+    draft_pr,
+  });
+
+  it("replaces the note with the opened draft PR and keeps the Winner and Loop duration", () => {
+    const url = "https://github.com/example/agent/pull/42";
+    const branch = "evalve-loop-42";
+    const commit = "0123456789abcdef0123456789abcdef01234567";
+    const view = loopEnd(passed({ state: "opened", url, branch, commit }));
+    expect(view?.badge?.label).toBe("Completed");
+    expect(view?.line).toBe("Experiment 1 is the winner. The Loop ran for 2 h 10 min.");
+    expect(view?.note).toEqual({
+      title: "Draft PR opened", prUrl: url, prDetails: [{ label: "Branch", value: branch }, { label: "Commit", value: commit }],
+    });
+  });
+
+  it("explains why a draft PR was not created", () => {
+    const reason = "The Winner has no system prompt change.";
+    expect(loopEnd(passed({ state: "not_created", reason }))?.note).toEqual({ title: "No draft PR was created", text: reason });
+  });
+
+  it("explains why a draft PR attempt failed and when the coding agent will try again", () => {
+    expect(loopEnd(passed({ state: "failed", reason: "GitHub could not be reached." }))?.note).toEqual({
+      title: "The draft PR hasn’t been created yet",
+      text: "GitHub could not be reached. The Loop owner’s coding agent will try again the next time it checks the Loop’s status.",
+    });
+  });
+
+  it("waits for the Loop owner's coding agent when no report is stored", () => {
+    expect(loopEnd(passed(null))?.note).toEqual({
+      title: "Waiting for a draft PR result", text: "Waiting for the Loop owner’s coding agent to check status and report the draft PR result.",
+    });
+  });
+
+  it("shows no draft PR result for a different Loop outcome", () => {
+    expect(loopEnd({ ...passed(null), outcome: "already_passing" })?.note).toEqual({
+      title: "Nothing was changed in your agent", text: "The Loop only changed its own copy.",
+    });
   });
 
   it("says that the Control Experiment already met the target, with its mean and the target", () => {
