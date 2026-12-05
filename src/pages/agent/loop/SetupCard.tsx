@@ -1,7 +1,6 @@
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input } from "../../../design-system/components";
-import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, DEFAULT_TARGET, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
-import { meanText } from "../../../lib/format";
+import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { ChangeField } from "../../../lib/loops";
 
 // An item that a person can select in the editable card.
@@ -21,75 +20,64 @@ export type SetupEdit = {
   changes: SetupOption<ChangeField>[];
 };
 
-// The setup card of a loop: two columns of sections, each with its title and
-// hint above its fields.
-// - `fields`: the read-only card of the loop page. The fieldset is disabled,
-//   so no field takes an edit. The card shows at full opacity.
-// - `edit`: the editable card of the New loop page. After Approve it is locked:
-//   the fieldset is disabled, and the card shows at 50% opacity.
-export function SetupCard(props: { fields: SetupFields } | { edit: SetupEdit }) {
-  const edit = "edit" in props ? props.edit : null;
-  const fields = "fields" in props ? props.fields : null;
-  const set = edit?.onChange;
-  const toggle = <T extends string>(list: T[], id: T, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
+export function SetupCard({ fields }: { fields: SetupFields }) {
   return (
-    <fieldset className={edit?.locked ? "setup-card locked" : "setup-card"} disabled={!edit || edit.locked} aria-label="Loop setup">
+    <fieldset className="setup-card" disabled aria-label="Loop setup">
       <div className="setup-col">
         <Section title="Basics" hint="A hypothesis names the failure and its suspected cause. It is stored on every experiment. The cohort version stays the same for the full loop.">
-          <Field label="Name">
-            {edit ? (
-              <Input className="setup-input" value={edit.values.name} onChange={(e) => set?.({ name: e.target.value })} placeholder="Day-30 refunds" invalid={edit.nameTaken} />
-            ) : (
-              <Input className="setup-input" readOnly value={fields?.name} />
-            )}
-          </Field>
-          {edit ? (
-            <Field label="Hypothesis (optional)">
-              <textarea className="ev-input textarea setup-input" rows={3} value={edit.values.hypothesis} onChange={(e) => set?.({ hypothesis: e.target.value })} placeholder="The agent reads the 30-day window as exclusive and declines damaged items delivered exactly 30 days ago. Making the boundary explicit should fix them." />
-            </Field>
-          ) : (
-            // Text that wraps, not a textarea: a disabled textarea cannot scroll with the keyboard, so the card shows the full hypothesis.
-            <div className="setup-field">
-              <span className="setup-label">Hypothesis</span>
-              <p className="ev-input setup-input setup-text">{fields?.hypothesis}</p>
-            </div>
-          )}
-          <Field label="Cohort version">
-            {edit ? (
-              <select className="ev-select native-select setup-input" value={edit.values.cohortVersionId} onChange={(e) => set?.({ cohortVersionId: e.target.value })}>
-                {edit.cohortVersions.length === 0 ? <option value="">No cohorts yet</option> : null}
-                {edit.cohortVersions.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <Input className="setup-input" readOnly value={fields?.cohort} />
-            )}
-          </Field>
+          <Field label="Name"><Input className="setup-input" readOnly value={fields.name} /></Field>
+          <div className="setup-field">
+            <span className="setup-label">Hypothesis</span>
+            <p className="ev-input setup-input setup-text">{fields.hypothesis}</p>
+          </div>
+          <Field label="Cohort version"><Input className="setup-input" readOnly value={fields.cohort} /></Field>
         </Section>
         <Section title="Gating evaluators" hint="Evaluators that return pass or fail. A case passes when every gating evaluator passes it.">
-          {edit ? (
-            <>
-              <OptionList options={edit.evaluators} selected={edit.values.evaluators} onToggle={(id, on) => set?.({ evaluators: toggle(edit.values.evaluators, id, on) })} mono />
-              {edit.evaluatorsFooter}
-            </>
-          ) : (
-            <CheckList items={fields?.gatingEvaluators ?? []} mono />
-          )}
+          <CheckList items={fields.gatingEvaluators} mono />
         </Section>
       </div>
       <div className="setup-col">
         <Section title="What may change" hint="Each experiment changes exactly one of these, as an override on the same agent version.">
-          {edit ? (
-            <OptionList options={edit.changes} selected={edit.values.changes} onToggle={(id, on) => set?.({ changes: toggle(edit.values.changes, id, on) })} />
-          ) : (
-            <CheckList items={fields?.changes ?? []} />
-          )}
+          <CheckList items={fields.changes} />
         </Section>
-        {edit ? <NewLoopSettings edit={edit} /> : fields ? <SavedLoopSettings fields={fields} /> : null}
+        <SavedLoopSettings fields={fields} />
       </div>
+    </fieldset>
+  );
+}
+
+export function NewLoopSetupCard({ edit }: { edit: SetupEdit }) {
+  const { values, onChange } = edit;
+  const toggle = <T extends string>(list: T[], id: T, on: boolean) => on ? [...list, id] : list.filter((x) => x !== id);
+  return (
+    <fieldset className="setup-card new-loop-card" disabled={edit.locked} aria-label="Loop setup">
+      <Section title="What to test">
+        <Field label="Loop name">
+          <Input className="setup-input" value={values.name} onChange={(e) => onChange({ name: e.target.value })} placeholder="e.g. Shorter tutor answers" invalid={edit.nameTaken} />
+        </Field>
+        <div className="setup-field">
+          <label className="setup-label" htmlFor="loop-cohort">Cohort</label>
+          <select id="loop-cohort" className="ev-select native-select setup-input" value={values.cohortVersionId} onChange={(e) => onChange({ cohortVersionId: e.target.value })}>
+            {!edit.cohortVersions.length && <option value="">No cohorts yet</option>}
+            {edit.cohortVersions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+        </div>
+        <details className="setup-advanced">
+          <summary>Hypothesis (optional)</summary>
+          <Field label="What do you expect to improve?">
+            <textarea className="ev-input textarea setup-input" rows={2} value={values.hypothesis} onChange={(e) => onChange({ hypothesis: e.target.value })} />
+          </Field>
+        </details>
+        <div role="group" aria-label="Which evaluators decide if a session passes?">
+          <p className="setup-label">Which evaluators decide if a session passes?</p>
+          <OptionList options={edit.evaluators} selected={values.evaluators} onToggle={(id, on) => onChange({ evaluators: toggle(values.evaluators, id, on) })} />
+          {edit.evaluatorsFooter}
+        </div>
+      </Section>
+      <Section title="What can change?" hint="Each experiment changes one of the options you select.">
+        <OptionList options={edit.changes} selected={values.changes} onToggle={(id, on) => onChange({ changes: toggle(values.changes, id, on) })} />
+      </Section>
+      <NewLoopSettings edit={edit} />
     </fieldset>
   );
 }
@@ -125,36 +113,7 @@ function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdi
   const attempts = rules.k === 1 ? "attempt" : "attempts";
   return (
     <>
-      <Section title="Evaluation">
-        <dl className="setup-grid setup-rule-summary">
-          <div>
-            <dt className="setup-label">Runs per Experiment</dt>
-            <dd className="setup-rule-value">
-              {rules.n ?? ABSENT}
-              {!rules.nOverride && rules.n !== null ? <span className="setup-hint"> (Automatic)</span> : null}
-            </dd>
-            <dd className="setup-hint">Each Run replays every session in the cohort once.</dd>
-          </div>
-          <div>
-            <dt className="setup-label">Reliability</dt>
-            <dd className="setup-rule-value">{rules.k !== null ? `Across ${rules.k} ${attempts}` : ABSENT}</dd>
-            <dd className="setup-hint">How often all of those attempts at the same session would pass, averaged across the cohort.</dd>
-          </div>
-        </dl>
-        <details className="setup-advanced">
-          <summary>Advanced settings</summary>
-          <div className="setup-section">
-            <p className="setup-hint">Leave a field blank to use its default.</p>
-            <div className="setup-grid">
-              <RuleInput label="Runs per Experiment" value={values.n} placeholder={rules.defaultN === null ? "Automatic" : `${rules.defaultN} (Automatic)`} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
-              <RuleInput label="Reliability attempts" value={values.k} placeholder={`${DEFAULT_RELIABILITY_ATTEMPTS} (Default)`} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
-            </div>
-            <RuleInput label="Target" value={values.target} placeholder={`${meanText(DEFAULT_TARGET)} (Default)`} decimal onChange={(target) => onChange({ target })} error={errors.target} help="A decimal between 0 and 1, rounded up to two decimals. Set this before Control if you know what is good enough. An improvement must reach the target again on fresh Runs." />
-          </div>
-        </details>
-        <div aria-live="polite" id={compatibilityId} className="setup-hint setup-problem">{errors.compatibility}</div>
-      </Section>
-      <Section title="Stopping" hint="The Experiment limit excludes the Control Experiment. The budget is for the full Loop.">
+      <Section title="When to stop" hint="The Experiment limit excludes the Control Experiment. The budget is for the full Loop.">
         <div className="setup-grid">
           <RuleInput label="Experiment limit" value={values.maxExperiments} onChange={(maxExperiments) => onChange({ maxExperiments })} error={errors.maxExperiments} />
           <NumberField label="Loop budget" unit="USD" value={values.budget} min={0} step={0.01} onChange={(budget) => onChange({ budget })} />
@@ -163,6 +122,22 @@ function NewLoopSettings({ edit: { values, rules, onChange } }: { edit: SetupEdi
           {rules.maxCompleteRuns === null ? null : <>Up to <strong>{rules.maxCompleteRuns.toLocaleString("en-US")} complete Runs</strong>, including Control and any confirmation Runs.</>}
         </p>
       </Section>
+      <div className="setup-section">
+        <details className="setup-advanced">
+          <summary>Advanced settings</summary>
+          <div className="setup-section">
+            <p className="setup-hint">Leave a field blank to use its default.</p>
+            <div className="setup-grid">
+              <RuleInput label="Runs per Experiment" value={values.n} placeholder={rules.defaultN === null ? "Automatic" : `${rules.defaultN} (Automatic)`} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
+              <RuleInput label="Reliability attempts" value={values.k} placeholder={`${DEFAULT_RELIABILITY_ATTEMPTS} (Default)`} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
+            </div>
+            <RuleInput label="Target reliability (%)" value={values.target} placeholder="100 (default)" decimal onChange={(target) => onChange({ target })} error={errors.target} help="Enter 0 to 100. Fractional percentages round up to the next whole percent. A score that meets the target is checked again on fresh Runs." />
+          </div>
+        </details>
+        <div aria-live="polite" id={compatibilityId} className="setup-hint setup-problem">{errors.compatibility}</div>
+        <p className="setup-hint">{rules.n ?? ABSENT} Runs per Experiment · Reliability across {rules.k ?? ABSENT} {attempts}</p>
+      </div>
+
     </>
   );
 }

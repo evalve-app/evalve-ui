@@ -53,7 +53,9 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 
 The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
 
-### New Loop form (sc-621)
+### New Loop form (sc-684)
+
+The form selects the latest available agent version on first load and keeps the selection when a newer version appears. Approve verifies the selected ID and pins it in the handoff as `agent_version`. If the version becomes unavailable, the teammate can choose and approve a replacement with the other fields preserved. Target reliability is entered as a percentage under Advanced settings.
 
 The editable form previews the backend's cohort-based Runs per Experiment and reliability across three attempts. Advanced settings can override either value or set the target before Control. The handoff omits the automatic Run count and reliability settings from the start parameters and supplies the effective target, a decimal rounded up to two places, which defaults to 1.00. The Experiment limit starts at six, and the workload preview includes Control and possible confirmation Runs. Approve locks the reviewed settings for the handoff; it makes no write to the backend.
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy } from "lucide-react";
-import { getCurrentAccount, listExperiments } from "../../../api/client";
+import { getCurrentAccount, listAgentVersions, listExperiments } from "../../../api/client";
 import { getBackendVersion } from "../../../api/evalve";
 import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
@@ -13,16 +13,11 @@ import { cohortVersionText, newLoopRules, type SetupValues } from "../../../lib/
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
 import { useCohorts } from "../../../lib/useCohorts";
 import { CHANGE_FIELD_LABELS, slugify } from "../../../lib/loops";
-import { SetupCard } from "./SetupCard";
+import { NewLoopSetupCard } from "./SetupCard";
 
 // What an Experiment of a Loop on the Evalve backend can change.
 type Change = "system_prompt" | "model";
 const CHANGES: Change[] = ["system_prompt", "model"];
-const CHANGE_HELP: Record<Change, string> = {
-  system_prompt: "The instructions the agent runs with. Usually the first thing to try.",
-  model: "The coding agent chooses a model the replay worker can access.",
-};
-
 // How often the page requests the Loops of the viewer while it waits for the coding agent to start the Loop.
 const POLL_MS = 4000;
 
@@ -31,7 +26,23 @@ const POLL_MS = 4000;
 // no call that starts a Loop.
 export function NewLoopPage() {
   const { agentId = "" } = useParams();
+  return <NewLoopForm key={agentId} agentId={agentId} />;
+}
+
+function NewLoopForm({ agentId }: { agentId: string }) {
   const navigate = useNavigate();
+  const versions = useQuery({ queryKey: ["versions", agentId], queryFn: () => listAgentVersions(agentId) });
+  const orderedVersions = useMemo(() => [...(versions.data ?? [])].sort((a, b) => b.version - a.version), [versions.data]);
+  const latestId = orderedVersions[0]?.id;
+  const [selectedId, setSelectedId] = useState("");
+  useEffect(() => {
+    if (latestId) setSelectedId((current) => current || latestId);
+  }, [latestId]);
+  const selectedVersion = orderedVersions.find((v) => v.id === selectedId);
+  const versionProblem = versions.isError ? "Could not load agent versions."
+    : versions.isPending ? "Loading agent versions…"
+    : selectedId && !selectedVersion ? "The selected agent version is no longer available. Choose another version."
+    : !latestId ? "This agent has no available versions." : null;
 
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const evaluators = useQuery(evaluatorsQuery());
@@ -64,7 +75,7 @@ export function NewLoopPage() {
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
-  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
+  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersionId: string; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
   const agentEvaluators = approved?.evaluators ?? liveEvaluators;
   const cohortOptions = approved ? [approved.cohort] : liveCohortOptions;
   // Before Approve, only the answer of the newest health call counts: the query keeps the version of an older
@@ -126,7 +137,9 @@ export function NewLoopPage() {
     if (change.budget !== undefined) setBudget(change.budget);
   }
 
+  const agentVersionId = approved?.agentVersionId ?? selectedVersion?.id;
   const problems = [
+    !approved && versionProblem,
     !slug && "Give the loop a name.",
     taken && `A Loop named ${slug} is running on this agent.`,
     !cohort && "Pick a cohort.",
@@ -137,11 +150,12 @@ export function NewLoopPage() {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0 || Object.values(rules.errors).some(Boolean);
 
-  const prompt = backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
+  const prompt = agentVersionId && backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
       { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
       {
         name: name.trim(),
+        agent_version: agentVersionId,
         ...(hypothesis.trim() ? { hypothesis: hypothesis.trim() } : {}),
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
@@ -159,20 +173,33 @@ export function NewLoopPage() {
   const buttons = approveButtons(approval, { hasProblem });
   const act = (action: ApproveAction) => setApproval((state) => nextApproveState(state, action, { hasProblem }));
   async function approve() {
-    if (!buttons.approve || !liveVersion || !cohort) return;
+    if (!buttons.approve || !liveVersion || !cohort || !selectedVersion) return;
     const mine = approvalNumber.current;
     // The Loops of the viewer are not known yet: the list that the page has can be old (see `startedLoop`).
-    setApproved({ evaluators: liveEvaluators, cohort, version: liveVersion, seenIds: null, reading: !!myId });
+    setApproved({ evaluators: liveEvaluators, cohort, agentVersionId: selectedVersion.id, version: liveVersion, seenIds: null, reading: true });
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
-    if (!myId) return;
-    const fresh = await myLoops.refetch();
+    const [available, fresh] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null]);
     // Not after Cancel: that approval is gone.
     if (mine !== approvalNumber.current) return;
-    const seenIds = fresh.error || !fresh.data ? null : new Set(fresh.data.map((loop) => loop.loop_id));
+    if (available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
+      setApproved(null);
+      setApproval("edit");
+      return;
+    }
+    const seenIds = !fresh || fresh.error || !fresh.data ? null : new Set(fresh.data.map((loop) => loop.loop_id));
     setApproved((current) => current && { ...current, seenIds, reading: false });
   }
+  useEffect(() => {
+    if (approved && versions.isSuccess && !selectedVersion) {
+      approvalNumber.current += 1;
+      setApproved(null);
+      setApproval("edit");
+      setCopyFailed(false);
+    }
+  }, [approved, versions.isSuccess, selectedVersion]);
+
   function cancelApproval() {
     if (!buttons.cancel) return;
     approvalNumber.current += 1;
@@ -239,8 +266,20 @@ export function NewLoopPage() {
         <p className="detail-description">Fill in the setup, get the handoff prompt, and give it to your coding agent, which starts and runs the Loop.</p>
       </div>
 
+      <div className="new-loop-version">
+        <div className="setup-field">
+          <label className="setup-label" htmlFor="loop-agent-version">Agent version</label>
+          <select id="loop-agent-version" className="ev-select native-select setup-input" value={selectedVersion?.id ?? ""} disabled={approval !== "edit" || !latestId}
+            aria-describedby={versionProblem ? "version-status" : undefined} onChange={(e) => setSelectedId(e.target.value)}>
+            {!selectedVersion && <option value="" disabled>Choose an agent version</option>}
+            {orderedVersions.map((v) => <option key={v.id} value={v.id}>{versionLabel(v)}{v.id === latestId ? " (latest)" : ""}</option>)}
+          </select>
+        </div>
+        {versionProblem && <p id="version-status" className="setup-hint" role="status">{versionProblem}</p>}
+        {versions.isError && <button type="button" className="text-button" onClick={() => versions.refetch()}>Retry loading versions</button>}
+      </div>
       <div className="setup-shell">
-        <SetupCard
+        <NewLoopSetupCard
           edit={{
             values: setup,
             rules,
@@ -248,9 +287,9 @@ export function NewLoopPage() {
             locked: approval !== "edit",
             nameTaken: taken,
             cohortVersions: cohortOptions.map((o) => ({ id: o.id, label: o.text })),
-            evaluators: visibleEvaluators.map((e) => ({ id: e.name, label: `${e.name}@${e.latest_version}`, help: e.description ?? undefined })),
+            evaluators: visibleEvaluators.map((e) => ({ id: e.name, label: `${e.name}@${e.latest_version}` })),
             evaluatorsFooter: builtInToggle,
-            changes: CHANGES.map((f) => ({ id: f, label: CHANGE_FIELD_LABELS[f], help: CHANGE_HELP[f] })),
+            changes: CHANGES.map((f) => ({ id: f, label: CHANGE_FIELD_LABELS[f] })),
           }}
         />
         <div className="setup-footer">
@@ -271,7 +310,7 @@ export function NewLoopPage() {
             <Button variant="outline" disabled={!buttons.approve} onClick={approve}>
               Approve
             </Button>
-            <Button disabled={!buttons.getPrompt} onClick={() => act("getPrompt")}>
+            <Button disabled={!buttons.getPrompt || approved?.reading} onClick={() => act("getPrompt")}>
               Get prompt
             </Button>
           </div>

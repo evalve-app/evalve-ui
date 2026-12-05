@@ -115,7 +115,7 @@ describe("newLoopRules", () => {
   });
 
   it("updates workload for a custom Run count and Experiment limit", () => {
-    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "0.821", maxExperiments: "2" }, 20)).toMatchObject({
+    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "82.1", maxExperiments: "2" }, 20)).toMatchObject({
       defaultN: 5, n: 4, k: 2, target: "0.83", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
     });
   });
@@ -153,16 +153,16 @@ describe("cohortVersionText", () => {
 });
 
 describe("the target input", () => {
-  it.each([["0.82", "0.82"], ["0.821", "0.83"], ["0.999", "1.00"], ["0.8200001", "0.83"], [" 0.5 ", "0.50"], ["1", "1.00"], ["1.000", "1.00"], ["0", "0.00"]])("rounds %s up to the target %s", (value, target) => {
+  it.each([["82", "0.82"], ["82.1", "0.83"], ["99.9", "1.00"], ["82.00001", "0.83"], [" 50 ", "0.50"], ["100", "1.00"], ["100.000", "1.00"], ["1", "0.01"], ["0", "0.00"]])("rounds %s up to the target %s", (value, target) => {
     expect(parseTarget(value)).toEqual({ target, error: null });
   });
 
-  it.each(["1.01", "1.001", "80", "100"])("rejects %s, a value above 1", (value) => {
-    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a target between 0 and 1." });
+  it.each(["100.01", "100.001", "101"])("rejects %s, a value above 100", (value) => {
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a percentage between 0 and 100." });
   });
 
   it.each(["80%", "0.8%", "80.55%"])("rejects the percentage %s", (value) => {
-    expect(parseTarget(value)).toEqual({ target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." });
+    expect(parseTarget(value)).toEqual({ target: null, error: "Enter a percentage between 0 and 100." });
   });
 
   it.each(["", " ", "NaN", "Infinity", "1e-1", "-0.5", "0,5", "0.8.1"])("rejects invalid input %s", (value) => {

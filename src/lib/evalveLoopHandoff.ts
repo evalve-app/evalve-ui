@@ -7,6 +7,7 @@
 // applies its own defaults. The coding agent finds the remaining fields.
 export type LoopParameters = {
   name: string;
+  agent_version: string; // approved Kitaru agent version ID
   hypothesis?: string;
   cohort_version_id: string;
   evaluators: { ref: string }[]; // each `name@version`
@@ -36,7 +37,8 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
     "",
     "If `n` or `k` is absent from the JSON, leave it out of the start call so that the backend applies its default. Use the `target` exactly as supplied.",
     "",
-    "Find `tool_policy`, the `params` and `connection_id` of each evaluator, `agent_version` and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
+    "Start with the exact approved `agent_version` in the JSON. If it is unavailable, explain why and wait for me to select and approve a replacement in New Loop before starting.",
+    "Find `tool_policy`, the `params` and `connection_id` of each evaluator, and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
     modelInstructions,
     "",
     "`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.",

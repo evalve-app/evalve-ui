@@ -4,7 +4,7 @@
 // loop does not carry shows a dash, never a default value.
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
-import { hundredthsText, meanText, toHundredths } from "./format";
+import { hundredthsText, meanText } from "./format";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -65,7 +65,7 @@ export type SetupValues = {
 };
 
 export const DEFAULT_RELIABILITY_ATTEMPTS = 3;
-export const DEFAULT_TARGET = "1";
+const DEFAULT_TARGET_PERCENT = "100";
 
 // Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
 function automaticRuns(caseCount: number): number {
@@ -74,10 +74,11 @@ function automaticRuns(caseCount: number): number {
 
 // Round the target entered at creation up to whole hundredths.
 export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
-  const hundredths = toHundredths(value.trim(), "up");
-  if (hundredths == null) return { target: null, error: "Enter the target as a decimal between 0 and 1, such as 0.85." };
-  if (hundredths > 100) return { target: null, error: "Enter a target between 0 and 1." };
-  return { target: hundredthsText(hundredths), error: null };
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match) return { target: null, error: "Enter a percentage between 0 and 100." };
+  const percent = Number(match[1]) + (/[1-9]/.test(match[2] ?? "") ? 1 : 0);
+  if (percent > 100) return { target: null, error: "Enter a percentage between 0 and 100." };
+  return { target: hundredthsText(percent), error: null };
 }
 
 function positiveInteger(text: string): number | null {
@@ -91,7 +92,7 @@ export function newLoopRules(values: Pick<SetupValues, "n" | "k" | "target" | "m
   const defaultN = caseCount === null ? null : automaticRuns(caseCount);
   const n = nOverride ? positiveInteger(values.n) : defaultN;
   const k = kOverride ? positiveInteger(values.k) : DEFAULT_RELIABILITY_ATTEMPTS;
-  const target = parseTarget(values.target.trim() || DEFAULT_TARGET);
+  const target = parseTarget(values.target.trim() || DEFAULT_TARGET_PERCENT);
   const maxExperiments = positiveInteger(values.maxExperiments);
   const errors = {
     n: nOverride && n === null ? "Enter a whole number of Runs greater than zero." : null,

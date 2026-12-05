@@ -3,6 +3,7 @@ import { buildEvalveLoopPrompt, type LoopParameters } from "./evalveLoopHandoff"
 
 describe("buildEvalveLoopPrompt", () => {
   const parameters: LoopParameters = {
+    agent_version: "00000000-0000-4000-8000-000000000004",
     name: "Refund policy pilot",
     hypothesis: "The agent reads the 30-day window as exclusive.",
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
@@ -22,6 +23,11 @@ describe("buildEvalveLoopPrompt", () => {
     expect(prompt).toContain("5 Runs per Experiment, reliability across 3 attempts");
     expect(prompt).toContain("leave it out of the start call");
     for (const removed of ["required_consecutive_greens", "max_runs", "max_attempts"]) expect(prompt).not.toContain(removed);
+  });
+
+  it("pins the approved version and requires approval for a replacement", () => {
+    expect(JSON.parse(block("json")!).agent_version).toBe(parameters.agent_version);
+    expect(prompt).toContain("wait for me to select and approve a replacement");
   });
 
   it("sends explicit Overrides and leaves the optional Control selectors to the coding agent", () => {

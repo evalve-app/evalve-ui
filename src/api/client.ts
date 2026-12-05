@@ -145,11 +145,17 @@ export async function getAgent(agentId: string): Promise<Agent> {
 }
 
 export async function listAgentVersions(agentId: string): Promise<AgentVersion[]> {
-  const { data, response } = await api.GET("/api/v1/agents/{agent_id}/versions", {
-    params: { path: { agent_id: agentId }, query: { size: 50 } },
-  });
-  if (!data) throw new Error(`Could not load versions (${response.status}).`);
-  return data.items;
+  const versions: AgentVersion[] = [];
+  let cursor: string | undefined;
+  do {
+    const { data, response } = await api.GET("/api/v1/agents/{agent_id}/versions", {
+      params: { path: { agent_id: agentId }, query: { size: 50, cursor } },
+    });
+    if (!data) throw new Error(`Could not load versions (${response.status}).`);
+    versions.push(...data.items);
+    cursor = data.next_cursor ?? undefined;
+  } while (cursor);
+  return versions;
 }
 
 // One page of sessions with their evaluator verdicts (the UI-only endpoint).
