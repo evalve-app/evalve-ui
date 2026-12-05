@@ -220,10 +220,11 @@ describe("the legend of the Experiments section", () => {
   });
 });
 
-describe("the legend of the Run squares", () => {
-  it("names each square of an evaluation", () => {
-    expect(section(loop([experiment(0)])).runLegend).toEqual([
+describe("the visible session color legend", () => {
+  it("places the amber square between Pass and Fail", () => {
+    expect(section(loop([experiment(0)])).squareLegend).toEqual([
       { state: "pass", label: "Pass" },
+      { state: "inconsistent", label: "Mixed" },
       { state: "fail", label: "Fail" },
       { state: "not-counted", label: "Not counted" },
       { state: "unscored", label: "No score" },

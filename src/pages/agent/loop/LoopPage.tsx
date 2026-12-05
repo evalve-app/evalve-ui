@@ -13,13 +13,13 @@ import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopEnd } from "../../../lib/loopEnd";
 import { casesWarning, experimentsSection } from "../../../lib/loopExperiments";
 import { loopOutcomeText, type LoopOutcome } from "../../../lib/loopStatus";
-import { firstChangeWait, reliabilityTarget } from "../../../lib/loopTarget";
+import { firstChangeWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
 import { useNow } from "../../../lib/useNow";
 import { ExperimentsSection } from "./ExperimentsSection";
 import { FinalResultsSection } from "./FinalResultsSection";
 import { LoopStatus } from "./LoopStatus";
-import { SetupCard } from "./SetupCard";
+import { LoopSetupDetails } from "./SetupCard";
 import { useBackendLoopDetail, type BackendLoopDetail } from "./useBackendLoop";
 import { useCancelLoop } from "./useCancelLoop";
 import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
@@ -48,7 +48,7 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
   // True while the page asks "Cancel this Loop?".
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   // The poll of the Loop owner takes the Loop lock, which the cancel needs. No poll while the cancel is in progress.
-  const loop = useBackendLoopDetail(loopId, { pollPaused: cancel.isPending || statusCheck.busy });
+  const loop = useBackendLoopDetail(loopId, { pollPaused: cancel.isPending || statusCheck.busy, pollDraftPr: true });
   const detail = loop.loop;
   // The Experiments whose Runs show. The evidence of their Runs loads, for the links of the squares.
   const [openRuns, setOpenRuns] = useState<number[]>([]);
@@ -275,35 +275,6 @@ function CancelLoop({ confirming, busy, onAsk, onKeep, onConfirm }: { confirming
 function LoopSetupCard({ agentId, loop, detail }: { agentId: string; loop: BackendLoopDetail; detail: LoopDetail }) {
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const cohort = findSetupCohort(cohorts.data ?? [], versionsByCohort, loop.cohortVersionId);
-  const [compact, setCompact] = useState(false);
   const fields = setupFields({ slug: detail.slug, hypothesis: detail.setup.hypothesis ?? "", evalve: loop.setup, settings: null, cohort });
-  const target = reliabilityTarget(detail.setup.target);
-  const details = [
-    ["Agent version", detail.setup.agent_version ?? "—"],
-    ["Cohort", fields.cohort],
-    ["Evaluators", fields.gatingEvaluators.join(", ")],
-    ["Allowed changes", fields.changes.join(", ")],
-    ["Runs per Experiment", fields.rules?.n ?? "—"],
-    ["Reliability attempts", fields.rules?.k ?? "—"],
-    ["Target reliability", target],
-    ["Experiment limit", fields.rules?.maxExperiments ?? "—"],
-    ["Loop budget", fields.budget],
-  ];
-  return (
-    <section className="loop-setup-review" aria-label="Loop setup">
-      <div className="loop-setup-switch" role="group" aria-label="Setup view">
-        <Button size="sm" variant={compact ? "outline" : "default"} aria-pressed={!compact} onClick={() => setCompact(false)}>Full setup</Button>
-        <Button size="sm" variant={compact ? "default" : "outline"} aria-pressed={compact} onClick={() => setCompact(true)}>Details</Button>
-      </div>
-      {compact ? (
-        <div className="panel loop-setup-summary">
-          <h3 className="panel-title">Loop details</h3>
-          {detail.setup.hypothesis ? <p className="field-hint">{detail.setup.hypothesis}</p> : null}
-          <dl>
-            {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
-          </dl>
-        </div>
-      ) : <SetupCard fields={fields} targetReliability={target} />}
-    </section>
-  );
+  return <LoopSetupDetails fields={fields} setup={detail.setup} />;
 }

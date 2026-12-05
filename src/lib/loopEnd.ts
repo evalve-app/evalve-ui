@@ -4,6 +4,7 @@
 // This file only puts those numbers into words: it has no rule of its own.
 // A Skill Loop gets its Final results section from skillLoopResults.ts.
 import type { LoopDetail } from "../api/evalve";
+import { loopEndedAt, passedWithDraftPr } from "./backendLoops";
 import { formatLongDuration } from "./format";
 import { experimentName } from "./loops";
 import { reliabilityPercent, reliabilityRoundingNote, reliabilityTarget, reliabilityTone } from "./loopTarget";
@@ -19,10 +20,10 @@ export type FinalResultsView = {
   worse?: { text: string; sessions: { id: string; name: string }[] } | null;
   // Why a score below the target still met it: the backend rounds both to two decimals for the check.
   rounding?: string[];
-  note: { title: string; text: string } | null;
+  note: { title: string; text?: string; prUrl?: string; prDetails?: { label: string; value: string }[] } | null;
 };
 
-export type LoopEndLoop = Pick<LoopDetail, "status" | "outcome" | "reason" | "winner" | "best_experiment" | "no_experiment_did_better" | "experiments" | "setup" | "created_at" | "updated_at">;
+export type LoopEndLoop = Pick<LoopDetail, "status" | "outcome" | "reason" | "winner" | "best_experiment" | "no_experiment_did_better" | "experiments" | "setup" | "created_at" | "updated_at" | "draft_pr">;
 
 type Experiment = LoopEndLoop["experiments"][number];
 
@@ -69,6 +70,33 @@ function experimentsCard(loop: LoopEndLoop): FinalResultsView["cards"][number] {
   return { label: "Experiments", value: String(Math.max(loop.experiments.length - 1, 0)), sub: `after the Control Experiment · limit ${loop.setup.max_experiments}` };
 }
 
+function passedNote(loop: LoopEndLoop): FinalResultsView["note"] {
+  if (!passedWithDraftPr(loop)) {
+    return { title: NOTE_TITLE, text: loop.winner ? `${NOTE_TEXT} Open the winning Experiment to see the change.` : NOTE_TEXT };
+  }
+  const record = loop.draft_pr;
+  switch (record?.state) {
+    case "opened":
+      return {
+        title: "Draft PR opened",
+        prUrl: record.url?.startsWith("https://github.com/") ? record.url : undefined,
+        prDetails: [
+          ...(record.branch ? [{ label: "Branch", value: record.branch }] : []),
+          ...(record.commit ? [{ label: "Commit", value: record.commit }] : []),
+        ],
+      };
+    case "not_created":
+      return { title: "No draft PR was created", text: record.reason ?? undefined };
+    case "failed":
+      return {
+        title: "The draft PR hasn’t been created yet",
+        text: [record.reason, "The Loop owner’s coding agent will try again the next time it checks the Loop’s status."].filter(Boolean).join(" "),
+      };
+    default:
+      return { title: "Waiting for a draft PR result", text: "Waiting for the Loop owner’s coding agent to check status and report the draft PR result." };
+  }
+}
+
 // The Final results of a backend Loop, or null while it runs.
 // `sessionName` gives the name of a session of the cohort from its id.
 export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string = (id) => id): FinalResultsView | null {
@@ -81,7 +109,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
     return { badge: { label: status, tone: loop.status === "failed" ? "destructive" : "neutral" }, line: `The Loop did not finish. ${reason}`.trim(), cards: [], worse: null, note: null };
   }
 
-  const duration = formatLongDuration(loop.created_at, loop.updated_at);
+  const duration = formatLongDuration(loop.created_at, loopEndedAt(loop));
   const ran = duration === "—" ? "" : ` The Loop ran for ${duration}.`;
   const byNumber = (n: number) => loop.experiments.find((e) => e.number === n);
   const control = byNumber(0);
@@ -91,8 +119,9 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
   const target = loop.setup.target;
 
   if (loop.outcome === "passed") {
+    const note = passedNote(loop);
     const w = loop.winner;
-    if (!w) return { badge: PASSED, line: `An Experiment passed.${ran}`, cards: [experimentsCard(loop)], note: { title: NOTE_TITLE, text: NOTE_TEXT } };
+    if (!w) return { badge: PASSED, line: `An Experiment passed.${ran}`, cards: [experimentsCard(loop)], note };
     return {
       badge: PASSED,
       line: `${experimentName(w.experiment)} is the winner.${ran}`,
@@ -103,7 +132,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       ],
       worse: worseLine(byNumber(w.experiment), sessionName),
       rounding: roundingNotes(target, [[firstRuns, w.mean], [confirmation, w.confirmation_mean]]),
-      note: { title: NOTE_TITLE, text: `${NOTE_TEXT} Open the winning Experiment to see the change.` },
+      note,
     };
   }
 

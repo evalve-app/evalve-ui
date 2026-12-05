@@ -448,8 +448,6 @@ h1, h2, p { margin: 0; }
 .loop-list-table .exp-name { white-space: normal; overflow-wrap: anywhere; }
 .loop-list-score { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .loop-list-score span + span { margin-inline-start: var(--spacing-1); }
-.loop-setup-review { display: grid; gap: var(--spacing-3); min-width: 0; }
-.loop-setup-switch { display: flex; justify-content: flex-end; gap: var(--spacing-1); }
 .loop-setup-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: var(--spacing-4); margin-bottom: 0; }
 .loop-setup-summary dt { color: var(--text-secondary-foreground); font-size: 13px; }
 .loop-setup-summary dd { margin: var(--spacing-1) 0 0; overflow-wrap: anywhere; font-weight: 500; }
@@ -563,6 +561,9 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .final-results-worse { max-width: 72ch; margin: 0; color: var(--text-secondary-foreground); font-size: 14px; line-height: 20px; }
 .final-results-worse summary { cursor: pointer; }
 .final-results-worse ul { margin: var(--spacing-1) 0 0; padding-left: var(--spacing-6); }
+.final-results-pr-details { display: grid; gap: var(--spacing-1); margin: var(--spacing-2) 0 0; }
+.final-results-pr-details div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: var(--spacing-2); }
+.final-results-pr-details dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Loop page: Agent diff section (AgentDiffSection.tsx) */
 .agent-diff { display: flex; flex-direction: column; gap: var(--spacing-4); }

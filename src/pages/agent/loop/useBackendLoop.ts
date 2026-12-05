@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../../api/client";
 import type { LoopDetail } from "../../../api/evalve";
-import { backendSetup, detailOutcome, LOOP_POLL_MS } from "../../../lib/backendLoops";
+import { backendSetup, detailOutcome, loopDetailPollInterval } from "../../../lib/backendLoops";
 import { cohortCases } from "../../../lib/loopExperiments";
 import type { CaseInfo } from "../../../lib/loopResults";
 import type { EvalveSetup } from "../../../lib/loops";
@@ -26,17 +26,18 @@ const NO_OUTCOME: LoopOutcome = { kind: "running", title: null, idleDeadline: nu
 
 // Everything the Loop page needs for one backend Loop: what the Evalve backend
 // says about it, and the names and the order of its cases from Kitaru. While
-// the Loop runs, the page polls the backend. The status call of this page uses
+// the Loop runs, the page polls the backend. The Loop page also polls for a
+// pending draft PR report. The status call of this page uses
 // the dashboard session, so it only refreshes the Loop: it records a finished
 // Run and applies an end state, and it starts no Run. Only a Bearer credential
 // of the Loop owner (the coding agent) drives the Loop and starts the next Run (sc-484).
 // `pollPaused` stops the poll of the backend: the status call of the Loop owner
 // takes the Loop lock, which a cancel call also needs (see useCancelLoop.ts).
-export function useBackendLoopDetail(loopId: string, opts: { pollPaused?: boolean } = {}): BackendLoopDetail {
+export function useBackendLoopDetail(loopId: string, { pollPaused = false, pollDraftPr = false } = {}): BackendLoopDetail {
   const detail = useQuery({
     ...loopQuery(loopId),
-    enabled: !opts.pollPaused,
-    refetchInterval: (q) => (!opts.pollPaused && q.state.data?.status === "running" ? LOOP_POLL_MS : false),
+    enabled: !pollPaused,
+    refetchInterval: (q) => (pollPaused ? false : loopDetailPollInterval(q.state.data, pollDraftPr)),
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
   });
   const loop = detail.data ?? null;

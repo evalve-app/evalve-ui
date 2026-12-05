@@ -143,6 +143,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/{loop_id}/draft-pr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record Draft Pr
+         * @description Record the result of the Draft PR of a `passed` Loop that asked for one. Repeat safely with the same body.
+         *
+         *     The coding agent of the Loop owner makes the draft PR and reports it here. The backend checks only the
+         *     form of the report and makes no call to GitHub. Only a Bearer credential of the Loop owner can report.
+         *     A record with the state `opened` or `not_created` is final. A record with the state `failed` can be
+         *     replaced. The Loop stays `passed`. A field that is null is the same as a field
+         *     that the body does not have.
+         */
+        put: operations["record_draft_pr_evalve_v1_loops__loop_id__draft_pr_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops/{loop_id}/experiments": {
         parameters: {
             query?: never;
@@ -377,6 +403,68 @@ export interface components {
             result_status: string | null;
             /** Run Number */
             run_number: number;
+        };
+        /**
+         * DraftPrRecord
+         * @description This is the report of the coding agent of the Loop owner on the Draft PR. The backend checks only its
+         *     form, because it has no GitHub credential (ADR 0011 point 16).
+         */
+        DraftPrRecord: {
+            /**
+             * Branch
+             * @description The branch of the draft PR: `evalve-loop-<loop_id>`. Necessary for `opened`.
+             */
+            branch?: string | null;
+            /**
+             * Commit
+             * @description The commit at the head of the branch: 40 hexadecimal characters. Necessary for `opened`.
+             */
+            commit?: string | null;
+            /**
+             * Reason
+             * @description Why there is no draft PR. Necessary for `not_created` and `failed`. An `opened` record has none.
+             */
+            reason?: string | null;
+            /**
+             * State
+             * @description `opened`: the draft PR exists. `not_created`: a draft PR must not be made, for example because the Winner has no prompt change. `failed`: an error that a later try can pass. `opened` and `not_created` are final.
+             * @enum {string}
+             */
+            state: "opened" | "not_created" | "failed";
+            /**
+             * Url
+             * @description The draft PR: `https://github.com/<owner>/<repo>/pull/<number>`. Necessary for `opened`.
+             */
+            url?: string | null;
+        };
+        /** DraftPrReport */
+        DraftPrReport: {
+            /**
+             * Branch
+             * @description The branch of the draft PR: `evalve-loop-<loop_id>`. Necessary for `opened`.
+             */
+            branch?: string | null;
+            /**
+             * Commit
+             * @description The commit at the head of the branch: 40 hexadecimal characters. Necessary for `opened`.
+             */
+            commit?: string | null;
+            /**
+             * Reason
+             * @description Why there is no draft PR. Necessary for `not_created` and `failed`. An `opened` record has none.
+             */
+            reason?: string | null;
+            /**
+             * State
+             * @description `opened`: the draft PR exists. `not_created`: a draft PR must not be made, for example because the Winner has no prompt change. `failed`: an error that a later try can pass. `opened` and `not_created` are final.
+             * @enum {string}
+             */
+            state: "opened" | "not_created" | "failed";
+            /**
+             * Url
+             * @description The draft PR: `https://github.com/<owner>/<repo>/pull/<number>`. Necessary for `opened`.
+             */
+            url?: string | null;
         };
         /**
          * EvaluationEvidence
@@ -644,6 +732,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** @description The stored report on the Draft PR. Null until the coding agent of the Loop owner reports. Thus it stays null for a Loop that is not `passed` or that did not ask for a draft PR. The Loop stays `passed` for each report. */
+            draft_pr?: components["schemas"]["DraftPrRecord"] | null;
             /** Experiments */
             experiments: components["schemas"]["ExperimentSummary"][];
             /** Loop Id */
@@ -899,6 +989,8 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** @description The stored report on the Draft PR. Null until the coding agent of the Loop owner reports. Thus it stays null for a Loop that is not `passed` or that did not ask for a draft PR. The Loop stays `passed` for each report. */
+            draft_pr?: components["schemas"]["DraftPrRecord"] | null;
             /** Experiments */
             experiments: components["schemas"]["ExperimentSummary"][];
             /** Loop Id */
@@ -1737,6 +1829,86 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    record_draft_pr_evalve_v1_loops__loop_id__draft_pr_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loop_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftPrReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoopDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

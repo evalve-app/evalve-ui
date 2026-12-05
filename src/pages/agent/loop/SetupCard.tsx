@@ -1,7 +1,9 @@
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input } from "../../../design-system/components";
 import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, draftPrAvailability, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import type { LoopDetail } from "../../../api/evalve";
 import type { ChangeField } from "../../../lib/loops";
+import { reliabilityTarget } from "../../../lib/loopTarget";
 
 // An item that a person can select in the editable card.
 export type SetupOption<Id extends string = string> = { id: Id; label: string; help?: string };
@@ -20,7 +22,32 @@ export type SetupEdit = {
   changes: SetupOption<ChangeField>[];
 };
 
-export function SetupCard({ fields, targetReliability }: { fields: SetupFields; targetReliability?: string }) {
+export function LoopSetupDetails({ fields, setup }: { fields: SetupFields; setup: LoopDetail["setup"] }) {
+  const titleId = useId();
+  const details = [
+    ["Agent version", setup.agent_version ?? ABSENT],
+    ["Cohort", fields.cohort],
+    ["Evaluators", fields.gatingEvaluators.join(", ")],
+    ["Allowed changes", fields.changes.join(", ")],
+    ["Runs per Experiment", fields.rules?.n ?? ABSENT],
+    ["Reliability attempts", fields.rules?.k ?? ABSENT],
+    ["Target reliability", reliabilityTarget(setup.target)],
+    ["Experiment limit", fields.rules?.maxExperiments ?? ABSENT],
+    ["Loop budget", fields.budget],
+    ["Create a draft PR", setup.draft_pr ? "Yes" : "No"],
+  ];
+  return (
+    <section className="panel loop-setup-summary" aria-labelledby={titleId}>
+      <h3 className="panel-title" id={titleId}>Loop details</h3>
+      {setup.hypothesis ? <p className="field-hint">{setup.hypothesis}</p> : null}
+      <dl>
+        {details.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>
+    </section>
+  );
+}
+
+export function SetupCard({ fields }: { fields: SetupFields }) {
   return (
     <fieldset className="setup-card" disabled aria-label="Loop setup">
       <div className="setup-col">
@@ -40,7 +67,7 @@ export function SetupCard({ fields, targetReliability }: { fields: SetupFields; 
         <Section title="What may change" hint="Each experiment changes exactly one of these, as an override on the same agent version.">
           <CheckList items={fields.changes} />
         </Section>
-        <SavedLoopSettings fields={fields} targetReliability={targetReliability} />
+        <SavedLoopSettings fields={fields} />
       </div>
     </fieldset>
   );
@@ -82,7 +109,7 @@ export function NewLoopSetupCard({ edit }: { edit: SetupEdit }) {
   );
 }
 
-function SavedLoopSettings({ fields, targetReliability }: { fields: SetupFields; targetReliability?: string }) {
+function SavedLoopSettings({ fields }: { fields: SetupFields }) {
   return (
     <>
       <Section title="Success" hint={fields.rules ? "An Experiment that reaches the target gets a fresh set of Runs for confirmation." : "A run is green when its pass rate is 100%. The loop passes when one experiment has this number of green runs in a row."}>
@@ -90,8 +117,8 @@ function SavedLoopSettings({ fields, targetReliability }: { fields: SetupFields;
           {fields.rules ? (
             <>
               <UnitField label="Runs per Experiment" unit="Runs" value={fields.rules.n} />
-              <UnitField label={targetReliability ? "Reliability attempts" : "k"} unit="Runs" value={fields.rules.k} />
-              <UnitField label={targetReliability ? "Target reliability" : "Target"} unit="" value={targetReliability ?? fields.rules.target} />
+              <UnitField label="k" unit="Runs" value={fields.rules.k} />
+              <UnitField label="Target" unit="" value={fields.rules.target} />
             </>
           ) : <UnitField label="Consecutive green runs" unit="runs" value={fields.greenRuns} />}
         </div>
