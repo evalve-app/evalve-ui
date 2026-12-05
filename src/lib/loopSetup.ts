@@ -65,8 +65,23 @@ export type SetupValues = {
   draftPr: boolean;
 };
 
-export function canCreateDraftPr(changes: readonly ChangeField[]): boolean {
-  return changes.includes("system_prompt");
+type NewLoopChange = Exclude<ChangeField, "model_params">;
+export type LoopChangeOptions = { changes: NewLoopChange[]; draftPr: boolean };
+
+export function draftPrAvailability(changes: readonly ChangeField[], locked = false) {
+  const needsSystemPrompt = !changes.includes("system_prompt");
+  return { disabled: locked || needsSystemPrompt, needsSystemPrompt };
+}
+
+export function updateLoopChangeOptions(
+  current: LoopChangeOptions,
+  change: Partial<Pick<SetupValues, "changes" | "draftPr">>,
+  locked: boolean,
+): LoopChangeOptions {
+  if (locked) return current;
+  // Keep the selection order used by the handoff prompt.
+  const changes = change.changes?.filter((field): field is NewLoopChange => field !== "model_params") ?? current.changes;
+  return { changes, draftPr: !draftPrAvailability(changes).disabled && (change.draftPr ?? current.draftPr) };
 }
 
 export const DEFAULT_RELIABILITY_ATTEMPTS = 3;

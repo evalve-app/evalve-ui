@@ -43,6 +43,10 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
     modelInstructions,
     "",
     "`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.",
+    ...(parameters.draft_pr ? [
+      "",
+      "Before starting, check that `evalve_loop_start` accepts `draft_pr` and `evalve_loop_record_draft_pr` is available. If the Evalve MCP is installed and either is missing, stop and explain that this handoff requires an Evalve MCP version with draft PR support. Wait for compatible tools or a new approved handoff with Create a draft PR unchecked before starting.",
+    ] : []),
     "",
     "Call `evalve_loop_start` with these parameters and the values that you found. Then follow the tool descriptions: call `evalve_loop_status` each minute, and send a change with `evalve_loop_propose_experiment` when the next action is `needs_change`. When the Loop ends, report the outcome and the Winner or Best Experiment if the backend names one.",
     ...(parameters.draft_pr ? [

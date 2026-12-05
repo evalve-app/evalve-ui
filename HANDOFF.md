@@ -61,6 +61,8 @@ The editable form previews the backend's cohort-based Runs per Experiment and re
 
 **Create a draft PR** is off by default. Clearing **System prompt** clears and disables the checkbox. With the checkbox selected, the handoff includes `draft_pr: true` and tells the coding agent to follow `evalve_loop_status` when the Loop passes and report the result with `evalve_loop_record_draft_pr`. A Winner with a prompt change can get a draft PR for review. An unchecked handoff omits the field and the draft PR instructions.
 
+Before an opted-in start, the handoff asks the coding agent to check that its Evalve MCP accepts `draft_pr` and exposes `evalve_loop_record_draft_pr`. It tells the coding agent to wait for compatible tools or a new approved handoff with the option unchecked if either capability is missing.
+
 If the approved version has no recorded commit, the start with `draft_pr: true` is refused before any Run. The handoff tells the coding agent to explain the refusal. The teammate can open New Loop again, leave the option unchecked, and approve the updated setup. If the Loop passes, they can apply the winning change themselves. To keep the opt-in, a rebuild with `evalve_agent_build` can produce a candidate version. The teammate selects and approves the replacement before the coding agent starts the Loop.
 
 ### Loop results (sc-685)

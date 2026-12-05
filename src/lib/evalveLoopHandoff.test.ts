@@ -45,6 +45,15 @@ describe("buildEvalveLoopPrompt", () => {
     expect(optedIn).toContain("without a new request from me, then report the result with `evalve_loop_record_draft_pr`");
   });
 
+  it("requires a compatible MCP or a new approved handoff before an opted-in start", () => {
+    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
+    const check = "Before starting, check that `evalve_loop_start` accepts `draft_pr` and `evalve_loop_record_draft_pr` is available.";
+    expect(optedIn).toContain(check);
+    expect(optedIn.indexOf(check)).toBeLessThan(optedIn.indexOf("Call `evalve_loop_start` with these parameters"));
+    expect(optedIn).toContain("If the Evalve MCP is installed and either is missing, stop");
+    expect(optedIn).toContain("Wait for compatible tools or a new approved handoff with Create a draft PR unchecked before starting.");
+  });
+
   it("explains the missing-commit refusal and requires an updated approved handoff before retrying", () => {
     const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
     const refusal = optedIn.split("\n\n").find((paragraph) => paragraph.startsWith("If `evalve_loop_start` refuses"));
