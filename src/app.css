@@ -118,7 +118,11 @@ h1, h2, p { margin: 0; }
 .toolbar-left, .toolbar-right { display: flex; align-items: center; gap: var(--spacing-2); }
 .native-select { width: auto; min-width: 150px; appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
 
-/* Data tables */
+/* Tables */
+:is(.data-table, .results-table, .lap-grid) thead th {
+  background: var(--surface-table-header);
+  color: var(--text-secondary-foreground);
+}
 .table-card { overflow-x: auto; border: 1px solid var(--border-border); border-radius: var(--radius-lg); background: var(--surface-card); }
 .data-table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 .data-table th { position: sticky; top: 0; padding: var(--spacing-2-5) var(--spacing-4); background: var(--surface-card); border-bottom: 1px solid var(--border-border); color: var(--text-muted-foreground); font: 500 12px/16px var(--font-sans); text-align: left; white-space: nowrap; }
@@ -271,7 +275,7 @@ h1, h2, p { margin: 0; }
 .case-grid.single .case-col { grid-template-rows: 20px 16px; }
 .change-note { margin: 0; color: var(--text-muted-foreground); font-size: 13px; line-height: 20px; }
 .cell { width: 22px; height: 20px; border-radius: 3px; }
-.cell.pass { background: var(--tint-success-30); }
+.cell.pass { background: var(--result-pass); }
 .cell.fail { background: var(--status-destructive); }
 .case-num { color: var(--text-muted-foreground); font: 400 10px/16px var(--font-mono); }
 
@@ -345,7 +349,7 @@ h1, h2, p { margin: 0; }
 .lap-grid th.lg-case { padding: 0 1px var(--spacing-2); text-align: center; font: 400 10px/16px var(--font-mono); }
 .lap-grid td.lg-case { padding: 3px 1px; text-align: center; }
 .lap-grid .lg-case .cell { display: inline-block; width: 20px; height: 20px; vertical-align: middle; }
-.cell.flaky { background: var(--status-warning); }
+.cell.flaky { background: var(--result-mixed); }
 .cell.none { background: var(--surface-muted); }
 .cell-hit { display: inline-flex; padding: 2px; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; vertical-align: middle; }
 .cell-hit:hover { box-shadow: 0 0 0 1px var(--border-ring); }
@@ -425,22 +429,6 @@ h1, h2, p { margin: 0; }
 }
 
 /* Loop setup, status and session evidence. */
-/* Higher contrast from the approved Loop mockup. */
-.loop-contrast {
-  --surface-background: var(--loop-background);
-  --text-muted-foreground: var(--loop-muted-foreground);
-  --border-border: var(--loop-border);
-  --border-input: var(--loop-input-border);
-}
-.loop-contrast .agent-body { background: var(--surface-background); }
-.loop-contrast :is(.data-table, .results-table) thead th {
-  background: var(--loop-table-header);
-  color: var(--text-secondary-foreground);
-}
-.loop-contrast .rs-square.pass { background: var(--loop-session-pass); }
-.loop-contrast .rs-square.inconsistent { background: var(--loop-session-inconsistent); }
-.loop-contrast .rs-square.not-counted { box-shadow: inset 0 0 0 1px var(--loop-session-not-counted-border); }
-
 .loop-review-page .detail-title { overflow-wrap: anywhere; }
 .loop-review-page .detail-title-block { min-width: 0; }
 .loop-list-table { overflow-x: auto; }
@@ -498,12 +486,10 @@ h1, h2, p { margin: 0; }
 .rs-tip[hidden] { display: none; }
 .rs-squares { display: flex; flex-wrap: wrap; gap: var(--spacing-0-5); max-width: 340px; }
 .rs-square { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: calc(var(--radius-sm) / 2); background: var(--surface-muted); }
-.rs-square.pass { background: var(--tint-success-30); }
-.rs-square.mixed { background: var(--status-warning); }
+.rs-square.pass { background: var(--result-pass); }
+.rs-square.mixed, .rs-square.inconsistent { background: var(--result-mixed); }
 .rs-square.fail { background: var(--status-destructive); }
-/* A backend Loop: the group of a session in an Experiment (see "Consistent pass" in GLOSSARY.md). */
-.rs-square.inconsistent { background: var(--status-warning); }
-.rs-square.not-counted { background: var(--surface-muted); }
+.rs-square.not-counted { background: var(--surface-muted); box-shadow: inset 0 0 0 1px var(--result-not-counted-border); }
 .rs-square.no-group { background: transparent; box-shadow: inset 0 0 0 1px var(--border-border); }
 a.rs-square:hover { box-shadow: 0 0 0 1px var(--border-ring); }
 a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }

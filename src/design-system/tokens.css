@@ -1,15 +1,11 @@
 /* evalve: generated from tokens.json by scripts/build-tokens.mjs. Do not edit by hand. */
 :root {
-  --loop-background: #f2f5f9;
-  --loop-muted-foreground: #45566b;
-  --loop-border: #d3dce6;
-  --loop-input-border: #c5d0dd;
-  --loop-table-header: #e9eef5;
-  --loop-session-pass: #27806a;
-  --loop-session-inconsistent: #d47a12;
-  --loop-session-not-counted-border: #8592a3;
-  --surface-background: #f8fafc;
+  --result-pass: #27806a;
+  --result-mixed: #d47a12;
+  --result-not-counted-border: #8592a3;
+  --surface-background: #f2f5f9;
   --surface-card: #ffffff;
+  --surface-table-header: #e9eef5;
   --surface-popover: #ffffff;
   --surface-secondary: #f1f5f9;
   --surface-muted: #f1f5f9;
@@ -18,7 +14,7 @@
   --surface-sidebar-accent: #e2e8f0;
   --surface-white: #ffffff;
   --text-foreground: #0f172a;
-  --text-muted-foreground: #5a6a80;
+  --text-muted-foreground: #45566b;
   --text-secondary-foreground: #334155;
   --text-primary-foreground: #ffffff;
   --text-primary-text: #2448c7;
@@ -28,8 +24,8 @@
   --text-info-text: #155e75;
   --text-accent-teal-text: #0f766e;
   --text-archived-text: #475569;
-  --border-border: #e2e8f0;
-  --border-input: #e2e8f0;
+  --border-border: #d3dce6;
+  --border-input: #c5d0dd;
   --border-ring: #2f5bea;
   --border-sidebar: #e2e8f0;
   --brand-primary: #2f5bea;
@@ -102,16 +98,12 @@
 }
 
 [data-theme="dark"] {
-  --loop-background: #0b1220;
-  --loop-muted-foreground: #94a3b8;
-  --loop-border: #273449;
-  --loop-input-border: #334155;
-  --loop-table-header: #1e293b;
-  --loop-session-pass: #5cc6aa;
-  --loop-session-inconsistent: #facc15;
-  --loop-session-not-counted-border: #64748b;
+  --result-pass: #5cc6aa;
+  --result-mixed: #facc15;
+  --result-not-counted-border: #64748b;
   --surface-background: #0b1220;
   --surface-card: #0f172a;
+  --surface-table-header: #1e293b;
   --surface-popover: #131c31;
   --surface-secondary: #1e293b;
   --surface-muted: #1e293b;
@@ -131,7 +123,7 @@
   --text-accent-teal-text: #5eead4;
   --text-archived-text: #cbd5e1;
   --border-border: #273449;
-  --border-input: #273449;
+  --border-input: #334155;
   --border-ring: #7fa2ff;
   --border-sidebar: #1e293b;
   --brand-primary: #7fa2ff;
