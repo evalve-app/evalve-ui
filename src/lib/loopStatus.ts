@@ -2,11 +2,10 @@
 // calculates no Loop status. For a backend Loop, `backendLoopOutcome` puts the
 // words of the Evalve backend into the words of the UI. A Skill Loop gets its
 // outcome from `skillLoopOutcome` in loops.ts.
-import type { components } from "../api/evalve-schema";
+import type { LoopDetail, LoopListItem } from "../api/evalve";
 import { CONTROL_PASSED_DETAIL, passedTitle } from "./loops";
 
-type LoopDetail = components["schemas"]["LoopDetail"];
-type NextAction = NonNullable<components["schemas"]["LoopListItem"]["next_action"]>;
+type NextAction = NonNullable<LoopListItem["next_action"]>;
 
 // `title` is the outcome text next to the badge. Null: the badge shows alone.
 export type LoopOutcome =

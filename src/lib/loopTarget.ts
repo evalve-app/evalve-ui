@@ -69,7 +69,7 @@ export function reliabilityPercent(score: string | null | undefined, target?: st
   return percentText(precise);
 }
 
-export function loopTarget(setup: { effective_target?: string | null; target?: string | null }): string | undefined {
+export function loopTarget(setup: Pick<LoopDetail["setup"], "effective_target" | "target">): string | undefined {
   return setup.effective_target ?? setup.target ?? undefined;
 }
 

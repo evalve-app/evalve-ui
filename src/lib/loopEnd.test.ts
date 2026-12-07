@@ -108,10 +108,9 @@ describe("the Final results of a backend Loop", () => {
   });
 
   it("displays the effective target for a relative Loop that is already passing", () => {
-    const setup = { n: 5, k: 3, target: null, effective_target: "1.00", max_experiments: 6 };
     const r = loopEnd(loop({
       outcome: "already_passing",
-      setup: setup as unknown as LoopEndLoop["setup"],
+      setup: { ...loop().setup, target: null, effective_target: "1.00" },
       experiments: [experiment(0, { mean: "1.0" })],
     }))!;
     expect(r.cards[1]).toEqual({
