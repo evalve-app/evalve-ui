@@ -7,7 +7,7 @@ import type { LoopDetail } from "../api/evalve";
 import { loopEndedAt, passedWithDraftPr } from "./backendLoops";
 import { formatLongDuration } from "./format";
 import { experimentName } from "./loops";
-import { reliabilityPercent, reliabilityRoundingNote, reliabilityTarget, reliabilityTone } from "./loopTarget";
+import { loopTarget, reliabilityPercent, reliabilityRoundingNote, reliabilityTarget, reliabilityTone } from "./loopTarget";
 import { loopStatusLabel, type LoopOutcome } from "./loopStatus";
 
 // What the Final results section shows. The Final results of a Skill Loop fit it.
@@ -47,7 +47,7 @@ const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
 
 // The rounding notes of the means that met the target, each with its card label.
-function roundingNotes(target: string, means: [label: string, mean: string | null | undefined][]): string[] {
+function roundingNotes(target: string | undefined, means: [label: string, mean: string | null | undefined][]): string[] {
   return means.flatMap(([label, mean]) => {
     const note = reliabilityRoundingNote(mean, target);
     return note ? [means.length > 1 ? `${label}: ${note}` : note] : [];
@@ -116,7 +116,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
   const n = loop.setup.n;
   const firstRuns = "Winner score";
   const confirmation = "Confirmation score";
-  const target = loop.setup.target;
+  const target = loopTarget(loop.setup);
 
   if (loop.outcome === "passed") {
     const note = passedNote(loop);
@@ -143,7 +143,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       line: `The Control Experiment already met the target.${ran}`,
       cards: [
         { label: CONTROL, value: reliabilityPercent(controlMean, target), sub: n == null ? "Reliability score" : runCount(n), tone: "success" },
-        { label: "Target", value: reliabilityTarget(target), tone: "success", sub: "set when the Loop started" },
+        { label: "Target", value: reliabilityTarget(target), tone: "success", sub: loop.setup.target == null ? "based on Control" : "set when the Loop started" },
       ],
       rounding: roundingNotes(target, [[CONTROL, controlMean]]),
       note: { title: NOTE_TITLE, text: NOTE_TEXT },

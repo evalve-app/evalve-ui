@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { boundedRequest, completeRuns, controlExperiment, deadlinePassed, evaluatorVerdict, firstChangeWait, reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTarget, timeLeft } from "./loopTarget";
+import { boundedRequest, completeRuns, controlExperiment, deadlinePassed, evaluatorVerdict, firstChangeWait, loopTarget, reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTarget, timeLeft } from "./loopTarget";
 
 const DEADLINE = "2026-12-04T12:00:00Z";
 const firstChange = { experiment: 1, idle_deadline: DEADLINE } as LoopDetail["needs"];
@@ -28,6 +28,8 @@ describe("reliability percentages", () => {
     expect(reliabilityPercent("0.79996", "0.80")).toBe("79.996%");
     expect(reliabilityPercent("0.99996")).toBe("99.996%");
     expect(reliabilityTarget("0.8005")).toBe("80.05%");
+    expect(reliabilityTarget(loopTarget({ target: null, effective_target: null }))).toBe("—");
+    expect(reliabilityTarget(loopTarget({ target: "0.8" }))).toBe("80%");
   });
 });
 

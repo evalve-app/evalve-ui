@@ -107,6 +107,17 @@ describe("the Final results of a backend Loop", () => {
     expect(r.line).not.toMatch(/winner/i);
   });
 
+  it("displays the effective target for a relative Loop that is already passing", () => {
+    const r = loopEnd(loop({
+      outcome: "already_passing",
+      setup: { ...loop().setup, target: null, effective_target: "1.00" },
+      experiments: [experiment(0, { mean: "1.0" })],
+    }))!;
+    expect(r.cards[1]).toEqual({
+      label: "Target", value: "100%", tone: "success", sub: "based on Control",
+    });
+  });
+
   it("shows the actual Control mean of 0.996 against the default target, and explains the rounding", () => {
     const winner = { experiment: 0, experiment_id: "exp-0", override: {}, change: "", mean: "0.996", confirmation_mean: null };
     const r = loopEnd(loop({ outcome: "already_passing", winner, setup: { n: 5, k: 3, target: "1.0", max_experiments: 6 } as LoopEndLoop["setup"], experiments: [experiment(0, { mean: "0.996" })] }))!;

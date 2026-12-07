@@ -3,7 +3,7 @@ import { Checkbox, Input } from "../../../design-system/components";
 import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, draftPrAvailability, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { LoopDetail } from "../../../api/evalve";
 import type { ChangeField } from "../../../lib/loops";
-import { reliabilityTarget } from "../../../lib/loopTarget";
+import { loopTarget, reliabilityTarget } from "../../../lib/loopTarget";
 
 // An item that a person can select in the editable card.
 export type SetupOption<Id extends string = string> = { id: Id; label: string; help?: string };
@@ -31,7 +31,7 @@ export function LoopSetupDetails({ fields, setup }: { fields: SetupFields; setup
     ["Allowed changes", fields.changes.join(", ")],
     ["Runs per Experiment", fields.rules?.n ?? ABSENT],
     ["Reliability attempts", fields.rules?.k ?? ABSENT],
-    ["Target reliability", reliabilityTarget(setup.target)],
+    ["Target reliability", reliabilityTarget(loopTarget(setup))],
     ["Experiment limit", fields.rules?.maxExperiments ?? ABSENT],
     ["Loop budget", fields.budget],
     ["Create a draft PR", setup.draft_pr ? "Yes" : "No"],

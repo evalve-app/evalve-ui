@@ -10,7 +10,16 @@ import { backendVersion } from "../lib/newLoop";
 export const evalve = createClient<paths>({ baseUrl: "", credentials: "same-origin", fetch: signInGate.fetch });
 
 export type LoopListItem = components["schemas"]["LoopListItem"];
-export type LoopDetail = components["schemas"]["LoopDetail"];
+type GeneratedLoopDetail = components["schemas"]["LoopDetail"];
+
+// Older releases supply only an absolute target. Relative Loops can have no
+// target until Control is scored.
+export type LoopDetail = Omit<GeneratedLoopDetail, "setup"> & {
+  setup: Omit<GeneratedLoopDetail["setup"], "target"> & {
+    target?: string | null;
+    effective_target?: string | null;
+  };
+};
 export type RunDetail = components["schemas"]["RunDetail"];
 type LoopStatus = LoopListItem["status"];
 

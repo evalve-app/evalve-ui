@@ -6,7 +6,7 @@ import type { LoopDetail, LoopListItem } from "../api/evalve";
 import { formatCost } from "./format";
 import type { EvalveSetup, SkillLoopRow } from "./loops";
 import { backendLoopOutcome, type LoopOutcome } from "./loopStatus";
-import { FIRST_CHANGE_TEXT, firstChangeWait, reliabilityPercent } from "./loopTarget";
+import { FIRST_CHANGE_TEXT, firstChangeWait, loopTarget, reliabilityPercent } from "./loopTarget";
 
 // The Loop page and the list poll at this interval while a Loop is running.
 export const LOOP_POLL_MS = 4000;
@@ -151,7 +151,7 @@ export function backendSetup(setup: LoopDetail["setup"]): EvalveSetup {
     maxAttempts: null,
     n: setup.n ?? null,
     k: setup.k,
-    target: setup.target,
+    target: loopTarget(setup) ?? null,
     maxExperiments: setup.max_experiments,
     budgetUsd: setup.budget_usd,
   };
