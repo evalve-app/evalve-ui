@@ -5,6 +5,8 @@
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
 import { hundredthsText, meanText } from "./format";
+import { reliabilityTarget } from "./loopTarget";
+import type { LoopDetail } from "../api/evalve";
 
 // What the card shows for a field that the loop does not carry.
 export const ABSENT = "—";
@@ -57,9 +59,11 @@ export type SetupValues = {
   cohortVersionId: string;
   evaluators: string[]; // the names of the gating evaluators
   changes: ChangeField[];
-  n: string;
-  k: string;
-  target: string;
+  rigor: Rigor;
+  n: string; // blank: from the Rigor
+  k: string; // blank: from the Rigor
+  improvement: string; // the Improvement over Control in percent. Blank: the backend's 50
+  target: string; // the absolute Target in percent. Blank: the Target follows the Improvement over Control
   maxExperiments: string;
   budget: number; // USD
   draftPr: boolean;
@@ -84,12 +88,19 @@ export function updateLoopChangeOptions(
   return { changes, draftPr: !draftPrAvailability(changes).disabled && (change.draftPr ?? current.draftPr) };
 }
 
-export const DEFAULT_RELIABILITY_ATTEMPTS = 3;
-const DEFAULT_TARGET_PERCENT = "100";
+export type Rigor = "low" | "medium" | "high";
+export const RIGOR_LABELS: Record<Rigor, string> = { low: "Low", medium: "Medium", high: "High" };
 
-// Preview the backend's preflight default (sc-609). A blank override is omitted from the start call.
-function automaticRuns(caseCount: number): number {
-  return caseCount < 10 ? 10 : caseCount <= 50 ? 5 : 3;
+// A copy of the backend's `rigor_runs` (evalve-backend, src/evalve_backend/loop_rules.py): the n and k that
+// preflight gives a Loop of this Rigor and cohort size. Keep the two tables the same.
+export function rigorRuns(rigor: Rigor, caseCount: number): { n: number; k: number } {
+  const presets: Record<Rigor, [number, number]> = caseCount < 10
+    ? { low: [3, 1], medium: [5, 2], high: [10, 3] }
+    : caseCount <= 50
+      ? { low: [2, 1], medium: [4, 2], high: [6, 3] }
+      : { low: [2, 1], medium: [3, 2], high: [5, 3] };
+  const [n, k] = presets[rigor];
+  return { n, k };
 }
 
 // Round the target entered at creation up to whole hundredths.
@@ -106,29 +117,93 @@ function positiveInteger(text: string): number | null {
   return /^\d+$/.test(text.trim()) && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-export function newLoopRules(values: Pick<SetupValues, "n" | "k" | "target" | "maxExperiments" | "budget">, caseCount: number | null) {
+// The Improvement over Control that the backend applies when the start call has neither it nor a Target.
+const DEFAULT_IMPROVEMENT = "0.5";
+
+// A percent from 1 to 100 as a share of 1, with no float: "33.3" gives "0.333" and "100" gives "1".
+function parseImprovement(value: string): string | null {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!match || Number(match[0]) < 1 || Number(match[0]) > 100) return null;
+  const whole = match[1].padStart(3, "0");
+  const units = whole.slice(0, -2).replace(/^0+(?=\d)/, "");
+  const fraction = (whole.slice(-2) + (match[2] ?? "")).replace(/0+$/, "");
+  return fraction ? `${units}.${fraction}` : units;
+}
+
+export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "improvement" | "target" | "maxExperiments" | "budget">, caseCount: number | null) {
   const nOverride = values.n.trim() !== "";
   const kOverride = values.k.trim() !== "";
-  const defaultN = caseCount === null ? null : automaticRuns(caseCount);
-  const n = nOverride ? positiveInteger(values.n) : defaultN;
-  const k = kOverride ? positiveInteger(values.k) : DEFAULT_RELIABILITY_ATTEMPTS;
-  const target = parseTarget(values.target.trim() || DEFAULT_TARGET_PERCENT);
+  const fromRigor = caseCount === null ? null : rigorRuns(values.rigor, caseCount);
+  const n = nOverride ? positiveInteger(values.n) : fromRigor?.n ?? null;
+  const k = kOverride ? positiveInteger(values.k) : fromRigor?.k ?? null;
+  const improvementGiven = values.improvement.trim() !== "";
+  const targetGiven = values.target.trim() !== "";
+  const improvement = improvementGiven ? parseImprovement(values.improvement) : null;
+  const target = targetGiven ? parseTarget(values.target) : { target: null, error: null };
   const maxExperiments = positiveInteger(values.maxExperiments);
   const errors = {
     n: nOverride && n === null ? "Enter a whole number of Runs greater than zero." : null,
-    k: k === null ? "Enter a whole number of reliability attempts greater than zero." : null,
+    k: kOverride && k === null ? "Enter a whole number of reliability attempts greater than zero." : null,
     compatibility: n !== null && k !== null && n < k
       ? `Choose at least ${k} Runs per Experiment, or lower the number of reliability attempts.`
       : null,
+    improvement: improvementGiven && improvement === null ? "Enter an Improvement over Control from 1 to 100." : null,
     target: target.error,
+    targetChoice: improvementGiven && targetGiven ? "Give an Improvement over Control or an absolute Target, not both." : null,
     maxExperiments: maxExperiments === null ? "Enter an Experiment limit of at least 1, as a whole number." : null,
     budget: !Number.isFinite(values.budget) || values.budget <= 0 ? "Enter a Loop budget above 0 USD." : null,
   };
   const maxCompleteRuns = n === null || maxExperiments === null ? null : BigInt(n) * (1n + 2n * BigInt(maxExperiments));
-  return { defaultN, n, k, nOverride, kOverride, target: target.target, maxExperiments, maxCompleteRuns, errors };
+  return {
+    rigorN: fromRigor?.n ?? null,
+    rigorK: fromRigor?.k ?? null,
+    n,
+    k,
+    nOverride,
+    kOverride,
+    target: target.target, // the absolute Target, or null when the Target follows the Improvement over Control
+    improvement, // the Improvement over Control that the Teammate entered, as a share of 1
+    improvementShare: targetGiven ? null : improvementGiven ? improvement : DEFAULT_IMPROVEMENT, // the one the Loop will use
+    maxExperiments,
+    maxCompleteRuns,
+    errors,
+  };
 }
 
 export type NewLoopRules = ReturnType<typeof newLoopRules>;
+
+// The line under the Rigor cards: "4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's gap to 100%".
+// A Target that is not valid yet has no part: its field shows the error.
+export function rulesSummary(rules: NewLoopRules): string {
+  const target = rules.target !== null ? `target ${reliabilityTarget(rules.target)}`
+    : rules.improvementShare !== null ? `close ${reliabilityTarget(rules.improvementShare)} of Control's gap to 100%`
+    : null;
+  return [
+    `${rules.n ?? ABSENT} Runs per Experiment`,
+    `reliability across ${rules.k ?? ABSENT} ${rules.k === 1 ? "attempt" : "attempts"}`,
+    ...(target ? [target] : []),
+  ].join(" · ");
+}
+
+// "Medium · 5 Runs · k 2" for a started Loop, with a note for each of n and k that differs from the Rigor table.
+// - `caseCount`: the size of the cohort version. Null while it loads: the text then has no note.
+// Null for a Loop stored before the Rigor: its n and k show alone.
+export function savedRigorText(setup: Pick<LoopDetail["setup"], "rigor" | "n" | "k">, caseCount: number | null): string | null {
+  if (!setup.rigor) return null;
+  const n = setup.n ?? null;
+  const preset = caseCount === null ? null : rigorRuns(setup.rigor, caseCount);
+  const byHand = preset ? [n !== null && n !== preset.n && "Runs", setup.k !== preset.k && "k"].filter(Boolean) : [];
+  const note = byHand.length ? ` (${byHand.join(" and ")} set by hand)` : "";
+  return `${RIGOR_LABELS[setup.rigor]} · ${n ?? ABSENT} Runs · k ${setup.k}${note}`;
+}
+
+// The Target of a started Loop: absolute, or relative to the Control Experiment and then known only after it.
+export function savedTargetText(setup: Pick<LoopDetail["setup"], "target" | "improvement_over_control" | "effective_target">): string {
+  if (setup.target != null) return `${reliabilityTarget(setup.target)} (absolute)`;
+  if (setup.improvement_over_control == null) return ABSENT;
+  const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the gap`;
+  return setup.effective_target == null ? `${rule}, set after the Control Experiment` : `${reliabilityTarget(setup.effective_target)} (${rule})`;
+}
 
 const list = (items: string[] | null | undefined): string[] => (items?.length ? items : [ABSENT]);
 

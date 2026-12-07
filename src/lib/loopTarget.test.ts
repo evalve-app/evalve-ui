@@ -29,7 +29,7 @@ describe("reliability percentages", () => {
     expect(reliabilityPercent("0.99996")).toBe("99.996%");
     expect(reliabilityTarget("0.8005")).toBe("80.05%");
     expect(reliabilityTarget(loopTarget({ target: null, effective_target: null }))).toBe("—");
-    expect(reliabilityTarget(loopTarget({ target: "0.8" }))).toBe("80%");
+    expect(reliabilityTarget(loopTarget({ target: "0.8", effective_target: null }))).toBe("80%");
   });
 });
 

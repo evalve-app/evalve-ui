@@ -1,9 +1,8 @@
 import { useId, type ReactNode } from "react";
-import { Checkbox, Input } from "../../../design-system/components";
-import { ABSENT, DEFAULT_RELIABILITY_ATTEMPTS, draftPrAvailability, type NewLoopRules, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { Checkbox, Input, RadioCardGroup } from "../../../design-system/components";
+import { ABSENT, draftPrAvailability, RIGOR_LABELS, rulesSummary, savedRigorText, savedTargetText, type NewLoopRules, type Rigor, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { LoopDetail } from "../../../api/evalve";
 import type { ChangeField } from "../../../lib/loops";
-import { loopTarget, reliabilityTarget } from "../../../lib/loopTarget";
 
 // An item that a person can select in the editable card.
 export type SetupOption<Id extends string = string> = { id: Id; label: string; help?: string };
@@ -22,16 +21,21 @@ export type SetupEdit = {
   changes: SetupOption<ChangeField>[];
 };
 
-export function LoopSetupDetails({ fields, setup }: { fields: SetupFields; setup: LoopDetail["setup"] }) {
+// - `caseCount`: the size of the cohort version, to tell an n or k set by hand. Null while the cohort loads.
+export function LoopSetupDetails({ fields, setup, caseCount }: { fields: SetupFields; setup: LoopDetail["setup"]; caseCount: number | null }) {
   const titleId = useId();
+  const rigor = savedRigorText(setup, caseCount);
   const details = [
     ["Agent version", setup.agent_version ?? ABSENT],
     ["Cohort", fields.cohort],
     ["Evaluators", fields.gatingEvaluators.join(", ")],
     ["Allowed changes", fields.changes.join(", ")],
-    ["Runs per Experiment", fields.rules?.n ?? ABSENT],
-    ["Reliability attempts", fields.rules?.k ?? ABSENT],
-    ["Target reliability", reliabilityTarget(loopTarget(setup))],
+    // A Loop stored before the Rigor shows its n and k alone.
+    ...(rigor ? [["Rigor", rigor]] : [
+      ["Runs per Experiment", fields.rules?.n ?? ABSENT],
+      ["Reliability attempts", fields.rules?.k ?? ABSENT],
+    ]),
+    ["Target", savedTargetText(setup)],
     ["Experiment limit", fields.rules?.maxExperiments ?? ABSENT],
     ["Loop budget", fields.budget],
     ["Create a draft PR", setup.draft_pr ? "Yes" : "No"],
@@ -133,15 +137,27 @@ function SavedLoopSettings({ fields }: { fields: SetupFields }) {
   );
 }
 
+const RIGOR_OPTIONS: { id: Rigor; label: string; description: string; badge?: string }[] = [
+  { id: "low", label: RIGOR_LABELS.low, description: "Faster validation with less evaluation effort" },
+  { id: "medium", label: RIGOR_LABELS.medium, description: "Balance evaluation cost and reliability", badge: "Recommended" },
+  { id: "high", label: RIGOR_LABELS.high, description: "More rigorous validation before accepting a change" },
+];
+
 function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: SetupEdit }) {
   const compatibilityId = useId();
+  const targetChoiceId = useId();
   const draftPrId = useId();
   const draftPr = draftPrAvailability(values.changes, locked);
   const { errors } = rules;
   const compatibility = errors.compatibility ? compatibilityId : undefined;
-  const attempts = rules.k === 1 ? "attempt" : "attempts";
+  const targetChoice = errors.targetChoice ? targetChoiceId : undefined;
+  const fromRigor = (value: number | null) => value === null ? "From Rigor" : `${value} (from Rigor)`;
   return (
     <>
+      <Section title="Success criteria" hint="An Experiment passes when its mean pass^k reaches the Target. Rigor sets how much evidence each Experiment gets.">
+        <RadioCardGroup legend="Rigor" name="loop-rigor" options={RIGOR_OPTIONS} value={values.rigor} disabled={locked} onValueChange={(rigor) => onChange({ rigor })} />
+        <p className="setup-hint" aria-live="polite">{rulesSummary(rules)}</p>
+      </Section>
       <Section title="When to stop" hint="The Experiment limit excludes the Control Experiment. The budget is for the full Loop.">
         <div className="setup-grid">
           <RuleInput label="Experiment limit" value={values.maxExperiments} onChange={(maxExperiments) => onChange({ maxExperiments })} error={errors.maxExperiments} />
@@ -175,14 +191,17 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
           <div className="setup-section">
             <p className="setup-hint">Leave a field blank to use its default.</p>
             <div className="setup-grid">
-              <RuleInput label="Runs per Experiment" value={values.n} placeholder={rules.defaultN === null ? "Automatic" : `${rules.defaultN} (Automatic)`} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
-              <RuleInput label="Reliability attempts" value={values.k} placeholder={`${DEFAULT_RELIABILITY_ATTEMPTS} (Default)`} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
+              <RuleInput label="Runs per Experiment" value={values.n} placeholder={fromRigor(rules.rigorN)} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
+              <RuleInput label="Reliability attempts" value={values.k} placeholder={fromRigor(rules.rigorK)} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
             </div>
-            <RuleInput label="Target reliability (%)" value={values.target} placeholder="100 (default)" decimal onChange={(target) => onChange({ target })} error={errors.target} help="Enter 0 to 100. Fractional percentages round up to the next whole percent. A score that meets the target is checked again on fresh Runs." />
+            <div className="setup-grid">
+              <RuleInput label="Improvement over Control (% of the gap)" value={values.improvement} placeholder="50" decimal onChange={(improvement) => onChange({ improvement })} error={errors.improvement} relatedErrorId={targetChoice} />
+              <RuleInput label="Absolute target (%)" value={values.target} decimal onChange={(target) => onChange({ target })} error={errors.target} relatedErrorId={targetChoice} help="Overrides the Improvement over Control. A fractional percentage rounds up to the next whole percent." />
+            </div>
           </div>
         </details>
         <div aria-live="polite" id={compatibilityId} className="setup-hint setup-problem">{errors.compatibility}</div>
-        <p className="setup-hint">{rules.n ?? ABSENT} Runs per Experiment · Reliability across {rules.k ?? ABSENT} {attempts}</p>
+        <div aria-live="polite" id={targetChoiceId} className="setup-hint setup-problem">{errors.targetChoice}</div>
       </div>
 
     </>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cohortVersionText, draftPrAvailability, findSetupCohort, newLoopRules, parseTarget, setupFields, updateLoopChangeOptions, type LoopChangeOptions } from "./loopSetup";
+import { cohortVersionText, draftPrAvailability, findSetupCohort, newLoopRules, parseTarget, rigorRuns, rulesSummary, savedRigorText, savedTargetText, setupFields, updateLoopChangeOptions, type LoopChangeOptions } from "./loopSetup";
 import { parseEvalveLoop, parseSettings } from "./loops";
 
 const cohort = { name: "Refund requests", version: "v3", caseCount: 23 };
@@ -136,33 +136,77 @@ describe("findSetupCohort", () => {
   });
 });
 
+describe("rigorRuns", () => {
+  // The backend's table (`rigor_runs` in evalve-backend's loop_rules.py).
+  it.each([
+    [5, "low", 3, 1], [5, "medium", 5, 2], [5, "high", 10, 3],
+    [30, "low", 2, 1], [30, "medium", 4, 2], [30, "high", 6, 3],
+    [80, "low", 2, 1], [80, "medium", 3, 2], [80, "high", 5, 3],
+  ] as const)("gives a cohort of %i cases at %s Rigor %i Runs and k %i", (caseCount, rigor, n, k) => {
+    expect(rigorRuns(rigor, caseCount)).toEqual({ n, k });
+  });
+
+  it.each([[9, 5], [10, 4], [50, 4], [51, 3]])("puts the boundary of %i cases in the right row", (caseCount, n) => {
+    expect(rigorRuns("medium", caseCount).n).toBe(n);
+  });
+});
+
 describe("newLoopRules", () => {
-  const defaults = { n: "", k: "", target: "", maxExperiments: "6", budget: 5 };
+  const defaults = { rigor: "medium" as const, n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
+  const problems = (rules: ReturnType<typeof newLoopRules>) => Object.values(rules.errors).filter(Boolean);
 
-  it.each([[2, 10, 130n], [9, 10, 130n], [10, 5, 65n], [50, 5, 65n], [51, 3, 39n]])("previews automatic Runs for a cohort with %i cases", (caseCount, n, maxCompleteRuns) => {
-    const rules = newLoopRules(defaults, caseCount);
-    expect(rules).toMatchObject({ n, k: 3, target: "1.00", maxExperiments: 6, maxCompleteRuns, nOverride: false, kOverride: false });
-    expect(Object.values(rules.errors).filter(Boolean)).toEqual([]);
+  it.each([["low", 2, 1, 26n], ["medium", 4, 2, 52n], ["high", 6, 3, 78n]] as const)("takes n and k from %s Rigor", (rigor, n, k, maxCompleteRuns) => {
+    const rules = newLoopRules({ ...defaults, rigor }, 20);
+    expect(rules).toMatchObject({ rigorN: n, rigorK: k, n, k, nOverride: false, kOverride: false, maxExperiments: 6, maxCompleteRuns });
+    expect(problems(rules)).toEqual([]);
   });
 
-  it("updates workload for a custom Run count and Experiment limit", () => {
-    expect(newLoopRules({ ...defaults, n: "4", k: "2", target: "82.1", maxExperiments: "2" }, 20)).toMatchObject({
-      defaultN: 5, n: 4, k: 2, target: "0.83", maxExperiments: 2, maxCompleteRuns: 20n, nOverride: true, kOverride: true,
+  it("asks an Experiment to close half of the Control Experiment's shortfall when the Teammate gives no Target", () => {
+    expect(newLoopRules(defaults, 20)).toMatchObject({ target: null, improvement: null, improvementShare: "0.5" });
+  });
+
+  it("keeps the n and k that the Teammate overrides, and previews the Rigor values beside them", () => {
+    expect(newLoopRules({ ...defaults, n: "7", k: "1" }, 20)).toMatchObject({ rigorN: 4, rigorK: 2, n: 7, k: 1, nOverride: true, kOverride: true, maxCompleteRuns: 91n });
+    expect(newLoopRules({ ...defaults, rigor: "high", k: "4" }, 20)).toMatchObject({ n: 6, k: 4, nOverride: false, kOverride: true });
+  });
+
+  it("refuses a k above n, even one that comes from a change of Rigor or cohort", () => {
+    const message = "Choose at least 3 Runs per Experiment, or lower the number of reliability attempts.";
+    expect(newLoopRules({ ...defaults, n: "1" }, 20).errors.compatibility).toBe("Choose at least 2 Runs per Experiment, or lower the number of reliability attempts.");
+    expect(newLoopRules({ ...defaults, k: "3" }, 80)).toMatchObject({ n: 3, k: 3, errors: { compatibility: null } });
+    expect(newLoopRules({ ...defaults, rigor: "low", k: "3" }, 80)).toMatchObject({ n: 2, k: 3, errors: { compatibility: message } });
+    expect(newLoopRules({ ...defaults, rigor: "low", k: "3", n: "3" }, 80).errors.compatibility).toBeNull();
+  });
+
+  it.each([["1", "0.01"], ["50", "0.5"], ["33.3", "0.333"], [" 75 ", "0.75"], ["100", "1"]])("takes an Improvement over Control of %s percent as the share %s", (improvement, share) => {
+    const rules = newLoopRules({ ...defaults, improvement }, 20);
+    expect(rules).toMatchObject({ improvement: share, improvementShare: share, target: null });
+    expect(problems(rules)).toEqual([]);
+  });
+
+  it.each(["0", "0.5", "100.1", "101", "-5", "50%", "abc"])("refuses an Improvement over Control of %s", (improvement) => {
+    expect(newLoopRules({ ...defaults, improvement }, 20)).toMatchObject({
+      improvement: null, errors: { improvement: "Enter an Improvement over Control from 1 to 100." },
     });
   });
 
-  it("lets the Teammate resolve a mismatch, even if it comes from switching cohorts", () => {
-    expect(newLoopRules({ ...defaults, n: "2" }, 20).errors.compatibility).toBe("Choose at least 3 Runs per Experiment, or lower the number of reliability attempts.");
-    const customK = { ...defaults, k: "4" };
-    expect(newLoopRules(customK, 50).errors.compatibility).toBeNull();
-    expect(newLoopRules(customK, 51)).toMatchObject({
-      n: 3, k: 4, errors: { compatibility: "Choose at least 4 Runs per Experiment, or lower the number of reliability attempts." },
-    });
-    expect(newLoopRules({ ...customK, n: "4" }, 51).errors.compatibility).toBeNull();
+  it("has no Improvement over Control to use while the one entered is not valid", () => {
+    expect(newLoopRules({ ...defaults, improvement: "0" }, 20)).toMatchObject({ improvement: null, improvementShare: null });
+  });
+
+  it("uses an absolute Target in place of the rule", () => {
+    expect(newLoopRules({ ...defaults, target: "82.1" }, 20)).toMatchObject({ target: "0.83", improvement: null, improvementShare: null });
+  });
+
+  it("refuses an Improvement over Control and an absolute Target together", () => {
+    const rules = newLoopRules({ ...defaults, improvement: "40", target: "90" }, 20);
+    expect(rules.errors.targetChoice).toBe("Give an Improvement over Control or an absolute Target, not both.");
+    expect(problems(rules)).toHaveLength(1);
   });
 
   it("does not assume a Run count before choosing a cohort or a limit", () => {
-    expect(newLoopRules(defaults, null)).toMatchObject({ n: null, maxCompleteRuns: null });
+    expect(newLoopRules(defaults, null)).toMatchObject({ rigorN: null, rigorK: null, n: null, k: null, maxCompleteRuns: null });
+    expect(problems(newLoopRules(defaults, null))).toEqual([]);
     expect(newLoopRules({ ...defaults, maxExperiments: "" }, 20)).toMatchObject({
       maxExperiments: null, maxCompleteRuns: null, errors: { maxExperiments: expect.any(String) },
     });
@@ -173,6 +217,59 @@ describe("newLoopRules", () => {
       n: null, k: null, target: null,
       errors: { n: expect.any(String), k: expect.any(String), target: expect.any(String), budget: "Enter a Loop budget above 0 USD." },
     });
+  });
+});
+
+describe("rulesSummary", () => {
+  const values = { rigor: "medium" as const, n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
+
+  it("states the Runs, the k and the Improvement over Control that the Loop will use", () => {
+    expect(rulesSummary(newLoopRules(values, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's gap to 100%");
+    expect(rulesSummary(newLoopRules({ ...values, rigor: "low", improvement: "25" }, 20))).toBe("2 Runs per Experiment · reliability across 1 attempt · close 25% of Control's gap to 100%");
+  });
+
+  it("states an absolute Target in place of the Improvement over Control", () => {
+    expect(rulesSummary(newLoopRules({ ...values, target: "82.1" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · target 83%");
+  });
+
+  it("shows a dash for a value that is not known yet or not valid", () => {
+    expect(rulesSummary(newLoopRules(values, null))).toBe("— Runs per Experiment · reliability across — attempts · close 50% of Control's gap to 100%");
+    expect(rulesSummary(newLoopRules({ ...values, improvement: "0" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts");
+    expect(rulesSummary(newLoopRules({ ...values, target: "80%" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts");
+  });
+});
+
+describe("the rules of a started Loop", () => {
+  it("names the Rigor with the n and k that the Loop uses", () => {
+    expect(savedRigorText({ rigor: "medium", n: 5, k: 2 }, 5)).toBe("Medium · 5 Runs · k 2");
+    expect(savedRigorText({ rigor: "low", n: 2, k: 1 }, 80)).toBe("Low · 2 Runs · k 1");
+  });
+
+  it("says which of n and k the Teammate set by hand", () => {
+    expect(savedRigorText({ rigor: "medium", n: 7, k: 2 }, 5)).toBe("Medium · 7 Runs · k 2 (Runs set by hand)");
+    expect(savedRigorText({ rigor: "high", n: 10, k: 1 }, 5)).toBe("High · 10 Runs · k 1 (k set by hand)");
+    expect(savedRigorText({ rigor: "high", n: 4, k: 4 }, 5)).toBe("High · 4 Runs · k 4 (Runs and k set by hand)");
+  });
+
+  it("makes no claim about a hand-set value while the cohort size is unknown", () => {
+    expect(savedRigorText({ rigor: "medium", n: 7, k: 2 }, null)).toBe("Medium · 7 Runs · k 2");
+  });
+
+  it("has no Rigor for a Loop stored before the Rigor", () => {
+    expect(savedRigorText({ n: 5, k: 3 }, 5)).toBeNull();
+    expect(savedRigorText({ rigor: null, n: 5, k: 3 }, 5)).toBeNull();
+  });
+
+  it("describes a Target relative to the Control Experiment before and after the Control Experiment is scored", () => {
+    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: null })).toBe("Control + 50% of the gap, set after the Control Experiment");
+    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: "0.81" })).toBe("81% (Control + 50% of the gap)");
+    expect(savedTargetText({ improvement_over_control: "0.333", effective_target: "0.7334" })).toBe("73.34% (Control + 33.3% of the gap)");
+  });
+
+  it("describes an absolute Target, and the Target of a Loop stored before the Rigor", () => {
+    expect(savedTargetText({ target: "0.9", improvement_over_control: null, effective_target: "0.9" })).toBe("90% (absolute)");
+    expect(savedTargetText({ target: "1.0", effective_target: "1.0" })).toBe("100% (absolute)");
+    expect(savedTargetText({ target: null, effective_target: null })).toBe("—");
   });
 });
 
