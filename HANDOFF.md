@@ -21,7 +21,7 @@ npm run dev
 
 Open http://localhost:5173 and sign in with your Kitaru account. The dev server forwards `/api` to the team Kitaru server (`https://34-196-198-190.sslip.io`). To point at another server, copy `.env.example` to `.env`.
 
-Useful checks: `npm test` (Vitest unit tests), `npm run typecheck` and `npm run build`.
+Useful checks: `npm test` (Vitest unit tests, and Testing Library tests for design-system components), `npm run typecheck` and `npm run build`.
 
 ## Deployment is not part of this handoff
 
