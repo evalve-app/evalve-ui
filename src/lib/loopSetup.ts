@@ -121,9 +121,13 @@ function positiveInteger(text: string): number | null {
 const DEFAULT_IMPROVEMENT = "0.5";
 
 // A percent from 1 to 100 as a share of 1, with no float: "33.3" gives "0.333" and "100" gives "1".
+// The bounds compare the digits, so a value just above 100 cannot round into range.
 function parseImprovement(value: string): string | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
-  if (!match || Number(match[0]) < 1 || Number(match[0]) > 100) return null;
+  if (!match) return null;
+  const percent = BigInt(match[1]);
+  const hasFraction = /[1-9]/.test(match[2] ?? "");
+  if (percent < 1n || percent > 100n || (percent === 100n && hasFraction)) return null;
   const whole = match[1].padStart(3, "0");
   const units = whole.slice(0, -2).replace(/^0+(?=\d)/, "");
   const fraction = (whole.slice(-2) + (match[2] ?? "")).replace(/0+$/, "");

@@ -29,6 +29,15 @@ describe("buildEvalveLoopPrompt", () => {
     for (const removed of ["required_consecutive_greens", "max_runs", "max_attempts"]) expect(prompt).not.toContain(removed);
   });
 
+  it("stops before the start when the installed Evalve MCP cannot send the Rigor", () => {
+    const check = "Before starting, check that `evalve_loop_start` accepts `rigor` and `improvement_over_control`.";
+    expect(prompt).toContain(check);
+    expect(prompt.indexOf(check)).toBeLessThan(prompt.indexOf("Call `evalve_loop_start` with these parameters"));
+    expect(prompt).toContain("If either is missing, stop and explain that this handoff requires an Evalve MCP version with Rigor support.");
+    expect(prompt).toContain("Do not start the Loop without `rigor`, and do not send `n`, `k` or `target` in its place.");
+    expect(prompt).toContain("Tell me to run the two commands at the end of this prompt to update the Evalve MCP, then start you again.");
+  });
+
   it("pins the approved version and requires approval for a replacement", () => {
     expect(JSON.parse(block("json")!).agent_version).toBe(parameters.agent_version);
     expect(prompt).toContain("wait for me to select and approve a replacement");

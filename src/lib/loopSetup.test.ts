@@ -178,13 +178,13 @@ describe("newLoopRules", () => {
     expect(newLoopRules({ ...defaults, rigor: "low", k: "3", n: "3" }, 80).errors.compatibility).toBeNull();
   });
 
-  it.each([["1", "0.01"], ["50", "0.5"], ["33.3", "0.333"], [" 75 ", "0.75"], ["100", "1"]])("takes an Improvement over Control of %s percent as the share %s", (improvement, share) => {
+  it.each([["1", "0.01"], ["50", "0.5"], ["33.3", "0.333"], [" 75 ", "0.75"], ["100", "1"], ["100.000", "1"], ["1.000000000000000001", "0.01000000000000000001"]])("takes an Improvement over Control of %s percent as the share %s", (improvement, share) => {
     const rules = newLoopRules({ ...defaults, improvement }, 20);
     expect(rules).toMatchObject({ improvementEntered: share, effectiveImprovement: share, target: null });
     expect(problems(rules)).toEqual([]);
   });
 
-  it.each(["0", "0.5", "100.1", "101", "-5", "50%", "abc"])("refuses an Improvement over Control of %s", (improvement) => {
+  it.each(["0", "0.5", "0.99999999999999999", "100.1", "100.000000000000001", "101", "-5", "50%", "abc"])("refuses an Improvement over Control of %s", (improvement) => {
     expect(newLoopRules({ ...defaults, improvement }, 20)).toMatchObject({
       improvementEntered: null, errors: { improvement: "Enter an Improvement over Control from 1 to 100." },
     });
