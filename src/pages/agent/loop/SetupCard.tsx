@@ -138,9 +138,9 @@ function SavedLoopSettings({ fields }: { fields: SetupFields }) {
 }
 
 const RIGOR_OPTIONS: { id: Rigor; label: string; description: string; badge?: string }[] = [
-  { id: "low", label: RIGOR_LABELS.low, description: "Faster validation with less evaluation effort" },
-  { id: "medium", label: RIGOR_LABELS.medium, description: "Balance evaluation cost and reliability", badge: "Recommended" },
-  { id: "high", label: RIGOR_LABELS.high, description: "More rigorous validation before accepting a change" },
+  { id: "low", label: RIGOR_LABELS.low, description: "Fewer Runs, faster results" },
+  { id: "medium", label: RIGOR_LABELS.medium, description: "Balance cost and reliability", badge: "Recommended" },
+  { id: "high", label: RIGOR_LABELS.high, description: "More evidence before accepting a change" },
 ];
 
 function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: SetupEdit }) {
@@ -154,7 +154,7 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
   const fromRigor = (value: number | null) => value === null ? "From Rigor" : `${value} (from Rigor)`;
   return (
     <>
-      <Section title="Success criteria" hint="An Experiment passes when its mean pass^k reaches the Target. Rigor sets how much evidence each Experiment gets.">
+      <Section title="When an Experiment passes" hint="An Experiment passes when its mean pass^k reaches the Target. Rigor sets how much evidence each Experiment gets.">
         <RadioCardGroup legend="Rigor" name="loop-rigor" options={RIGOR_OPTIONS} value={values.rigor} disabled={locked} onValueChange={(rigor) => onChange({ rigor })} />
         <p className="setup-hint" aria-live="polite">{rulesSummary(rules)}</p>
       </Section>
@@ -195,7 +195,7 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
               <RuleInput label="Reliability attempts" value={values.k} placeholder={fromRigor(rules.rigorK)} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
             </div>
             <div className="setup-grid">
-              <RuleInput label="Improvement over Control (% of the gap)" value={values.improvement} placeholder="50" decimal onChange={(improvement) => onChange({ improvement })} error={errors.improvement} relatedErrorId={targetChoice} />
+              <RuleInput label="Improvement over Control (% of the shortfall)" value={values.improvement} placeholder="50" decimal onChange={(improvement) => onChange({ improvement })} error={errors.improvement} relatedErrorId={targetChoice} />
               <RuleInput label="Absolute target (%)" value={values.target} decimal onChange={(target) => onChange({ target })} error={errors.target} relatedErrorId={targetChoice} help="Overrides the Improvement over Control. A fractional percentage rounds up to the next whole percent." />
             </div>
           </div>

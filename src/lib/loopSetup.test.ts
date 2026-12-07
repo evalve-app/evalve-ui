@@ -224,8 +224,8 @@ describe("rulesSummary", () => {
   const values = { rigor: "medium" as const, n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
 
   it("states the Runs, the k and the Improvement over Control that the Loop will use", () => {
-    expect(rulesSummary(newLoopRules(values, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's gap to 100%");
-    expect(rulesSummary(newLoopRules({ ...values, rigor: "low", improvement: "25" }, 20))).toBe("2 Runs per Experiment · reliability across 1 attempt · close 25% of Control's gap to 100%");
+    expect(rulesSummary(newLoopRules(values, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's shortfall from 100%");
+    expect(rulesSummary(newLoopRules({ ...values, rigor: "low", improvement: "25" }, 20))).toBe("2 Runs per Experiment · reliability across 1 attempt · close 25% of Control's shortfall from 100%");
   });
 
   it("states an absolute Target in place of the Improvement over Control", () => {
@@ -233,7 +233,7 @@ describe("rulesSummary", () => {
   });
 
   it("shows a dash for a value that is not known yet or not valid", () => {
-    expect(rulesSummary(newLoopRules(values, null))).toBe("— Runs per Experiment · reliability across — attempts · close 50% of Control's gap to 100%");
+    expect(rulesSummary(newLoopRules(values, null))).toBe("— Runs per Experiment · reliability across — attempts · close 50% of Control's shortfall from 100%");
     expect(rulesSummary(newLoopRules({ ...values, improvement: "0" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts");
     expect(rulesSummary(newLoopRules({ ...values, target: "80%" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts");
   });
@@ -261,9 +261,9 @@ describe("the rules of a started Loop", () => {
   });
 
   it("describes a Target relative to the Control Experiment before and after the Control Experiment is scored", () => {
-    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: null })).toBe("Control + 50% of the gap, set after the Control Experiment");
-    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: "0.81" })).toBe("81% (Control + 50% of the gap)");
-    expect(savedTargetText({ improvement_over_control: "0.333", effective_target: "0.7334" })).toBe("73.34% (Control + 33.3% of the gap)");
+    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: null })).toBe("Control + 50% of the shortfall, set after the Control Experiment");
+    expect(savedTargetText({ improvement_over_control: "0.5", effective_target: "0.81" })).toBe("81% (Control + 50% of the shortfall)");
+    expect(savedTargetText({ improvement_over_control: "0.333", effective_target: "0.7334" })).toBe("73.34% (Control + 33.3% of the shortfall)");
   });
 
   it("describes an absolute Target, and the Target of a Loop stored before the Rigor", () => {

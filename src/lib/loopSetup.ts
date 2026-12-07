@@ -173,11 +173,11 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
 
 export type NewLoopRules = ReturnType<typeof newLoopRules>;
 
-// The line under the Rigor cards: "4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's gap to 100%".
+// The line under the Rigor cards: "4 Runs per Experiment · reliability across 2 attempts · close 50% of Control's shortfall from 100%".
 // A Target that is not valid yet has no part: its field shows the error.
 export function rulesSummary(rules: NewLoopRules): string {
   const target = rules.target !== null ? `target ${reliabilityTarget(rules.target)}`
-    : rules.effectiveImprovement !== null ? `close ${reliabilityTarget(rules.effectiveImprovement)} of Control's gap to 100%`
+    : rules.effectiveImprovement !== null ? `close ${reliabilityTarget(rules.effectiveImprovement)} of Control's shortfall from 100%`
     : null;
   return [
     `${rules.n ?? ABSENT} Runs per Experiment`,
@@ -203,7 +203,7 @@ export function savedTargetText(setup: Pick<LoopDetail["setup"], "target" | "imp
   if (setup.target != null) return `${reliabilityTarget(setup.target)} (absolute)`;
   // Neither rule is stored: show the Target that the backend compares with, if any.
   if (setup.improvement_over_control == null) return setup.effective_target == null ? ABSENT : reliabilityTarget(setup.effective_target);
-  const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the gap`;
+  const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the shortfall`;
   return setup.effective_target == null ? `${rule}, set after the Control Experiment` : `${reliabilityTarget(setup.effective_target)} (${rule})`;
 }
 
