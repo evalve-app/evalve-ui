@@ -69,8 +69,12 @@ export function reliabilityPercent(score: string | null | undefined, target?: st
   return percentText(precise);
 }
 
-export function reliabilityTarget(target: string): string {
-  return percentText(target);
+export function loopTarget(setup: { effective_target?: string | null; target?: string | null }): string | undefined {
+  return setup.effective_target ?? setup.target ?? undefined;
+}
+
+export function reliabilityTarget(target: string | undefined): string {
+  return target == null ? "—" : percentText(target);
 }
 
 export function reliabilityTone(score: string | null, control: string | null, metTarget: boolean): "success" | "destructive" | undefined {
@@ -79,8 +83,8 @@ export function reliabilityTone(score: string | null, control: string | null, me
   if (control != null && compareDecimal(score, control) < 0) return "destructive";
 }
 
-export function reliabilityRoundingNote(score: string | null | undefined, target: string): string | null {
-  if (score == null || compareDecimal(score, target) >= 0 || !reachesAfterRounding(score, target)) return null;
+export function reliabilityRoundingNote(score: string | null | undefined, target: string | undefined): string | null {
+  if (score == null || target == null || compareDecimal(score, target) >= 0 || !reachesAfterRounding(score, target)) return null;
   return `Met the target after rounding to ${percentText(roundHalfUp(target, 2))} for the target check.`;
 }
 

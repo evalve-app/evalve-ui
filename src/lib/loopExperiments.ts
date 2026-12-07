@@ -7,7 +7,7 @@
 import type { LoopDetail, RunDetail } from "../api/evalve";
 import { cachedPromptDiff, type PromptDiff } from "./diff";
 import { formatCost } from "./format";
-import { reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTone } from "./loopTarget";
+import { loopTarget, reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTone } from "./loopTarget";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
 import { runCount } from "./loopEnd";
@@ -379,19 +379,20 @@ function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | 
 // One Experiment row.
 function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
   const { outcome, winner, setup } = ctx.loop;
+  const target = loopTarget(setup);
   const controlMean = ctx.experiment(0)?.mean ?? null;
   const controlPassed = e.number === 0 && outcome === "already_passing";
-  const qualifiedBeforeStop = e.state === "incomplete" && e.mean != null && reachesAfterRounding(e.mean, setup.target);
+  const qualifiedBeforeStop = e.state === "incomplete" && e.mean != null && target != null && reachesAfterRounding(e.mean, target);
   const initialQualified = controlPassed || qualifiedBeforeStop || e.state === "confirming" || e.state === "passed" || e.state === "not_passed";
   const won = outcome === "passed" && winner?.experiment === e.number;
   return {
-    ...experimentSummary(e, ctx, setup.target),
+    ...experimentSummary(e, ctx, target),
     meanTone: reliabilityTone(e.mean, controlMean, initialQualified),
     confirmation: e.confirmation_mean == null ? null : {
-      score: reliabilityPercent(e.confirmation_mean, setup.target),
+      score: reliabilityPercent(e.confirmation_mean, target),
       tone: reliabilityTone(e.confirmation_mean, controlMean, won),
     },
-    rounding: initialQualified ? reliabilityRoundingNote(e.mean, setup.target) : null,
+    rounding: initialQualified ? reliabilityRoundingNote(e.mean, target) : null,
     base: baseText(e),
     change: e.number === 0 ? lapSummary(null, 0) : e.change,
     badge: controlPassed ? { label: "Control passed", tone: "success", title: "Control met the target" } : badge(e),
