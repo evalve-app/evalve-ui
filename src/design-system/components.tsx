@@ -173,7 +173,8 @@ export function Switch({ checked, onCheckedChange, id, ...aria }: { checked: boo
 /* RadioCardGroup: one choice out of a few options, each a card with a line of explanation.
    RadioCardGroup vs Checkbox: use a RadioCardGroup for one choice out of 2 to 4 options that each need a line of
    explanation. Use a Checkbox for an on/off choice.
-   Native radios give the arrow keys, one tab stop and the radio role. */
+   Native radios give the arrow keys, one tab stop and the radio role.
+   Local to this app: the design system's bundle.js has no radio card yet. */
 type RadioCardOption<Id extends string> = { id: Id; label: ReactNode; description?: ReactNode; badge?: ReactNode };
 export function RadioCardGroup<Id extends string>({ legend, name, options, value, onValueChange, disabled }: {
   legend: ReactNode;

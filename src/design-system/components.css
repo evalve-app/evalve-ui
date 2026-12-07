@@ -83,7 +83,7 @@ body { margin: 0; font: 400 14px/20px var(--font-sans); background: var(--surfac
 .ev-radiocards { display: flex; flex-direction: column; gap: var(--spacing-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .ev-radiocards-legend { margin-bottom: var(--spacing-2); padding: 0; color: var(--text-foreground); font: 500 14px/20px var(--font-sans); }
 .ev-radiocard { box-sizing: border-box; display: flex; align-items: flex-start; gap: var(--spacing-3); padding: var(--spacing-3) var(--spacing-4); border: 1px solid var(--border-border); border-radius: var(--radius-lg); background: var(--surface-card); color: var(--text-foreground); cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s; }
-.ev-radiocard-input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--brand-primary); cursor: inherit; }
+.ev-radiocard-input { flex: none; width: 16px; height: 16px; margin: var(--spacing-0-5) 0 0; accent-color: var(--brand-primary); cursor: inherit; }
 .ev-radiocard-input:focus-visible { outline: 0; }
 .ev-radiocard-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--spacing-0-5); }
 .ev-radiocard-label { font: 500 14px/20px var(--font-sans); }
