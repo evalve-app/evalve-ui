@@ -90,7 +90,8 @@ body { margin: 0; font: 400 14px/20px var(--font-sans); background: var(--surfac
 .ev-radiocard-description { color: var(--text-muted-foreground); font: 400 14px/20px var(--font-sans); }
 .ev-radiocard-badge { flex: none; display: inline-flex; }
 .ev-radiocard:has(:checked) { border-color: var(--brand-primary); background: color-mix(in oklch, var(--tint-primary-15) 50%, transparent); }
-.ev-radiocard:has(:focus-visible) { border-color: var(--border-ring); box-shadow: var(--focus-ring); }
+/* The transparent outline shows only in forced-colors mode, which drops the box shadow and paints the outline in a system color. */
+.ev-radiocard:has(:focus-visible) { border-color: var(--border-ring); box-shadow: var(--focus-ring); outline: 2px solid transparent; outline-offset: 2px; }
 .ev-radiocard:has(:disabled) { opacity: .5; pointer-events: none; }
 
 /* Tabs */
