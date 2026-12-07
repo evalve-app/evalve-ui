@@ -25,7 +25,7 @@ Rules for review. Each rule came from a review finding. Tooling covers types, te
 ## Logic and tests
 
 - Logic with no UI goes in `src/lib` as pure functions, with Vitest tests beside it. Pages hold layout and wiring.
-- No component tests.
+- No component tests outside `src/design-system`. A design-system component that handles keys or holds more than a click callback has a Testing Library test beside it, in the `happy-dom` environment (see `RadioCardGroup.test.tsx`).
 - Text that depends on a server answer (status, detail) comes from a function in `src/lib`, with a test for each case.
 
 ## Pages

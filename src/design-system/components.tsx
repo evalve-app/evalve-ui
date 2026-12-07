@@ -1,7 +1,7 @@
 // TypeScript port of the Evalve Design System components (components/bundle.js).
 // Class names and behavior match the design system; styles live in components.css.
 // Icons come from lucide-react, as the design system's README says.
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 function cx(...parts: Array<string | false | null | undefined>) {
@@ -167,5 +167,53 @@ export function Switch({ checked, onCheckedChange, id, ...aria }: { checked: boo
     <button type="button" role="switch" id={id} aria-checked={checked} className="ev-switch ev-switch-s-sm" onClick={() => onCheckedChange(!checked)} {...aria}>
       <span className="ev-switch-thumb" />
     </button>
+  );
+}
+
+/* RadioCardGroup: one choice out of a few options, each a card with a line of explanation.
+   RadioCardGroup vs Checkbox: use a RadioCardGroup for one choice out of 2 to 4 options that each need a line of
+   explanation. Use a Checkbox for an on/off choice.
+   Native radios give the arrow keys, one tab stop and the radio role.
+   Local to this app: the design system's bundle.js has no radio card yet. */
+type RadioCardOption<Id extends string> = { id: Id; label: ReactNode; description?: ReactNode; badge?: ReactNode };
+export function RadioCardGroup<Id extends string>({ legend, name, options, value, onValueChange, disabled }: {
+  legend: ReactNode;
+  name: string;
+  options: RadioCardOption<Id>[];
+  value: Id;
+  onValueChange: (id: Id) => void;
+  disabled?: boolean;
+}) {
+  const baseId = useId();
+  return (
+    <fieldset role="radiogroup" aria-labelledby={`${baseId}-legend`} className="ev-radiocards">
+      <legend id={`${baseId}-legend`} className="ev-radiocards-legend">{legend}</legend>
+      {options.map((option, index) => {
+        // The card's whole text would name the radio, so the name and the description point at their parts.
+        // The index, not the option id, makes the element ids: an option id can hold a space.
+        const id = `${baseId}-${index}`;
+        const describedBy = cx(option.description != null && `${id}-description`, option.badge != null && `${id}-badge`);
+        return (
+          <label key={option.id} className="ev-radiocard">
+            <input
+              type="radio"
+              name={name}
+              value={option.id}
+              checked={option.id === value}
+              disabled={disabled}
+              onChange={() => onValueChange(option.id)}
+              aria-labelledby={`${id}-label`}
+              aria-describedby={describedBy || undefined}
+              className="ev-radiocard-input"
+            />
+            <span className="ev-radiocard-text">
+              <span id={`${id}-label`} className="ev-radiocard-label">{option.label}</span>
+              {option.description != null ? <span id={`${id}-description`} className="ev-radiocard-description">{option.description}</span> : null}
+            </span>
+            {option.badge != null ? <span id={`${id}-badge`} className="ev-radiocard-badge"><Badge>{option.badge}</Badge></span> : null}
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }
