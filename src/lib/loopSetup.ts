@@ -138,7 +138,7 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
   const k = kOverride ? positiveInteger(values.k) : fromRigor?.k ?? null;
   const improvementGiven = values.improvement.trim() !== "";
   const targetGiven = values.target.trim() !== "";
-  const improvement = improvementGiven ? parseImprovement(values.improvement) : null;
+  const improvementEntered = improvementGiven ? parseImprovement(values.improvement) : null;
   const target = targetGiven ? parseTarget(values.target) : { target: null, error: null };
   const maxExperiments = positiveInteger(values.maxExperiments);
   const errors = {
@@ -147,7 +147,7 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
     compatibility: n !== null && k !== null && n < k
       ? `Choose at least ${k} Runs per Experiment, or lower the number of reliability attempts.`
       : null,
-    improvement: improvementGiven && improvement === null ? "Enter an Improvement over Control from 1 to 100." : null,
+    improvement: improvementGiven && improvementEntered === null ? "Enter an Improvement over Control from 1 to 100." : null,
     target: target.error,
     targetChoice: improvementGiven && targetGiven ? "Give an Improvement over Control or an absolute Target, not both." : null,
     maxExperiments: maxExperiments === null ? "Enter an Experiment limit of at least 1, as a whole number." : null,
@@ -155,6 +155,7 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
   };
   const maxCompleteRuns = n === null || maxExperiments === null ? null : BigInt(n) * (1n + 2n * BigInt(maxExperiments));
   return {
+    rigor: values.rigor,
     rigorN: fromRigor?.n ?? null,
     rigorK: fromRigor?.k ?? null,
     n,
@@ -162,8 +163,8 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
     nOverride,
     kOverride,
     target: target.target, // the absolute Target, or null when the Target follows the Improvement over Control
-    improvement, // the Improvement over Control that the Teammate entered, as a share of 1
-    improvementShare: targetGiven ? null : improvementGiven ? improvement : DEFAULT_IMPROVEMENT, // the one the Loop will use
+    improvementEntered, // the Improvement over Control that the Teammate entered, as a share of 1
+    effectiveImprovement: targetGiven ? null : improvementGiven ? improvementEntered : DEFAULT_IMPROVEMENT, // the one the Loop will use
     maxExperiments,
     maxCompleteRuns,
     errors,
@@ -176,7 +177,7 @@ export type NewLoopRules = ReturnType<typeof newLoopRules>;
 // A Target that is not valid yet has no part: its field shows the error.
 export function rulesSummary(rules: NewLoopRules): string {
   const target = rules.target !== null ? `target ${reliabilityTarget(rules.target)}`
-    : rules.improvementShare !== null ? `close ${reliabilityTarget(rules.improvementShare)} of Control's gap to 100%`
+    : rules.effectiveImprovement !== null ? `close ${reliabilityTarget(rules.effectiveImprovement)} of Control's gap to 100%`
     : null;
   return [
     `${rules.n ?? ABSENT} Runs per Experiment`,
@@ -200,7 +201,8 @@ export function savedRigorText(setup: Pick<LoopDetail["setup"], "rigor" | "n" | 
 // The Target of a started Loop: absolute, or relative to the Control Experiment and then known only after it.
 export function savedTargetText(setup: Pick<LoopDetail["setup"], "target" | "improvement_over_control" | "effective_target">): string {
   if (setup.target != null) return `${reliabilityTarget(setup.target)} (absolute)`;
-  if (setup.improvement_over_control == null) return ABSENT;
+  // Neither rule is stored: show the Target that the backend compares with, if any.
+  if (setup.improvement_over_control == null) return setup.effective_target == null ? ABSENT : reliabilityTarget(setup.effective_target);
   const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the gap`;
   return setup.effective_target == null ? `${rule}, set after the Control Experiment` : `${reliabilityTarget(setup.effective_target)} (${rule})`;
 }

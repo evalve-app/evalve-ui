@@ -24,12 +24,12 @@ export type LoopParameters = {
 };
 
 // The Loop rules of the start call: the Rigor, and each value that the Teammate entered in place of a default.
-export function loopRuleParameters(rigor: Rigor, rules: NewLoopRules): Pick<LoopParameters, "rigor" | "n" | "k" | "target" | "improvement_over_control"> {
+export function loopRuleParameters(rules: NewLoopRules): Pick<LoopParameters, "rigor" | "n" | "k" | "target" | "improvement_over_control"> {
   return {
-    rigor,
+    rigor: rules.rigor,
     ...(rules.nOverride && rules.n !== null ? { n: rules.n } : {}),
     ...(rules.kOverride && rules.k !== null ? { k: rules.k } : {}),
-    ...(rules.target !== null ? { target: rules.target } : rules.improvement !== null ? { improvement_over_control: rules.improvement } : {}),
+    ...(rules.target !== null ? { target: rules.target } : rules.improvementEntered !== null ? { improvement_over_control: rules.improvementEntered } : {}),
   };
 }
 

@@ -162,7 +162,7 @@ describe("newLoopRules", () => {
   });
 
   it("asks an Experiment to close half of the Control Experiment's shortfall when the Teammate gives no Target", () => {
-    expect(newLoopRules(defaults, 20)).toMatchObject({ target: null, improvement: null, improvementShare: "0.5" });
+    expect(newLoopRules(defaults, 20)).toMatchObject({ target: null, improvementEntered: null, effectiveImprovement: "0.5" });
   });
 
   it("keeps the n and k that the Teammate overrides, and previews the Rigor values beside them", () => {
@@ -180,22 +180,22 @@ describe("newLoopRules", () => {
 
   it.each([["1", "0.01"], ["50", "0.5"], ["33.3", "0.333"], [" 75 ", "0.75"], ["100", "1"]])("takes an Improvement over Control of %s percent as the share %s", (improvement, share) => {
     const rules = newLoopRules({ ...defaults, improvement }, 20);
-    expect(rules).toMatchObject({ improvement: share, improvementShare: share, target: null });
+    expect(rules).toMatchObject({ improvementEntered: share, effectiveImprovement: share, target: null });
     expect(problems(rules)).toEqual([]);
   });
 
   it.each(["0", "0.5", "100.1", "101", "-5", "50%", "abc"])("refuses an Improvement over Control of %s", (improvement) => {
     expect(newLoopRules({ ...defaults, improvement }, 20)).toMatchObject({
-      improvement: null, errors: { improvement: "Enter an Improvement over Control from 1 to 100." },
+      improvementEntered: null, errors: { improvement: "Enter an Improvement over Control from 1 to 100." },
     });
   });
 
   it("has no Improvement over Control to use while the one entered is not valid", () => {
-    expect(newLoopRules({ ...defaults, improvement: "0" }, 20)).toMatchObject({ improvement: null, improvementShare: null });
+    expect(newLoopRules({ ...defaults, improvement: "0" }, 20)).toMatchObject({ improvementEntered: null, effectiveImprovement: null });
   });
 
   it("uses an absolute Target in place of the rule", () => {
-    expect(newLoopRules({ ...defaults, target: "82.1" }, 20)).toMatchObject({ target: "0.83", improvement: null, improvementShare: null });
+    expect(newLoopRules({ ...defaults, target: "82.1" }, 20)).toMatchObject({ target: "0.83", improvementEntered: null, effectiveImprovement: null });
   });
 
   it("refuses an Improvement over Control and an absolute Target together", () => {
@@ -270,6 +270,7 @@ describe("the rules of a started Loop", () => {
     expect(savedTargetText({ target: "0.9", improvement_over_control: null, effective_target: "0.9" })).toBe("90% (absolute)");
     expect(savedTargetText({ target: "1.0", effective_target: "1.0" })).toBe("100% (absolute)");
     expect(savedTargetText({ target: null, effective_target: null })).toBe("—");
+    expect(savedTargetText({ target: null, effective_target: "0.8" })).toBe("80%");
   });
 });
 

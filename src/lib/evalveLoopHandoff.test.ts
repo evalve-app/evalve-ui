@@ -117,7 +117,7 @@ describe("buildEvalveLoopPrompt", () => {
 
 describe("loopRuleParameters", () => {
   const values: Parameters<typeof newLoopRules>[0] = { rigor: "medium", n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
-  const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => loopRuleParameters({ ...values, ...change }.rigor, newLoopRules({ ...values, ...change }, 20));
+  const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => loopRuleParameters(newLoopRules({ ...values, ...change }, 20));
 
   it("sends only the Rigor by default, so that the backend applies its n, k and Improvement over Control", () => {
     expect(sent()).toEqual({ rigor: "medium" });

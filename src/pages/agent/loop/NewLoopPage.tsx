@@ -167,7 +167,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
-        ...loopRuleParameters(rigor, rules),
+        ...loopRuleParameters(rules),
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
         ...(draftPr ? { draft_pr: true as const } : {}),
