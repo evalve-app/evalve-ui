@@ -1,26 +1,33 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ModelCatalog } from "../../../api/evalve";
 import { NewLoopPage } from "./NewLoopPage";
 
-vi.mock("../../../api/client", () => ({
+vi.mock("../../../api/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../api/client")>(),
   getCurrentAccount: async () => ({ id: "account" }),
-  listAgentVersions: async () => [{ id: "agent-v1", version: 1 }],
+  listAgentVersions: async () => backend.versions,
   listExperiments: async () => [],
   listEvaluators: async () => [{ name: "accuracy", latest_version: 1 }],
 }));
 
 // The answer of the health call. `null` is a backend that does not answer.
-const backend = vi.hoisted(() => ({ version: "0.7.0" as string | null }));
+const backend = vi.hoisted(() => ({
+  version: "0.7.0" as string | null,
+  versions: [{ id: "agent-v1", version: 1 }],
+  catalog: vi.fn<(id: string) => Promise<ModelCatalog>>(),
+}));
 
 vi.mock("../../../api/evalve", () => ({
   getBackendVersion: async () => {
     if (backend.version === null) throw new Error("Could not reach the Evalve backend.");
     return backend.version;
   },
+  getModelCatalog: (id: string) => backend.catalog(id),
   listAllLoops: async () => [],
 }));
 
@@ -31,16 +38,27 @@ vi.mock("../../../lib/useCohorts", () => ({
   }),
 }));
 
-afterEach(() => {
-  cleanup();
+const firstCheck = "2026-12-08T22:00:00Z";
+function readyCatalog(id: string, ids: string[], checkedAt = firstCheck): ModelCatalog {
+  return { agent_version_id: id, status: "ready", checked_at: checkedAt, models: ids.map((id) => ({ id })), message: null };
+}
+
+afterEach(cleanup);
+beforeEach(() => {
   backend.version = "0.7.0";
+  backend.versions = [{ id: "agent-v1", version: 1 }];
+  backend.catalog.mockReset().mockImplementation(async (id) => readyCatalog(id, ["gpt-4.1"]));
 });
 
+function createQueryClient() {
+  return new QueryClient({ defaultOptions: { queries: { retry: false } } });
+}
+
 // Opens New Loop and fills the two fields that have no default.
-async function fillSetup() {
+async function fillSetup(queryClient = createQueryClient()) {
   const user = userEvent.setup();
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/agents/agent/loop/new"]}>
         <Routes>
           <Route path="/agents/:agentId/loop/new" element={<NewLoopPage />} />
@@ -101,6 +119,7 @@ it("clears all Advanced overrides on a Rigor change and approves the new Target 
       "Cohort version ID: cohort-v1",
       "Evaluators: accuracy@1",
       "Allowed changes: system_prompt",
+      "Allowed models: []",
       "Rigor: high",
       "Improvement over Control: 0.9",
       "Experiment limit: 6",
@@ -108,6 +127,136 @@ it("clears all Advanced overrides on a Rigor change and approves the new Target 
     ].join("\n"),
     "For reference, not a value to send: with a Control of 60%, the Target is 96%. High Rigor gives 10 Runs per Experiment and k = 3 for this cohort.",
   ]);
+});
+
+it("loads by version UUID, preserves the change scope, and lets the Teammate explicitly proceed with prompt changes", async () => {
+  backend.versions.push({ id: "agent-v2", version: 2 });
+  let finishOtherVersion!: (catalog: ModelCatalog) => void;
+  const otherVersion = new Promise<ModelCatalog>((resolve) => { finishOtherVersion = resolve; });
+  backend.catalog.mockImplementation(async (id) => id === "agent-v1" ? otherVersion : readyCatalog(id, ["gpt-4.1"]));
+  const user = await fillSetup();
+  const model = screen.getByRole("checkbox", { name: "Model" });
+  const version = screen.getByRole<HTMLSelectElement>("combobox", { name: "Agent version" });
+  await waitFor(() => expect(version.value).toBe("agent-v2"));
+  await user.selectOptions(version, "agent-v1");
+  await user.selectOptions(version, "agent-v2");
+  expect(backend.catalog).not.toHaveBeenCalled();
+
+  await user.click(model);
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+
+  await user.selectOptions(version, "agent-v1");
+  expect(await screen.findByText("Loading compatible models…")).toBeTruthy();
+  expect(screen.queryByText("gpt-4.1")).toBeNull();
+  expect(model.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+
+  const message = "The model catalog expired. Refresh it to enable model changes.";
+  finishOtherVersion({ ...readyCatalog("agent-v1", []), status: "stale", message });
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Retry loading models" })).toBeNull();
+  expect(backend.catalog.mock.calls).toEqual([["agent-v2"], ["agent-v1"]]);
+
+  await user.click(model);
+  const prompt = await approveAndGetPrompt(user);
+  expect(prompt.textContent).toContain("\nAgent version: agent@1\n");
+  expect(prompt.textContent).toContain("\nAllowed changes: system_prompt\nAllowed models: []\n");
+  expect(backend.catalog).toHaveBeenCalledTimes(2);
+});
+
+it("retries a failed catalog read for the same version and preserves the filled setup", async () => {
+  backend.catalog.mockRejectedValueOnce(new Error("Network error"));
+  const user = await fillSetup();
+  const model = screen.getByRole("checkbox", { name: "Model" });
+  await user.click(model);
+
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  const retry = await screen.findByRole("button", { name: "Retry loading models" });
+  expect(approve.disabled).toBe(true);
+  await user.click(retry);
+
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Retry loading models" })).toBeNull();
+  expect(approve.disabled).toBe(false);
+  expect(backend.catalog.mock.calls).toEqual([["agent-v1"], ["agent-v1"]]);
+  expect(model.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("checkbox", { name: "accuracy@1", checked: true })).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Loop name" }).value).toBe("Improve accuracy");
+});
+
+it("keeps IDs visible during a catalog refresh and checks them again at Approve", async () => {
+  const queryClient = createQueryClient();
+  const user = await fillSetup(queryClient);
+  await user.click(screen.getByRole("checkbox", { name: "Model" }));
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+
+  let finishRefresh!: (catalog: ModelCatalog) => void;
+  backend.catalog.mockImplementationOnce(() => new Promise((resolve) => { finishRefresh = resolve; }));
+  const refresh = queryClient.refetchQueries({ queryKey: ["model-catalog", "agent-v1"] });
+  await waitFor(() => expect(backend.catalog).toHaveBeenCalledTimes(2));
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  expect(screen.getByText("gpt-4.1")).toBeTruthy();
+  expect(screen.queryByText("Loading compatible models…")).toBeNull();
+  expect(approve.disabled).toBe(false);
+
+  backend.catalog.mockResolvedValueOnce(readyCatalog("agent-v1", ["gpt-4.1-mini"]));
+  await user.click(approve);
+  expect(await screen.findByText("The allowed models changed. Review the current IDs and approve again.")).toBeTruthy();
+  finishRefresh(readyCatalog("agent-v1", ["gpt-4.1"]));
+  await refresh;
+
+  expect(backend.catalog.mock.calls).toEqual([["agent-v1"], ["agent-v1"], ["agent-v1"]]);
+  expect(screen.getByText("gpt-4.1-mini")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Get prompt" }).disabled).toBe(true);
+});
+
+it("requires another approval after the catalog IDs change and freezes the reviewed list for the Handoff", async () => {
+  const queryClient = createQueryClient();
+  const user = await fillSetup(queryClient);
+  const model = screen.getByRole("checkbox", { name: "Model" });
+  await user.click(model);
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  const getPrompt = screen.getByRole<HTMLButtonElement>("button", { name: "Get prompt" });
+  const ids = ["gpt-4.1-mini", "provider/model:exact"];
+  backend.catalog.mockResolvedValueOnce(readyCatalog("agent-v1", ids));
+  await user.click(approve);
+
+  expect(await screen.findByText("The allowed models changed. Review the current IDs and approve again.")).toBeTruthy();
+  expect(model.getAttribute("aria-checked")).toBe("true");
+  expect(getPrompt.disabled).toBe(true);
+  const shownIds = () => within(screen.getByRole("list", { name: "Allowed models" })).getAllByRole("listitem").map((item) => item.textContent);
+  expect(shownIds()).toEqual(ids);
+
+  const checkedAt = "2026-12-08T23:00:00Z";
+  backend.catalog.mockResolvedValueOnce(readyCatalog("agent-v1", ids, checkedAt));
+  const prompt = await approveAndGetPrompt(user);
+  expect(screen.getByText("Checked").querySelector("time")?.getAttribute("datetime")).toBe(checkedAt);
+
+  backend.catalog.mockResolvedValueOnce(readyCatalog("agent-v1", ["gpt-4o-mini"]));
+  await queryClient.refetchQueries({ queryKey: ["model-catalog", "agent-v1"] });
+  expect(shownIds()).toEqual(ids);
+  await user.click(screen.getByRole("button", { name: "Copy prompt" }));
+  expect(await navigator.clipboard.readText()).toBe(prompt.textContent);
+  expect(prompt.textContent).toContain(`\nAllowed models: ${JSON.stringify(ids)}\n`);
+});
+
+it("unlocks the setup if a ready catalog becomes unavailable during Approve", async () => {
+  const user = await fillSetup();
+  const model = screen.getByRole("checkbox", { name: "Model" });
+  await user.click(model);
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+
+  const message = "Evalve could not verify the replay binding in Kitaru.";
+  backend.catalog.mockResolvedValueOnce({ ...readyCatalog("agent-v1", []), status: "unavailable", message });
+  await user.click(screen.getByRole("button", { name: "Approve" }));
+
+  expect(await screen.findByText(message)).toBeTruthy();
+  expect(model.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Loop name" }).disabled).toBe(false);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Get prompt" }).disabled).toBe(true);
+  expect(screen.queryByRole("list", { name: "Allowed models" })).toBeNull();
 });
 
 it("reads the backend version again at Approve, for a page that was open during a backend upgrade", async () => {

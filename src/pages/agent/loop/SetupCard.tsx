@@ -19,6 +19,7 @@ export type SetupEdit = {
   evaluators: SetupOption[];
   evaluatorsFooter?: ReactNode; // below the list of gating evaluators
   changes: SetupOption<ChangeField>[];
+  changesFooter?: ReactNode;
 };
 
 // - `caseCount`: the size of the cohort version, to tell an n or k set by hand. Null while the cohort loads.
@@ -107,6 +108,7 @@ export function NewLoopSetupCard({ edit }: { edit: SetupEdit }) {
       </Section>
       <Section title="What can change?" hint="Each experiment changes one of the options you select.">
         <OptionList options={edit.changes} selected={values.changes} onToggle={(id, on) => onChange({ changes: toggle(values.changes, id, on) })} />
+        {edit.changesFooter}
       </Section>
       <NewLoopSettings edit={edit} />
     </fieldset>

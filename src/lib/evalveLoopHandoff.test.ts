@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { approvedRules, buildEvalveLoopPrompt, evalveMcpInstallCommands, type ApprovedSetup } from "./evalveLoopHandoff";
 import { newLoopRules } from "./loopSetup";
 
-// Each fixture is the handoff prompt of one approved setup, written by hand from the story (sc-710).
+// Each fixture is the handoff prompt of one approved setup.
 const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/loop-handoff-${name}.txt`, import.meta.url), "utf8");
 
 describe("buildEvalveLoopPrompt", () => {
@@ -14,6 +14,7 @@ describe("buildEvalveLoopPrompt", () => {
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
     evaluators: [{ ref: "refund_policy@3" }, { ref: "tone@2" }],
     allowed_changes: ["system_prompt", "model"],
+    allowed_models: ["gpt-4.1-mini", "gpt-4.1"],
     rigor: "medium",
     improvement_over_control: "0.75",
     max_experiments: 6,
@@ -49,6 +50,7 @@ describe("buildEvalveLoopPrompt", () => {
       ...rest,
       evaluators: [{ ref: "refund_policy@3" }],
       allowed_changes: ["system_prompt"],
+      allowed_models: [],
       rigor: "high",
       target: "0.8055",
       max_experiments: 3,
@@ -82,7 +84,8 @@ describe("buildEvalveLoopPrompt", () => {
   it.each(["standard", "draft-pr", "overrides", "absolute-target"])("has one Target line and no JSON, install command or procedure in the handoff prompt of the %s setup", (name) => {
     const prompt = fixture(name);
     expect(prompt.match(/^(Improvement over Control|Target): /gm)).toHaveLength(1);
-    for (const absent of ["```", "{", "control_estimate_usd", "uv add", "uv run", "evalve-mcp setup", "KITARU_API_KEY", "Allowed models", "evalve_loop_", "allowed_models", "tool_policy"]) {
+    expect(prompt.match(/^Allowed models: /gm)).toHaveLength(1);
+    for (const absent of ["```", "{", "control_estimate_usd", "uv add", "uv run", "evalve-mcp setup", "KITARU_API_KEY", "evalve_loop_", "allowed_models", "tool_policy"]) {
       expect(prompt).not.toContain(absent);
     }
   });
