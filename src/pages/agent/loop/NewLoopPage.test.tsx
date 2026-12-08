@@ -130,4 +130,13 @@ it("keeps the install help closed below the handoff prompt, and copies its comma
   expect(await navigator.clipboard.readText()).toBe(prompt.textContent);
   expect(prompt.closest(".dimmed")).not.toBeNull();
   expect(help.closest(".dimmed")).toBeNull();
-});
+
+  // The install commands replace the handoff prompt on the clipboard. The Teammate can copy it again,
+  // and the page keeps waiting for the Loop.
+  await user.click(screen.getByRole("button", { name: /^(Copy commands|Commands copied)$/ }));
+  expect(await navigator.clipboard.readText()).toBe(commands);
+  await user.click(await screen.findByRole("button", { name: "Copy prompt again" }, { timeout: 4000 }));
+  expect(await navigator.clipboard.readText()).toBe(prompt.textContent);
+  expect(await screen.findByRole("button", { name: "Prompt copied" })).toBeTruthy();
+  expect(screen.getByText("Waiting for your coding agent to start the Loop.")).toBeTruthy();
+}, 15000);

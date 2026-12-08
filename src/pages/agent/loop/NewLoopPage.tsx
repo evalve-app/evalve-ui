@@ -19,6 +19,8 @@ import { NewLoopSetupCard } from "./SetupCard";
 const CHANGES: LoopChangeOptions["changes"] = ["system_prompt", "model"];
 // How often the page requests the Loops of the viewer while it waits for the coding agent to start the Loop.
 const POLL_MS = 4000;
+// How long the copy button says "Prompt copied" after a copy.
+const COPIED_MS = 2000;
 
 // The New Loop page. A person fills in the setup, approves it and gets the handoff
 // prompt. The coding agent starts the Loop with the Evalve MCP: this page makes
@@ -104,6 +106,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const [budget, setBudget] = useState(5);
   const [showBuiltIn, setShowBuiltIn] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  // True for a short time after each copy of the handoff prompt. After that, the button offers a second copy.
+  const [justCopied, setJustCopied] = useState(false);
+  const justCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(justCopiedTimer.current), []);
 
   const firstCohortVersionId = liveCohortOptions[0]?.id;
   useEffect(() => {
@@ -205,6 +211,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
       setApproved(null);
       setApproval("edit");
       setCopyFailed(false);
+      setJustCopied(false);
     }
   }, [approved, versions.isSuccess, orderedVersions]);
 
@@ -233,7 +240,11 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (mine !== approvalNumber.current) return;
     setCopyFailed(failed);
     if (failed) return;
+    // A second copy keeps the "copied" state, so the wait for the Loop does not start again.
     act("copyPrompt");
+    setJustCopied(true);
+    clearTimeout(justCopiedTimer.current);
+    justCopiedTimer.current = setTimeout(() => setJustCopied(false), COPIED_MS);
   }
 
   // When the Loop of the viewer shows in the backend, the Loop page replaces this page.
@@ -338,9 +349,9 @@ function NewLoopForm({ agentId }: { agentId: string }) {
           {approved ? <EvalveMcpInstall version={approved.version} /> : null}
           <div className="handoff-actions">
             <p className="handoff-status" aria-live="polite">
-              {approval !== "copied" ? (
-                copyFailed ? "Could not copy. Select the handoff prompt and copy it." : null
-              ) : waitError ? (
+              {copyFailed ? (
+                "Could not copy. Select the handoff prompt and copy it."
+              ) : approval !== "copied" ? null : waitError ? (
                 // The interval continues while the request fails.
                 <>
                   <span className="setup-problem">Could not read your Loops ({waitError.message}).</span> The page tries again every {POLL_MS / 1000} seconds. If the error stays, sign in again.{" "}
@@ -356,8 +367,8 @@ function NewLoopForm({ agentId }: { agentId: string }) {
               <Button variant="outline" onClick={() => navigate(`/agents/${agentId}/loop`)}>
                 Back to loops
               </Button>
-              <Button icon={approval === "copied" ? Check : Copy} disabled={!canCopy} onClick={copyHandoffPrompt}>
-                {approval === "copied" ? "Prompt copied" : "Copy prompt"}
+              <Button icon={justCopied ? Check : Copy} disabled={!canCopy} onClick={copyHandoffPrompt}>
+                {justCopied ? "Prompt copied" : approval === "copied" ? "Copy prompt again" : "Copy prompt"}
               </Button>
             </div>
           </div>

@@ -31,7 +31,7 @@ describe("nextApproveState", () => {
     expect(nextApproveState("prompt", "copyPrompt", ok)).toBe("copied");
   });
 
-  it("stays in the copied state for each button", () => {
+  it("stays in the copied state for each button, also for a second copy", () => {
     for (const action of ["approve", "cancel", "getPrompt", "copyPrompt"] as const) expect(nextApproveState("copied", action, ok)).toBe("copied");
   });
 });
@@ -53,7 +53,7 @@ describe("approveButtons", () => {
     expect(approveButtons("prompt", ok)).toEqual({ approve: false, cancel: true, getPrompt: false, copyPrompt: true });
   });
 
-  it("has no active button after the copy", () => {
-    expect(approveButtons("copied", ok)).toEqual({ approve: false, cancel: false, getPrompt: false, copyPrompt: false });
+  it("has only Copy prompt active after the copy, for a clipboard that no longer holds the handoff prompt", () => {
+    expect(approveButtons("copied", ok)).toEqual({ approve: false, cancel: false, getPrompt: false, copyPrompt: true });
   });
 });

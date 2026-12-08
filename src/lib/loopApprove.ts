@@ -5,7 +5,7 @@
 // - approved: the setup card is locked.
 // - prompt: the handoff prompt panel shows below the locked card.
 // - copied: the person copied the handoff prompt, and the page waits for the
-//   coding agent to create the control experiment.
+//   coding agent to create the control experiment. A second copy keeps the state.
 export type ApproveState = "edit" | "approved" | "prompt" | "copied";
 
 export type ApproveAction = "approve" | "cancel" | "getPrompt" | "copyPrompt";
@@ -17,7 +17,8 @@ export function approveButtons(state: ApproveState, { hasProblem }: { hasProblem
     // Cancel unlocks the card until the copy. After the copy, the coding agent can have the setup.
     cancel: state === "approved" || state === "prompt",
     getPrompt: state === "approved",
-    copyPrompt: state === "prompt",
+    // After the copy, the clipboard can hold a different text, such as the install commands of the Evalve MCP.
+    copyPrompt: state === "prompt" || state === "copied",
   };
 }
 
