@@ -13,6 +13,7 @@ export type ApprovedSetup = {
   cohort_version_id: string;
   evaluators: { ref: string }[]; // each `name@version`
   allowed_changes: ("system_prompt" | "model")[];
+  allowed_models: readonly string[];
   rigor: Rigor;
   n?: number; // only an override of the Rigor
   k?: number; // only an override of the Rigor
@@ -55,6 +56,7 @@ export function buildEvalveLoopPrompt({ backendVersion, rigorRuns }: { backendVe
     `Cohort version ID: ${setup.cohort_version_id}`,
     `Evaluators: ${setup.evaluators.map((evaluator) => evaluator.ref).join(", ")}`,
     `Allowed changes: ${setup.allowed_changes.join(", ")}`,
+    `Allowed models: ${JSON.stringify(setup.allowed_models)}`,
     `Rigor: ${setup.rigor}`,
     ...(setup.n !== undefined ? [`n: ${setup.n}`] : []),
     ...(setup.k !== undefined ? [`k: ${setup.k}`] : []),

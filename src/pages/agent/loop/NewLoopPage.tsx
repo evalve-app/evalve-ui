@@ -3,13 +3,15 @@ import { useNavigate, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy } from "lucide-react";
 import { getCurrentAccount, listAgentVersions, listExperiments } from "../../../api/client";
-import { getBackendVersion } from "../../../api/evalve";
+import { getBackendVersion, getModelCatalog } from "../../../api/evalve";
 import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
 import { createCopyFeedback, type CopyState } from "../../../lib/copyFeedback";
 import { approvedRules, buildEvalveLoopPrompt, evalveMcpInstallCommands } from "../../../lib/evalveLoopHandoff";
+import { formatDateTime } from "../../../lib/format";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
+import { modelCatalogState, sameModelIds, type ModelCatalogState, type ReadyModelCatalog } from "../../../lib/modelCatalog";
 import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type Rigor, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
 import { useCohorts } from "../../../lib/useCohorts";
@@ -44,6 +46,14 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     : !versions.isFetchedAfterMount || versions.isPending ? "Loading agent versions…"
     : selectedId && !selectedVersion ? "The selected agent version is no longer available. Choose another version."
     : !latestId ? "This agent has no available versions." : null;
+  const catalogVersionId = selectedVersion?.id ?? "";
+  const catalog = useQuery({
+    queryKey: ["model-catalog", catalogVersionId],
+    queryFn: ({ signal }) => getModelCatalog(catalogVersionId, signal),
+    enabled: !!catalogVersionId && !versionProblem,
+    refetchOnWindowFocus: true,
+  });
+  const [catalogChanged, setCatalogChanged] = useState(false);
 
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const evaluators = useQuery(evaluatorsQuery());
@@ -73,12 +83,22 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   // a later answer cannot put a value in the handoff prompt that the person did not approve.
   // - `evaluators`: the evaluators with their versions.
   // - `cohort`: the selected version and the case count used for the automatic Runs.
+  // - `modelCatalog`: the approved IDs and their check time, when model changes are enabled.
   // - `version`: the backend version.
   // - `prompt`: the exact handoff prompt that was approved.
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
-  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersion: { id: string; version: number }; version: string; prompt: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
+  const [approved, setApproved] = useState<{
+    evaluators: typeof liveEvaluators;
+    cohort: (typeof liveCohortOptions)[number];
+    agentVersion: { id: string; version: number };
+    modelCatalog: ReadyModelCatalog | null;
+    version: string;
+    prompt: string;
+    seenIds: ReadonlySet<string> | null;
+    reading: boolean;
+  } | null>(null);
   const agentEvaluators = approved?.evaluators ?? liveEvaluators;
   const cohortOptions = approved ? [approved.cohort] : liveCohortOptions;
   // Before Approve, only the answer of the newest health call counts: the query keeps the version of an older
@@ -98,6 +118,8 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     changes: ["system_prompt"],
     draftPr: false,
   });
+  const modelChanges = changes.includes("model");
+  const liveCatalog = modelChanges && catalogVersionId && !versionProblem ? modelCatalogState(catalogVersionId, catalog) : null;
   const [rigor, setRigor] = useState<Rigor>("medium");
   const [n, setN] = useState("");
   const [k, setK] = useState("");
@@ -141,6 +163,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (change.hypothesis !== undefined) setHypothesis(change.hypothesis);
     if (change.cohortVersionId !== undefined) setCohortVersionId(change.cohortVersionId);
     if (change.evaluators !== undefined) setPicked(change.evaluators);
+    if (change.changes !== undefined) setCatalogChanged(false);
     if (change.changes !== undefined || change.draftPr !== undefined) {
       setChangeOptions((current) => updateLoopChangeOptions(current, change, setupLocked));
     }
@@ -154,6 +177,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   }
 
   const agentVersion = approved?.agentVersion ?? selectedVersion;
+  const displayedCatalog = approved ? approved.modelCatalog : liveCatalog;
   const problems = [
     !approved && versionProblem,
     !slug && "Give the loop a name.",
@@ -164,10 +188,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     ...Object.values(rules.errors),
     !backendVersion && (health.isPending ? "Reading the Evalve backend…" : "Could not reach the Evalve backend."),
   ].filter(Boolean) as string[];
-  const hasProblem = problems.length > 0;
+  const hasProblem = problems.length > 0 || (!approved && modelChanges && liveCatalog?.kind !== "ready");
 
   // The handoff prompt of the setup that the form has, for a backend version. `null` while the setup has a problem.
-  function promptFor(version: string): string | null {
+  function promptFor(version: string, modelIds: readonly string[]): string | null {
     if (!agentVersion || rules.rigorN === null || rules.rigorK === null || rules.maxExperiments === null || hasProblem) return null;
     return buildEvalveLoopPrompt(
       { backendVersion: version, rigorRuns: { n: rules.rigorN, k: rules.rigorK } },
@@ -178,6 +202,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
+        allowed_models: modelIds,
         ...approvedRules(rules),
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
@@ -185,33 +210,43 @@ function NewLoopForm({ agentId }: { agentId: string }) {
       },
     );
   }
-  const prompt = approved?.prompt ?? (backendVersion ? promptFor(backendVersion) : null) ?? "";
+  const prompt = approved?.prompt ?? "";
 
   // The Approve flow. An inactive button does nothing.
   const buttons = approveButtons(approval, { hasProblem });
   const act = (action: ApproveAction) => setApproval((state) => nextApproveState(state, action, { hasProblem }));
   async function approve() {
-    if (!buttons.approve || !prompt || !liveVersion || !cohort || !selectedVersion) return;
+    if (!buttons.approve || !liveVersion || !cohort || !selectedVersion) return;
+    const reviewed = liveCatalog?.kind === "ready" ? liveCatalog : null;
+    const draftPrompt = promptFor(liveVersion, reviewed?.ids ?? []);
+    if (!draftPrompt) return;
     const mine = approvalNumber.current;
+    setCatalogChanged(false);
     // The Loops of the viewer are not known yet: the list that the page has can be old (see `startedLoop`).
-    setApproved({ evaluators: liveEvaluators, cohort, agentVersion: selectedVersion, version: liveVersion, prompt, seenIds: null, reading: true });
+    setApproved({ evaluators: liveEvaluators, cohort, agentVersion: selectedVersion, modelCatalog: reviewed, version: liveVersion, prompt: draftPrompt, seenIds: null, reading: true });
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
     // Reads the backend version too: the version of the page load is old after a backend upgrade.
-    const [available, fresh, backend] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null, health.refetch()]);
+    const [available, fresh, backend, catalogRead] = await Promise.all([
+      versions.refetch(), myId ? myLoops.refetch() : null, health.refetch(), reviewed ? catalog.refetch() : null,
+    ]);
     // Not after Cancel: that approval is gone.
     if (mine !== approvalNumber.current) return;
     // "Get prompt" waits for these reads, so the person did not see the handoff prompt of the old version.
     const version = liveBackendVersion(backend.data, backend.error);
-    const promptNow = version ? promptFor(version) : null;
-    if (!version || !promptNow || available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
+    const current = catalogRead ? modelCatalogState(selectedVersion.id, catalogRead) : null;
+    const verified = current?.kind === "ready" ? current : null;
+    const idsChanged = !!(reviewed && verified && !sameModelIds(reviewed, verified));
+    const promptNow = version ? promptFor(version, verified?.ids ?? []) : null;
+    if (!version || !promptNow || available.error || !available.data?.some((v) => v.id === selectedVersion.id) || (reviewed && !verified) || idsChanged) {
+      setCatalogChanged(idsChanged);
       setApproved(null);
       setApproval("edit");
       return;
     }
     const seenIds = !fresh || fresh.error || !fresh.data ? null : new Set(fresh.data.map((loop) => loop.loop_id));
-    setApproved((current) => current && { ...current, version, prompt: promptNow, seenIds, reading: false });
+    setApproved((previous) => previous && { ...previous, modelCatalog: verified, version, prompt: promptNow, seenIds, reading: false });
   }
   useEffect(() => {
     if (approved && versions.isSuccess && !orderedVersions.some((v) => v.id === approved.agentVersion.id)) {
@@ -297,7 +332,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         <div className="setup-field">
           <label className="setup-label" htmlFor="loop-agent-version">Agent version</label>
           <select id="loop-agent-version" className="ev-select native-select setup-input" value={selectedVersion?.id ?? ""} disabled={approval !== "edit" || !latestId}
-            aria-describedby={versionProblem ? "version-status" : undefined} onChange={(e) => setSelectedId(e.target.value)}>
+            aria-describedby={versionProblem ? "version-status" : undefined} onChange={(e) => {
+              setSelectedId(e.target.value);
+              setCatalogChanged(false);
+            }}>
             {!selectedVersion && <option value="" disabled>Choose an agent version</option>}
             {orderedVersions.map((v) => <option key={v.id} value={v.id}>{versionLabel(v)}{v.id === latestId ? " (latest)" : ""}</option>)}
           </select>
@@ -317,6 +355,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             evaluators: visibleEvaluators.map((e) => ({ id: e.name, label: `${e.name}@${e.latest_version}` })),
             evaluatorsFooter: builtInToggle,
             changes: CHANGES.map((f) => ({ id: f, label: CHANGE_FIELD_LABELS[f] })),
+            changesFooter: displayedCatalog && <CatalogSummary catalog={displayedCatalog} changed={catalogChanged} />,
           }}
         />
         <div className="setup-footer">
@@ -385,6 +424,27 @@ function NewLoopForm({ agentId }: { agentId: string }) {
           </div>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function CatalogSummary({ catalog, changed }: { catalog: ModelCatalogState; changed: boolean }) {
+  return (
+    <div className="setup-model-catalog">
+      <div role="status">
+        {catalog.kind === "loading" && <p className="setup-hint">Loading compatible models…</p>}
+        {catalog.kind === "blocked" && <p className="setup-hint setup-problem">{catalog.message}</p>}
+        {catalog.kind === "ready" && changed && <p className="setup-hint">The allowed models changed. Review the current IDs and approve again.</p>}
+      </div>
+      {catalog.kind === "ready" && (
+        <>
+          <p className="setup-label">Allowed models</p>
+          <ul className="setup-model-ids" aria-label="Allowed models" tabIndex={0}>
+            {catalog.ids.map((id) => <li key={id}>{id}</li>)}
+          </ul>
+        </>
+      )}
+      {catalog.checkedAt && <p className="setup-hint">Checked <time dateTime={catalog.checkedAt}>{formatDateTime(catalog.checkedAt)}</time></p>}
     </div>
   );
 }

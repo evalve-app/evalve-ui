@@ -7,6 +7,7 @@ Agent version: 00000000-0000-4000-8000-000000000004@4
 Cohort version ID: 00000000-0000-4000-8000-000000000001
 Evaluators: refund_policy@3
 Allowed changes: system_prompt
+Allowed models: []
 Rigor: high
 Target: 0.8055
 Experiment limit: 3
