@@ -500,7 +500,9 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .rs-rate { font: 500 13px/18px var(--font-sans); white-space: nowrap; }
 .results-table tr.rs-run > td { background: var(--surface-muted); }
 .results-table td.rs-run-name { padding-left: var(--spacing-8); color: var(--text-muted-foreground); white-space: nowrap; }
-.results-table tr.rs-run > td.rs-run-gutter { background: transparent; border-bottom: 0; }
+.results-table tr.rs-run > td.rs-run-gutter { background: transparent; }
+.results-table tr:not(.rs-run):has(+ .rs-run > .rs-run-gutter) > td,
+.results-table tr.rs-run:has(+ .rs-run) > td.rs-run-gutter { border-bottom-color: transparent; }
 .rs-backend-name { display: inline-flex; flex-direction: column; gap: var(--spacing-0-5); white-space: normal; }
 .rs-kind { color: var(--text-muted-foreground); font: 500 11px/14px var(--font-sans); letter-spacing: 0.02em; text-transform: uppercase; }
 /* A long change shows three lines. The title of the element has all of it. */
