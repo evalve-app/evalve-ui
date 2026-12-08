@@ -46,15 +46,6 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     : !versions.isFetchedAfterMount || versions.isPending ? "Loading agent versions…"
     : selectedId && !selectedVersion ? "The selected agent version is no longer available. Choose another version."
     : !latestId ? "This agent has no available versions." : null;
-  const catalogVersionId = selectedVersion?.id ?? "";
-  const catalog = useQuery({
-    queryKey: ["model-catalog", catalogVersionId],
-    queryFn: ({ signal }) => getModelCatalog(catalogVersionId, signal),
-    enabled: !!catalogVersionId && !versionProblem,
-    refetchOnWindowFocus: true,
-  });
-  const [catalogChanged, setCatalogChanged] = useState(false);
-
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const evaluators = useQuery(evaluatorsQuery());
   // Only to select in advance the evaluators of the newest experiment of the agent. The page works without it.
@@ -119,6 +110,14 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     draftPr: false,
   });
   const modelChanges = changes.includes("model");
+  const catalogVersionId = selectedVersion?.id ?? "";
+  const catalog = useQuery({
+    queryKey: ["model-catalog", catalogVersionId],
+    queryFn: ({ signal }) => getModelCatalog(catalogVersionId, signal),
+    enabled: modelChanges && !!catalogVersionId && !versionProblem,
+    refetchOnWindowFocus: true,
+  });
+  const [catalogChanged, setCatalogChanged] = useState(false);
   const liveCatalog = modelChanges && catalogVersionId && !versionProblem ? modelCatalogState(catalogVersionId, catalog) : null;
   const [rigor, setRigor] = useState<Rigor>("medium");
   const [n, setN] = useState("");

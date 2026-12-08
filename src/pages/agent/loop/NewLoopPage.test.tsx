@@ -136,10 +136,16 @@ it("loads by version UUID, preserves the change scope, and lets the Teammate exp
   backend.catalog.mockImplementation(async (id) => id === "agent-v1" ? otherVersion : readyCatalog(id, ["gpt-4.1"]));
   const user = await fillSetup();
   const model = screen.getByRole("checkbox", { name: "Model" });
+  const version = screen.getByRole<HTMLSelectElement>("combobox", { name: "Agent version" });
+  await waitFor(() => expect(version.value).toBe("agent-v2"));
+  await user.selectOptions(version, "agent-v1");
+  await user.selectOptions(version, "agent-v2");
+  expect(backend.catalog).not.toHaveBeenCalled();
+
   await user.click(model);
   expect(await screen.findByText("gpt-4.1")).toBeTruthy();
 
-  await user.selectOptions(screen.getByRole("combobox", { name: "Agent version" }), "agent-v1");
+  await user.selectOptions(version, "agent-v1");
   expect(await screen.findByText("Loading compatible models…")).toBeTruthy();
   expect(screen.queryByText("gpt-4.1")).toBeNull();
   expect(model.getAttribute("aria-checked")).toBe("true");
