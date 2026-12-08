@@ -68,6 +68,41 @@ describe("TextTooltip", () => {
     expect(tooltip().hidden).toBe(false);
   });
 
+  it("closes on Escape while hovered, with the focus elsewhere", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(100));
+    expect(document.activeElement).toBe(document.body);
+    await user.keyboard("{Escape}");
+    expect(tooltip().hidden).toBe(true);
+  });
+
+  it("stays open while the pointer moves from the text onto the tooltip", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(100));
+    await user.hover(tooltip());
+    expect(tooltip().hidden).toBe(false);
+  });
+
+  it("closes when the page scrolls, so it never covers another row", async () => {
+    const user = userEvent.setup();
+    await user.tab();
+    expect(tooltip().hidden).toBe(false);
+    fireEvent.scroll(document.body);
+    expect(tooltip().hidden).toBe(true);
+  });
+
+  it("marks the side it opens on, below the text when there is room", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(100));
+    expect(tooltip().getAttribute("data-side")).toBe("below");
+  });
+
+  it("marks the side it opens on, above the text near the bottom of the window", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(760));
+    expect(tooltip().getAttribute("data-side")).toBe("above");
+  });
+
   it("opens below the text when there is room", async () => {
     const user = userEvent.setup();
     await user.hover(placeTrigger(100));

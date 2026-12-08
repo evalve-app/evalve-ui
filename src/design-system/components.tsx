@@ -1,7 +1,7 @@
 // TypeScript port of the Evalve Design System components (components/bundle.js).
 // Class names and behavior match the design system; styles live in components.css.
 // Icons come from lucide-react, as the design system's README says.
-import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 function cx(...parts: Array<string | false | null | undefined>) {
@@ -226,20 +226,39 @@ const TOOLTIP_WIDTH = 320; // the max-width of .ev-tooltip
 const TOOLTIP_ROOM = 160; // the room below the text that a tooltip needs
 const WINDOW_MARGIN = 8;
 
-function tooltipPosition(box: DOMRect): CSSProperties {
+type TooltipPlace = { side: "above" | "below"; style: CSSProperties };
+
+// The tooltip opens 4px from the text; a 4px bridge in CSS keeps the pointer over it on the way.
+function tooltipPlace(box: DOMRect): TooltipPlace {
   const left = Math.max(WINDOW_MARGIN, Math.min(box.left, window.innerWidth - TOOLTIP_WIDTH - WINDOW_MARGIN));
   return window.innerHeight - box.bottom < TOOLTIP_ROOM && box.top >= TOOLTIP_ROOM
-    ? { bottom: window.innerHeight - box.top + 4, left }
-    : { top: box.bottom + 4, left };
+    ? { side: "above", style: { bottom: window.innerHeight - box.top + 4, left } }
+    : { side: "below", style: { top: box.bottom + 4, left } };
 }
 
 export function TextTooltip({ tooltip, className, children }: { tooltip: ReactNode; className?: string; children: ReactNode }) {
   const id = useId();
-  const [position, setPosition] = useState<CSSProperties | null>(null);
+  const [place, setPlace] = useState<TooltipPlace | null>(null);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const open = position !== null && (hovered || focused);
-  const show = (e: SyntheticEvent<HTMLElement>) => setPosition(tooltipPosition(e.currentTarget.getBoundingClientRect()));
+  const open = place !== null && (hovered || focused);
+  const show = (e: SyntheticEvent<HTMLElement>) => setPlace(tooltipPlace(e.currentTarget.getBoundingClientRect()));
+
+  // While open: Escape closes it wherever the focus is, and a scroll closes it, as its position no longer matches the text.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setPlace(null);
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
   return (
     <span
       className={cx("ev-tooltip-trigger", className)}
@@ -249,10 +268,9 @@ export function TextTooltip({ tooltip, className, children }: { tooltip: ReactNo
       onMouseLeave={() => setHovered(false)}
       onFocus={(e) => { setFocused(true); show(e); }}
       onBlur={() => setFocused(false)}
-      onKeyDown={(e) => { if (e.key === "Escape") setPosition(null); }}
     >
       {children}
-      <span id={id} role="tooltip" className="ev-tooltip ev-tooltip-floating" hidden={!open} style={open ? position : undefined}>
+      <span id={id} role="tooltip" className="ev-tooltip ev-tooltip-floating" data-side={place?.side} hidden={!open} style={open ? place.style : undefined}>
         {tooltip}
       </span>
     </span>
