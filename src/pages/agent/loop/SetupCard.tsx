@@ -154,7 +154,7 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
   const fromRigor = (value: number | null) => value === null ? "From Rigor" : `${value} (from Rigor)`;
   return (
     <>
-      <Section title="When an Experiment passes" hint="An Experiment passes when its mean pass^k reaches the Target. Rigor sets how much evidence each Experiment gets.">
+      <Section title="When an Experiment passes" hint="A changed Experiment that reaches the Target gets Confirmation: a fresh set of Runs. It passes when the mean pass^k of those Runs also reaches the Target. Rigor sets how many Runs each set has.">
         <RadioCardGroup legend="Rigor" name="loop-rigor" options={RIGOR_OPTIONS} value={values.rigor} disabled={locked} onValueChange={(rigor) => onChange({ rigor })} />
         <p className="setup-hint" aria-live="polite">{rulesSummary(rules)}</p>
       </Section>
