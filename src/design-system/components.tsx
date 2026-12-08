@@ -230,10 +230,14 @@ type TooltipPlace = { side: "above" | "below"; style: CSSProperties };
 
 // The tooltip opens 4px from the text; a 4px bridge in CSS keeps the pointer over it on the way.
 function tooltipPlace(box: DOMRect): TooltipPlace {
-  const left = Math.max(WINDOW_MARGIN, Math.min(box.left, window.innerWidth - TOOLTIP_WIDTH - WINDOW_MARGIN));
+  // Near the right edge of the window, the tooltip lines up with the right edge of the text instead
+  // of the left: it then overlaps the text whatever its width, so the pointer can always reach it.
+  const across: CSSProperties = box.left + TOOLTIP_WIDTH + WINDOW_MARGIN > window.innerWidth
+    ? { right: Math.max(WINDOW_MARGIN, window.innerWidth - box.right) }
+    : { left: Math.max(WINDOW_MARGIN, box.left) };
   return window.innerHeight - box.bottom < TOOLTIP_ROOM && box.top >= TOOLTIP_ROOM
-    ? { side: "above", style: { bottom: window.innerHeight - box.top + 4, left } }
-    : { side: "below", style: { top: box.bottom + 4, left } };
+    ? { side: "above", style: { bottom: window.innerHeight - box.top + 4, ...across } }
+    : { side: "below", style: { top: box.bottom + 4, ...across } };
 }
 
 export function TextTooltip({ tooltip, className, children }: { tooltip: ReactNode; className?: string; children: ReactNode }) {

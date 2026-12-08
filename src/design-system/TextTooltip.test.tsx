@@ -117,9 +117,24 @@ describe("TextTooltip", () => {
     expect(tooltip().style.top).toBe("");
   });
 
-  it("keeps the tooltip inside the right edge of the window", async () => {
+  it("lines up with the left edge of the text when there is room", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(100));
+    expect(tooltip().style.left).toBe("100px");
+    expect(tooltip().style.right).toBe("");
+  });
+
+  // Whatever the tooltip's width, it overlaps the text, so the pointer can always reach it.
+  it("lines up with the right edge of the text near the right edge of the window", async () => {
     const user = userEvent.setup();
     await user.hover(placeTrigger(100, 900));
-    expect(tooltip().style.left).toBe("672px");
+    expect(tooltip().style.right).toBe("20px");
+    expect(tooltip().style.left).toBe("");
+  });
+
+  it("stays inside the window when the text is partly outside it", async () => {
+    const user = userEvent.setup();
+    await user.hover(placeTrigger(100, 960));
+    expect(tooltip().style.right).toBe("8px");
   });
 });
