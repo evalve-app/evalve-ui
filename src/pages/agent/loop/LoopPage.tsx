@@ -276,5 +276,5 @@ function LoopSetupCard({ agentId, loop, detail }: { agentId: string; loop: Backe
   const { cohorts, versionsByCohort } = useCohorts(agentId);
   const cohort = findSetupCohort(cohorts.data ?? [], versionsByCohort, loop.cohortVersionId);
   const fields = setupFields({ slug: detail.slug, hypothesis: detail.setup.hypothesis ?? "", evalve: loop.setup, settings: null, cohort });
-  return <LoopSetupDetails fields={fields} setup={detail.setup} />;
+  return <LoopSetupDetails fields={fields} setup={detail.setup} caseCount={cohort?.caseCount ?? null} />;
 }

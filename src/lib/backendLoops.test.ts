@@ -20,7 +20,7 @@ const item = (over: Partial<LoopListItem> = {}): LoopListItem => ({
   experiments: 3,
   control_mean: null,
   winner_mean: null,
-  spend: { recorded_usd: "1.2", accounted_usd: "1.2", budget_usd: "5" },
+  spend: { recorded_usd: "1.2", accounted_usd: "1.2", repriced_usd: "1.2", budget_usd: "5" },
   next_action: "replay",
   ...over,
 });
@@ -169,7 +169,7 @@ describe("the setup of a backend Loop", () => {
 
 describe("the spend of a Loop", () => {
   it("shows the recorded spend of the budget", () => {
-    expect(spendText({ recorded_usd: "0", accounted_usd: "0", budget_usd: "2.5" })).toBe("$0 of $2.50");
+    expect(spendText({ recorded_usd: "0", accounted_usd: "0", repriced_usd: "0", budget_usd: "2.5" })).toBe("$0 of $2.50");
   });
 });
 

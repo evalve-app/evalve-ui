@@ -113,6 +113,9 @@ export interface paths {
          *     and applies an end state, and it starts no Run. After a refresh, `next.action` can be
          *     `start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.
          *     The wait limit applies to the two types of credential.
+         *     Benchmark modes require the owner's Bearer credential and EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1.
+         *     Both driving modes include Loop task attempts. Single-Run mode will recover the current Run
+         *     and collect it but will not start the next Run. Observe mode only reads stored state.
          */
         get: operations["loop_status_evalve_v1_loops__loop_id__get"];
         put?: never;
@@ -329,6 +332,22 @@ export interface components {
             control_model?: string | null;
             /** Control Prompt */
             control_prompt?: string | null;
+        };
+        /** BenchmarkTaskAttempt */
+        BenchmarkTaskAttempt: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** First Poll At */
+            first_poll_at: string | null;
+            /** State */
+            state: string;
+            /** Task Arn */
+            task_arn: string | null;
         };
         /** BestExperiment */
         BestExperiment: {
@@ -576,7 +595,7 @@ export interface components {
             cost_runs: number;
             /**
              * Cost Usd
-             * @description The recorded cost of the session, added up over each collected Run of the Experiment that recorded a cost for it, incomplete Runs and confirmation Runs too. It decides nothing.
+             * @description The cost of the session, including recovered costs, added up over collected Runs of the Experiment with a cost for it. This includes incomplete Runs and confirmation Runs. It decides nothing.
              */
             cost_usd: string;
             /**
@@ -725,6 +744,11 @@ export interface components {
              * @description The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.
              */
             agent_name?: string | null;
+            /**
+             * Benchmark Task Attempts
+             * @description Task attempts for an authenticated owner polling in benchmark mode.
+             */
+            benchmark_task_attempts?: components["schemas"]["BenchmarkTaskAttempt"][] | null;
             /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
             best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
@@ -770,6 +794,7 @@ export interface components {
              * @enum {string}
              */
             status: "running" | "completed" | "failed" | "cancelled";
+            task_size: components["schemas"]["LoopTaskSize"];
             /**
              * Updated At
              * Format: date-time
@@ -944,15 +969,21 @@ export interface components {
              * @default false
              */
             draft_pr: boolean;
+            /**
+             * Effective Target
+             * @description The Target that the Loop compares with. Null until the Control Experiment is scored when the Target is relative.
+             */
+            effective_target: string | null;
             /** Evaluators */
             evaluators: components["schemas"]["Evaluator"][];
             /** Hypothesis */
             hypothesis?: string | null;
             /**
-             * K
-             * @description The k of mean pass^k, fixed after start. Must not exceed n.
-             * @default 3
+             * Improvement Over Control
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
              */
+            improvement_over_control?: string | null;
+            /** K */
             k: number;
             /**
              * Max Experiments
@@ -961,16 +992,18 @@ export interface components {
             max_experiments: number;
             /**
              * N
-             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
+             * @description Overrides the Rigor default for Runs per set. Confirmation is a second set of n Runs.
              */
             n?: number | null;
             /** Name */
             name: string;
+            /** Rigor */
+            rigor?: ("low" | "medium" | "high") | null;
             /**
              * Target
-             * @description The original fixed target before comparison rounding. Always resolved before Control starts; an omitted or null start target becomes 1.0.
+             * @description The absolute Target, when supplied.
              */
-            target: string;
+            target?: string | null;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
         /** LoopStarted */
@@ -982,6 +1015,11 @@ export interface components {
              * @description The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.
              */
             agent_name?: string | null;
+            /**
+             * Benchmark Task Attempts
+             * @description Task attempts for an authenticated owner polling in benchmark mode.
+             */
+            benchmark_task_attempts?: components["schemas"]["BenchmarkTaskAttempt"][] | null;
             /** @description The Experiment with the highest mean over all of its complete Runs, when that mean is higher than the mean of the Control Experiment. Only an Experiment with its first n complete Runs counts, and on a tie the earlier Experiment is the best. A running Loop and a Loop that ended as `budget_reached` or `max_experiments` name it. It is not a winner. Null after `passed` and `already_passing` (see `winner`), and after `error`, `stopped_by_user` and `stopped_idle`, because the Loop did not finish. */
             best_experiment: components["schemas"]["BestExperiment"] | null;
             /**
@@ -1027,6 +1065,7 @@ export interface components {
              * @enum {string}
              */
             status: "running" | "completed" | "failed" | "cancelled";
+            task_size: components["schemas"]["LoopTaskSize"];
             /**
              * Updated At
              * Format: date-time
@@ -1039,6 +1078,29 @@ export interface components {
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
             worst_case: components["schemas"]["WorstCase"];
+        };
+        /** LoopTaskSize */
+        LoopTaskSize: {
+            /**
+             * Cpu
+             * @description Task CPU in ECS CPU units (1024 per vCPU).
+             */
+            cpu: number;
+            /**
+             * Max Replays
+             * @description Maximum concurrent Replays on the Loop task.
+             */
+            max_replays: number;
+            /**
+             * Memory
+             * @description Task memory in MiB.
+             */
+            memory: number;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "default" | "sized" | "override";
         };
         /** LoopTaskStatus */
         LoopTaskStatus: {
@@ -1248,12 +1310,22 @@ export interface components {
             /** Cost Incomplete */
             cost_incomplete: boolean;
             /**
+             * Cost Usd
+             * @description Run cost before any budget adjustment for incomplete cost or scoring.
+             */
+            cost_usd: string;
+            /**
              * Failed
              * @description The sessions in `sessions` with the result `fail`.
              */
             failed: number;
             /** Foreign Tasks */
             foreign_tasks?: number | null;
+            /**
+             * Kitaru Cost Usd
+             * @description Known model-call costs supplied by Kitaru.
+             */
+            kitaru_cost_usd: string;
             /** Missing Session Ids */
             missing_session_ids: string[];
             /**
@@ -1269,6 +1341,11 @@ export interface components {
             passed: number;
             /** Recorded Cost Usd */
             recorded_cost_usd: string;
+            /**
+             * Repriced Cost Usd
+             * @description Model-call costs calculated by the backend from recorded usage.
+             */
+            repriced_cost_usd: string;
             /** Run Error */
             run_error?: string | null;
             /** Run Id */
@@ -1290,7 +1367,7 @@ export interface components {
         RunSession: {
             /**
              * Cost Usd
-             * @description The recorded cost of the session in the Run. Null when Kitaru recorded none.
+             * @description The reported cost of the session in the Run, including recovered costs. Null when none of the session's Replays has a full cost.
              */
             cost_usd: string | null;
             /**
@@ -1348,6 +1425,11 @@ export interface components {
             budget_usd: string;
             /** Recorded Usd */
             recorded_usd: string;
+            /**
+             * Repriced Usd
+             * @description Model-call costs calculated by the backend across collected Runs.
+             */
+            repriced_usd: string;
         };
         /** StartLoop */
         StartLoop: {
@@ -1389,11 +1471,15 @@ export interface components {
             /** Hypothesis */
             hypothesis?: string | null;
             /**
-             * K
-             * @description The k of mean pass^k, fixed after start. Must not exceed n.
-             * @default 3
+             * Improvement Over Control
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
              */
-            k: number;
+            improvement_over_control?: number | string | null;
+            /**
+             * K
+             * @description Overrides the Rigor default for the k of mean pass^k. Must not exceed n.
+             */
+            k?: number | null;
             /**
              * Max Experiments
              * @description The limit on changed Experiments. The Control Experiment does not count.
@@ -1401,17 +1487,25 @@ export interface components {
             max_experiments: number;
             /**
              * N
-             * @description Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.
+             * @description Overrides the Rigor default for Runs per set. Confirmation is a second set of n Runs.
              */
             n?: number | null;
             /** Name */
             name: string;
             /**
-             * Target
-             * @description Fixed mean pass^k target. Omitted or null uses 1.0; zero is valid. For target comparisons only, round both score and target to two decimals on the 0–1 scale, with halfway values rounded up. This applies to Control, candidate qualification and fresh confirmation, including the default target. Responses preserve the original target and scores.
-             * @default 1.0
+             * Rigor
+             * @description Default Run counts for the cohort size.
+             * @default medium
+             * @enum {string}
              */
-            target: number | string | null;
+            rigor: "low" | "medium" | "high";
+            /**
+             * Target
+             * @description Absolute Target. Overrides the rule. Refused together with improvement_over_control.
+             */
+            target?: number | string | null;
+            /** @description Operator override. Requires EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1. */
+            task_size?: components["schemas"]["TaskSizeInput"] | null;
             tool_policy: components["schemas"]["ToolPolicy"];
         };
         /**
@@ -1434,6 +1528,24 @@ export interface components {
             assignments: components["schemas"]["Assignment"][];
             /** Run Deadline */
             run_deadline: string | null;
+        };
+        /** TaskSizeInput */
+        TaskSizeInput: {
+            /**
+             * Cpu
+             * @description Task CPU in ECS CPU units (1024 per vCPU).
+             */
+            cpu: number;
+            /**
+             * Max Replays
+             * @description Maximum concurrent Replays on the Loop task.
+             */
+            max_replays: number;
+            /**
+             * Memory
+             * @description Task memory in MiB.
+             */
+            memory: number;
         };
         /** ToolPolicy */
         ToolPolicy: {
@@ -1470,7 +1582,7 @@ export interface components {
         WorstCase: {
             /**
              * Estimated Cost Usd
-             * @description Planning estimate: runs times the initial Control Run estimate, independent of the budget. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.
+             * @description Planning estimate: runs times the initial Control Run estimate, independent of the budget. The Control estimate uses recorded costs after filling missing model-call prices. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.
              */
             estimated_cost_usd: string;
             /**
@@ -1742,7 +1854,9 @@ export interface operations {
     };
     loop_status_evalve_v1_loops__loop_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                benchmark?: ("single_run" | "full_loop" | "observe") | null;
+            };
             header?: never;
             path: {
                 loop_id: string;
@@ -1762,6 +1876,15 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

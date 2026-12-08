@@ -1,6 +1,7 @@
 // The handoff prompt of the New Loop page. The coding agent starts the Loop
 // with the Evalve MCP, and the Evalve backend owns the Loop rules, so the
 // handoff prompt has no rules.
+import { RIGOR_LABELS, type NewLoopRules, type Rigor } from "./loopSetup";
 
 // The Loop parameters that a person selects on the New Loop page, with the
 // field names of the Loop API. Omit the automatic values so that the backend
@@ -12,13 +13,25 @@ export type LoopParameters = {
   cohort_version_id: string;
   evaluators: { ref: string }[]; // each `name@version`
   allowed_changes: ("system_prompt" | "model")[];
-  n?: number;
-  k?: number;
-  target: string; // a decimal from 0 to 1, including the default of 1
+  rigor: Rigor;
+  n?: number; // only an override of the Rigor
+  k?: number; // only an override of the Rigor
+  target?: string; // the absolute Target, a decimal from 0 to 1. Never together with `improvement_over_control`
+  improvement_over_control?: string; // a decimal above 0 and at most 1. Absent: the backend's 0.5
   max_experiments: number;
   budget_usd: string; // a decimal string, as the backend sends money
   draft_pr?: true; // omit unless the teammate opts in
 };
+
+// The Loop rules of the start call: the Rigor, and each value that the Teammate entered in place of a default.
+export function loopRuleParameters(rules: NewLoopRules): Pick<LoopParameters, "rigor" | "n" | "k" | "target" | "improvement_over_control"> {
+  return {
+    rigor: rules.rigor,
+    ...(rules.nOverride && rules.n !== null ? { n: rules.n } : {}),
+    ...(rules.kOverride && rules.k !== null ? { k: rules.k } : {}),
+    ...(rules.target !== null ? { target: rules.target } : rules.improvementEntered !== null ? { improvement_over_control: rules.improvementEntered } : {}),
+  };
+}
 
 // - `dashboardOrigin`: the Evalve backend is at `/evalve` on the origin of the dashboard.
 // - `backendVersion`: `version` of `GET /evalve/health`. The Evalve MCP has a Git tag for each backend version.
@@ -30,19 +43,21 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
   return [
     "Run this Evalve Loop from the root of the agent project. Use only the `evalve_*` tools of the Evalve MCP to run it.",
     "",
-    `Loop parameters (${n} Runs per Experiment, reliability across ${k} ${k === 1 ? "attempt" : "attempts"})`,
+    `Loop parameters (${RIGOR_LABELS[parameters.rigor]} Rigor: ${n} Runs per Experiment, reliability across ${k} ${k === 1 ? "attempt" : "attempts"})`,
     "",
     "```json",
     JSON.stringify(parameters, null, 2),
     "```",
     "",
-    "If `n` or `k` is absent from the JSON, leave it out of the start call so that the backend applies its default. Use the `target` exactly as supplied.",
+    "Pass each field of the JSON exactly as it is. If `n`, `k`, `target` or `improvement_over_control` is absent, leave it out of the start call, so that the backend applies its default.",
     "",
     "Start with the exact approved `agent_version` in the JSON. If it is unavailable, explain why and wait for me to select and approve a replacement in New Loop before starting.",
     "Find `tool_policy`, the `params` and `connection_id` of each evaluator, and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
     modelInstructions,
     "",
     "`control_prompt` and `control_model` are optional. Check earlier traces for the same agent version and replay cases. If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector. The backend infers them from the Control Replays. If the traces show multiple pairs, check the agent's code or adapter for the intended pair and supply only the selector or selectors needed to identify it. If it is still unclear, ask me only for the prompt or model needed to decide.",
+    "",
+    "Before starting, check that `evalve_loop_start` accepts `rigor` and `improvement_over_control`. If either is missing, stop and explain that this handoff requires an Evalve MCP version with Rigor support. Do not start the Loop without `rigor`, and do not send `n`, `k` or `target` in its place. Tell me to run the two commands at the end of this prompt to update the Evalve MCP, then start you again.",
     ...(parameters.draft_pr ? [
       "",
       "Before starting, check that `evalve_loop_start` accepts `draft_pr` and `evalve_loop_record_draft_pr` is available. If the Evalve MCP is installed and either is missing, stop and explain that this handoff requires an Evalve MCP version with draft PR support. Wait for compatible tools or a new approved handoff with Create a draft PR unchecked before starting.",

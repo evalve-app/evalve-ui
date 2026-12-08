@@ -149,6 +149,56 @@
         "title": "BaselineSelectors",
         "type": "object"
       },
+      "BenchmarkTaskAttempt": {
+        "properties": {
+          "attempt": {
+            "minimum": 1.0,
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "first_poll_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Poll At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "task_arn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task Arn"
+          }
+        },
+        "required": [
+          "attempt",
+          "task_arn",
+          "state",
+          "created_at",
+          "first_poll_at"
+        ],
+        "title": "BenchmarkTaskAttempt",
+        "type": "object"
+      },
       "BestExperiment": {
         "properties": {
           "change": {
@@ -746,7 +796,7 @@
             "type": "integer"
           },
           "cost_usd": {
-            "description": "The recorded cost of the session, added up over each collected Run of the Experiment that recorded a cost for it, incomplete Runs and confirmation Runs too. It decides nothing.",
+            "description": "The cost of the session, including recovered costs, added up over collected Runs of the Experiment with a cost for it. This includes incomplete Runs and confirmation Runs. It decides nothing.",
             "title": "Cost Usd",
             "type": "string"
           },
@@ -1157,6 +1207,21 @@
             "description": "The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.",
             "title": "Agent Name"
           },
+          "benchmark_task_attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BenchmarkTaskAttempt"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Task attempts for an authenticated owner polling in benchmark mode.",
+            "title": "Benchmark Task Attempts"
+          },
           "best_experiment": {
             "anyOf": [
               {
@@ -1305,6 +1370,9 @@
             "title": "Status",
             "type": "string"
           },
+          "task_size": {
+            "$ref": "#/components/schemas/LoopTaskSize"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -1340,6 +1408,7 @@
           "reason",
           "created_at",
           "updated_at",
+          "task_size",
           "setup",
           "next",
           "needs",
@@ -1837,6 +1906,18 @@
             "title": "Draft Pr",
             "type": "boolean"
           },
+          "effective_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Target that the Loop compares with. Null until the Control Experiment is scored when the Target is relative.",
+            "title": "Effective Target"
+          },
           "evaluators": {
             "items": {
               "$ref": "#/components/schemas/Evaluator"
@@ -1855,9 +1936,19 @@
             ],
             "title": "Hypothesis"
           },
+          "improvement_over_control": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.",
+            "title": "Improvement Over Control"
+          },
           "k": {
-            "default": 3,
-            "description": "The k of mean pass^k, fixed after start. Must not exceed n.",
             "minimum": 1.0,
             "title": "K",
             "type": "integer"
@@ -1878,7 +1969,7 @@
                 "type": "null"
               }
             ],
-            "description": "Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.",
+            "description": "Overrides the Rigor default for Runs per set. Confirmation is a second set of n Runs.",
             "title": "N"
           },
           "name": {
@@ -1886,10 +1977,33 @@
             "title": "Name",
             "type": "string"
           },
+          "rigor": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rigor"
+          },
           "target": {
-            "description": "The original fixed target before comparison rounding. Always resolved before Control starts; an omitted or null start target becomes 1.0.",
-            "title": "Target",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The absolute Target, when supplied.",
+            "title": "Target"
           },
           "tool_policy": {
             "$ref": "#/components/schemas/ToolPolicy"
@@ -1904,7 +2018,8 @@
           "allowed_models",
           "max_experiments",
           "budget_usd",
-          "target"
+          "k",
+          "effective_target"
         ],
         "title": "LoopSetup",
         "type": "object"
@@ -1926,6 +2041,21 @@
             ],
             "description": "The name of the agent at the start of the Loop. Null for a Loop that was stored before this field.",
             "title": "Agent Name"
+          },
+          "benchmark_task_attempts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BenchmarkTaskAttempt"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Task attempts for an authenticated owner polling in benchmark mode.",
+            "title": "Benchmark Task Attempts"
           },
           "best_experiment": {
             "anyOf": [
@@ -2075,6 +2205,9 @@
             "title": "Status",
             "type": "string"
           },
+          "task_size": {
+            "$ref": "#/components/schemas/LoopTaskSize"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -2113,6 +2246,7 @@
           "reason",
           "created_at",
           "updated_at",
+          "task_size",
           "setup",
           "next",
           "needs",
@@ -2125,6 +2259,46 @@
           "worst_case"
         ],
         "title": "LoopStarted",
+        "type": "object"
+      },
+      "LoopTaskSize": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu": {
+            "description": "Task CPU in ECS CPU units (1024 per vCPU).",
+            "minimum": 1.0,
+            "title": "Cpu",
+            "type": "integer"
+          },
+          "max_replays": {
+            "description": "Maximum concurrent Replays on the Loop task.",
+            "minimum": 1.0,
+            "title": "Max Replays",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "Task memory in MiB.",
+            "minimum": 1.0,
+            "title": "Memory",
+            "type": "integer"
+          },
+          "reason": {
+            "enum": [
+              "default",
+              "sized",
+              "override"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cpu",
+          "memory",
+          "max_replays",
+          "reason"
+        ],
+        "title": "LoopTaskSize",
         "type": "object"
       },
       "LoopTaskStatus": {
@@ -2747,6 +2921,11 @@
             "title": "Cost Incomplete",
             "type": "boolean"
           },
+          "cost_usd": {
+            "description": "Run cost before any budget adjustment for incomplete cost or scoring.",
+            "title": "Cost Usd",
+            "type": "string"
+          },
           "failed": {
             "description": "The sessions in `sessions` with the result `fail`.",
             "title": "Failed",
@@ -2762,6 +2941,11 @@
               }
             ],
             "title": "Foreign Tasks"
+          },
+          "kitaru_cost_usd": {
+            "description": "Known model-call costs supplied by Kitaru.",
+            "title": "Kitaru Cost Usd",
+            "type": "string"
           },
           "missing_session_ids": {
             "items": {
@@ -2786,6 +2970,11 @@
           },
           "recorded_cost_usd": {
             "title": "Recorded Cost Usd",
+            "type": "string"
+          },
+          "repriced_cost_usd": {
+            "description": "Model-call costs calculated by the backend from recorded usage.",
+            "title": "Repriced Cost Usd",
             "type": "string"
           },
           "run_error": {
@@ -2828,7 +3017,10 @@
           "failed",
           "unscored",
           "missing_session_ids",
+          "kitaru_cost_usd",
+          "repriced_cost_usd",
           "recorded_cost_usd",
+          "cost_usd",
           "cost_incomplete",
           "sessions"
         ],
@@ -2847,7 +3039,7 @@
                 "type": "null"
               }
             ],
-            "description": "The recorded cost of the session in the Run. Null when Kitaru recorded none.",
+            "description": "The reported cost of the session in the Run, including recovered costs. Null when none of the session's Replays has a full cost.",
             "title": "Cost Usd"
           },
           "evaluations": {
@@ -2997,11 +3189,17 @@
           "recorded_usd": {
             "title": "Recorded Usd",
             "type": "string"
+          },
+          "repriced_usd": {
+            "description": "Model-call costs calculated by the backend across collected Runs.",
+            "title": "Repriced Usd",
+            "type": "string"
           }
         },
         "required": [
           "recorded_usd",
           "accounted_usd",
+          "repriced_usd",
           "budget_usd"
         ],
         "title": "Spend",
@@ -3127,12 +3325,36 @@
             ],
             "title": "Hypothesis"
           },
+          "improvement_over_control": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.",
+            "title": "Improvement Over Control"
+          },
           "k": {
-            "default": 3,
-            "description": "The k of mean pass^k, fixed after start. Must not exceed n.",
-            "minimum": 1.0,
-            "title": "K",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Overrides the Rigor default for the k of mean pass^k. Must not exceed n.",
+            "title": "K"
           },
           "max_experiments": {
             "description": "The limit on changed Experiments. The Control Experiment does not count.",
@@ -3150,12 +3372,23 @@
                 "type": "null"
               }
             ],
-            "description": "Runs per set of an Experiment, fixed after start. If omitted, preflight chooses 10 for fewer than 10 cohort sessions, 5 for 10 to 50, and 3 for more than 50. Confirmation is a second set of n Runs.",
+            "description": "Overrides the Rigor default for Runs per set. Confirmation is a second set of n Runs.",
             "title": "N"
           },
           "name": {
             "minLength": 1,
             "title": "Name",
+            "type": "string"
+          },
+          "rigor": {
+            "default": "medium",
+            "description": "Default Run counts for the cohort size.",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Rigor",
             "type": "string"
           },
           "target": {
@@ -3172,9 +3405,19 @@
                 "type": "null"
               }
             ],
-            "default": "1.0",
-            "description": "Fixed mean pass^k target. Omitted or null uses 1.0; zero is valid. For target comparisons only, round both score and target to two decimals on the 0\u20131 scale, with halfway values rounded up. This applies to Control, candidate qualification and fresh confirmation, including the default target. Responses preserve the original target and scores.",
+            "description": "Absolute Target. Overrides the rule. Refused together with improvement_over_control.",
             "title": "Target"
+          },
+          "task_size": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TaskSizeInput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Operator override. Requires EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1."
           },
           "tool_policy": {
             "$ref": "#/components/schemas/ToolPolicy"
@@ -3241,6 +3484,36 @@
           "assignments"
         ],
         "title": "TaskPollReply",
+        "type": "object"
+      },
+      "TaskSizeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cpu": {
+            "description": "Task CPU in ECS CPU units (1024 per vCPU).",
+            "minimum": 1.0,
+            "title": "Cpu",
+            "type": "integer"
+          },
+          "max_replays": {
+            "description": "Maximum concurrent Replays on the Loop task.",
+            "minimum": 1.0,
+            "title": "Max Replays",
+            "type": "integer"
+          },
+          "memory": {
+            "description": "Task memory in MiB.",
+            "minimum": 1.0,
+            "title": "Memory",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cpu",
+          "memory",
+          "max_replays"
+        ],
+        "title": "TaskSizeInput",
         "type": "object"
       },
       "ToolPolicy": {
@@ -3336,7 +3609,7 @@
       "WorstCase": {
         "properties": {
           "estimated_cost_usd": {
-            "description": "Planning estimate: runs times the initial Control Run estimate, independent of the budget. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.",
+            "description": "Planning estimate: runs times the initial Control Run estimate, independent of the budget. The Control estimate uses recorded costs after filling missing model-call prices. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.",
             "title": "Estimated Cost Usd",
             "type": "string"
           },
@@ -3381,7 +3654,7 @@
   },
   "info": {
     "title": "Evalve backend",
-    "version": "0.6.0"
+    "version": "0.8.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3819,7 +4092,7 @@
     },
     "/evalve/v1/loops/{loop_id}": {
       "get": {
-        "description": "Read saved status. A call from the Loop owner also moves a running Loop.\n\nWith a Bearer credential, the call can drive the Loop: it records a finished Run and starts the\nnext Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run\nand applies an end state, and it starts no Run. After a refresh, `next.action` can be\n`start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.\nThe wait limit applies to the two types of credential.",
+        "description": "Read saved status. A call from the Loop owner also moves a running Loop.\n\nWith a Bearer credential, the call can drive the Loop: it records a finished Run and starts the\nnext Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run\nand applies an end state, and it starts no Run. After a refresh, `next.action` can be\n`start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.\nThe wait limit applies to the two types of credential.\nBenchmark modes require the owner's Bearer credential and EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1.\nBoth driving modes include Loop task attempts. Single-Run mode will recover the current Run\nand collect it but will not start the next Run. Observe mode only reads stored state.",
         "operationId": "loop_status_evalve_v1_loops__loop_id__get",
         "parameters": [
           {
@@ -3829,6 +4102,27 @@
             "schema": {
               "title": "Loop Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "benchmark",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "single_run",
+                    "full_loop",
+                    "observe"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Benchmark"
             }
           }
         ],
@@ -3852,6 +4146,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
           },
           "404": {
             "content": {

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildEvalveLoopPrompt, type LoopParameters } from "./evalveLoopHandoff";
+import { buildEvalveLoopPrompt, loopRuleParameters, type LoopParameters } from "./evalveLoopHandoff";
+import { newLoopRules } from "./loopSetup";
 
 describe("buildEvalveLoopPrompt", () => {
   const parameters: LoopParameters = {
@@ -10,20 +11,31 @@ describe("buildEvalveLoopPrompt", () => {
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
     evaluators: [{ ref: "refund_policy@3" }],
     allowed_changes: ["system_prompt", "model"],
-    target: "1.0000",
+    rigor: "medium",
     max_experiments: 6,
     budget_usd: "1.25",
   };
-  const context = { dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.2.2", n: 5, k: 3 };
+  const context = { dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.2.2", n: 5, k: 2 };
   const prompt = buildEvalveLoopPrompt(context, parameters);
   const block = (language: string, handoff = prompt) => handoff.split("```" + language + "\n")[1]?.split("\n```")[0];
 
   it("carries the Loop parameters as one JSON block with the field names of the Loop API", () => {
     expect(JSON.parse(block("json") ?? "null")).toEqual(parameters);
     expect(prompt.match(/```json/g)).toHaveLength(1);
-    expect(prompt).toContain("5 Runs per Experiment, reliability across 3 attempts");
-    expect(prompt).toContain("leave it out of the start call");
+    expect(prompt).toContain("Loop parameters (Medium Rigor: 5 Runs per Experiment, reliability across 2 attempts)");
+    expect(prompt).toContain("Pass each field of the JSON exactly as it is.");
+    expect(prompt).toContain("If `n`, `k`, `target` or `improvement_over_control` is absent, leave it out of the start call");
+    expect(prompt).not.toContain("default of 1");
     for (const removed of ["required_consecutive_greens", "max_runs", "max_attempts"]) expect(prompt).not.toContain(removed);
+  });
+
+  it("stops before the start when the installed Evalve MCP cannot send the Rigor", () => {
+    const check = "Before starting, check that `evalve_loop_start` accepts `rigor` and `improvement_over_control`.";
+    expect(prompt).toContain(check);
+    expect(prompt.indexOf(check)).toBeLessThan(prompt.indexOf("Call `evalve_loop_start` with these parameters"));
+    expect(prompt).toContain("If either is missing, stop and explain that this handoff requires an Evalve MCP version with Rigor support.");
+    expect(prompt).toContain("Do not start the Loop without `rigor`, and do not send `n`, `k` or `target` in its place.");
+    expect(prompt).toContain("Tell me to run the two commands at the end of this prompt to update the Evalve MCP, then start you again.");
   });
 
   it("pins the approved version and requires approval for a replacement", () => {
@@ -31,9 +43,9 @@ describe("buildEvalveLoopPrompt", () => {
     expect(prompt).toContain("wait for me to select and approve a replacement");
   });
 
-  it("keeps the unchecked prompt byte-for-byte identical to the SC-684 handoff", () => {
-    // Captured with the same context and parameters at the SC-684 merge (05dbe4e).
-    const approvedHandoff = readFileSync(new URL("./__fixtures__/sc-684-loop-handoff.txt", import.meta.url), "utf8");
+  it("keeps the unchecked prompt byte-for-byte identical to the SC-703 handoff", () => {
+    // Captured with the same context and parameters for SC-703, which added the Rigor.
+    const approvedHandoff = readFileSync(new URL("./__fixtures__/sc-703-loop-handoff.txt", import.meta.url), "utf8");
     expect(prompt).toBe(approvedHandoff);
   });
 
@@ -67,7 +79,7 @@ describe("buildEvalveLoopPrompt", () => {
   it("sends explicit Overrides and leaves the optional Control selectors to the coding agent", () => {
     const override = buildEvalveLoopPrompt({ ...context, n: 4, k: 2 }, { ...parameters, n: 4, k: 2, target: "0.8055" });
     expect(JSON.parse(block("json", override) ?? "{}")).toEqual({ ...parameters, n: 4, k: 2, target: "0.8055" });
-    expect(override).toContain("4 Runs per Experiment, reliability across 2 attempts");
+    expect(override).toContain("Medium Rigor: 4 Runs per Experiment, reliability across 2 attempts");
     expect(prompt).toContain("If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector.");
     expect(prompt).toContain("supply only the selector or selectors needed to identify it");
     expect(prompt).not.toContain("allow_live_tools");
@@ -109,5 +121,28 @@ describe("buildEvalveLoopPrompt", () => {
     expect(short).not.toContain("hypothesis");
     expect(short).toContain("--server http://localhost:5173/evalve");
     expect(short).toContain("@v0.2.1#");
+  });
+});
+
+describe("loopRuleParameters", () => {
+  const values: Parameters<typeof newLoopRules>[0] = { rigor: "medium", n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
+  const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => loopRuleParameters(newLoopRules({ ...values, ...change }, 20));
+
+  it("sends only the Rigor by default, so that the backend applies its n, k and Improvement over Control", () => {
+    expect(sent()).toEqual({ rigor: "medium" });
+    expect(sent({ rigor: "high" })).toEqual({ rigor: "high" });
+  });
+
+  it("sends n and k only when the Teammate overrides them", () => {
+    expect(sent({ n: "7", k: "1" })).toEqual({ rigor: "medium", n: 7, k: 1 });
+    expect(sent({ k: "1" })).toEqual({ rigor: "medium", k: 1 });
+  });
+
+  it("sends an absolute Target with no Improvement over Control", () => {
+    expect(sent({ target: "90" })).toEqual({ rigor: "medium", target: "0.90" });
+  });
+
+  it("sends the Improvement over Control that the Teammate enters, as a share of 1", () => {
+    expect(sent({ improvement: "40" })).toEqual({ rigor: "medium", improvement_over_control: "0.4" });
   });
 });

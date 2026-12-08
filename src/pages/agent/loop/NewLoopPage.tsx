@@ -7,9 +7,9 @@ import { getBackendVersion } from "../../../api/evalve";
 import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
-import { buildEvalveLoopPrompt } from "../../../lib/evalveLoopHandoff";
+import { buildEvalveLoopPrompt, loopRuleParameters } from "../../../lib/evalveLoopHandoff";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
-import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type SetupValues } from "../../../lib/loopSetup";
+import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type Rigor, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
 import { useCohorts } from "../../../lib/useCohorts";
 import { CHANGE_FIELD_LABELS, slugify } from "../../../lib/loops";
@@ -93,8 +93,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     changes: ["system_prompt"],
     draftPr: false,
   });
+  const [rigor, setRigor] = useState<Rigor>("medium");
   const [n, setN] = useState("");
   const [k, setK] = useState("");
+  const [improvement, setImprovement] = useState("");
   const [target, setTarget] = useState("");
   const [maxExperiments, setMaxExperiments] = useState("6");
   const [budget, setBudget] = useState(5);
@@ -122,7 +124,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const selectedEvaluators = agentEvaluators.filter((e) => chosen.includes(e.name)).map((e) => ({ ref: `${e.name}@${e.latest_version}` }));
 
   // The values of the editable setup card, and the function that takes its changes.
-  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, n, k, target, maxExperiments, budget, draftPr };
+  const setup: SetupValues = { name, hypothesis, cohortVersionId, evaluators: chosen, changes, rigor, n, k, improvement, target, maxExperiments, budget, draftPr };
   const rules = newLoopRules(setup, cohort?.caseCount ?? null);
   const setupLocked = approval !== "edit";
   function changeSetup(change: Partial<SetupValues>) {
@@ -133,8 +135,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (change.changes !== undefined || change.draftPr !== undefined) {
       setChangeOptions((current) => updateLoopChangeOptions(current, change, setupLocked));
     }
+    if (change.rigor !== undefined) setRigor(change.rigor);
     if (change.n !== undefined) setN(change.n);
     if (change.k !== undefined) setK(change.k);
+    if (change.improvement !== undefined) setImprovement(change.improvement);
     if (change.target !== undefined) setTarget(change.target);
     if (change.maxExperiments !== undefined) setMaxExperiments(change.maxExperiments);
     if (change.budget !== undefined) setBudget(change.budget);
@@ -153,7 +157,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0;
 
-  const prompt = agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.target !== null && rules.maxExperiments !== null && !hasProblem
+  const prompt = agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
       { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
       {
@@ -163,9 +167,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
-        ...(rules.nOverride ? { n: rules.n } : {}),
-        ...(rules.kOverride ? { k: rules.k } : {}),
-        target: rules.target,
+        ...loopRuleParameters(rules),
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
         ...(draftPr ? { draft_pr: true as const } : {}),
