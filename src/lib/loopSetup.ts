@@ -5,7 +5,7 @@
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
 import { hundredthsText, meanText } from "./format";
-import { reliabilityTarget, requiresPerfectCandidate } from "./loopTarget";
+import { reliabilityTarget } from "./loopTarget";
 import type { LoopDetail } from "../api/evalve";
 
 // What the card shows for a field that the loop does not carry.
@@ -103,14 +103,13 @@ export function rigorRuns(rigor: Rigor, caseCount: number): { n: number; k: numb
   return { n, k };
 }
 
-// Convert an absolute percentage to a decimal share without losing precision.
+// Round up to a whole percentage point for the backend's two-decimal comparison.
 export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return { target: null, error: "Enter a percentage between 0 and 100." };
-  const percent = Number(match[1]);
-  const fraction = (match[2] ?? "").replace(/0+$/, "");
-  if (percent > 100 || (percent === 100 && fraction)) return { target: null, error: "Enter a percentage between 0 and 100." };
-  return { target: hundredthsText(percent) + fraction, error: null };
+  const percent = Number(match[1]) + (/[1-9]/.test(match[2] ?? "") ? 1 : 0);
+  if (percent > 100) return { target: null, error: "Enter a percentage between 0 and 100." };
+  return { target: hundredthsText(percent), error: null };
 }
 
 function positiveInteger(text: string): number | null {
@@ -219,8 +218,7 @@ export function savedTargetText(setup: Pick<LoopDetail["setup"], "target" | "imp
   if (setup.improvement_over_control == null) return setup.effective_target == null ? ABSENT : reliabilityTarget(setup.effective_target);
   const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the shortfall`;
   if (setup.effective_target == null) return `${rule}, set after the Control Experiment`;
-  const target = `${reliabilityTarget(setup.effective_target)} (${rule})`;
-  return requiresPerfectCandidate(setup) ? `${target}. Candidate and Confirmation both require a perfect score.` : target;
+  return `${reliabilityTarget(setup.effective_target)} (${rule})`;
 }
 
 const list = (items: string[] | null | undefined): string[] => (items?.length ? items : [ABSENT]);

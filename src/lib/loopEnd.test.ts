@@ -43,7 +43,7 @@ describe("the Final results of a backend Loop", () => {
     ]);
     expect(r.cards.map((c) => c.label)).not.toContain("Control Experiment");
     expect(r.worse).toEqual({ text: "1 session did worse than in the Control Experiment", sessions: [{ id: "s1", name: "refund-01" }] });
-    expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy. Open the winning Experiment to see the change." });
+    expect(r.note).toEqual({ title: "Nothing was changed in your agent", text: "The Loop only changed its own copy." });
   });
 
   const passed = (draft_pr: LoopEndLoop["draft_pr"]) => loop({
@@ -125,11 +125,20 @@ describe("the Final results of a backend Loop", () => {
     expect(r.rounding).toEqual(["Met the target after rounding to 100% for the target check."]);
   });
 
-  it("explains which mean of a passed winner met a custom target after rounding", () => {
-    const winner = { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean: "0.82", confirmation_mean: "0.79996" };
-    const r = loopEnd(loop({ outcome: "passed", winner, setup: { n: 5, k: 3, target: "0.80", max_experiments: 6 } as LoopEndLoop["setup"] }))!;
-    expect(r.cards.slice(0, 2).map((c) => c.value)).toEqual(["82%", "79.996%"]);
-    expect(r.rounding).toEqual(["Confirmation score: Met the target after rounding to 80% for the target check."]);
+  it("explains which mean of a passed winner met a relative Target after rounding", () => {
+    const winner = { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean: "0.90", confirmation_mean: "0.8571428571428571428571428571" };
+    const r = loopEnd(loop({ outcome: "passed", winner, setup: { n: 5, k: 3, target: null, effective_target: "0.86", improvement_over_control: "0.5", max_experiments: 6 } as LoopEndLoop["setup"] }))!;
+    expect(r.cards.slice(0, 2).map((c) => c.value)).toEqual(["90%", "86%"]);
+    expect(r.rounding).toEqual(["Confirmation score: Met the target after rounding to 86% for the target check."]);
+  });
+
+  it("shows one note when the Winner and Confirmation scores both reach the Target after rounding", () => {
+    const mean = "0.8571428571428571428571428571";
+    const winner = { experiment: 1, experiment_id: "exp-1", override: {}, change: "", mean, confirmation_mean: mean };
+    const setup = { ...loop().setup, target: null, effective_target: "0.86", improvement_over_control: "0.5" };
+    const results = loopEnd(loop({ outcome: "passed", winner, setup }))!;
+    expect(results.cards.slice(0, 2).map((card) => card.value)).toEqual(["86%", "86%"]);
+    expect(results.rounding).toEqual(["Met the target after rounding to 86% for the target check."]);
   });
 
   const best = { experiment: 2, experiment_id: "exp-2", override: {}, change: "", mean: "0.6400", runs: 5, control_mean: "0.5100", control_runs: 5 };

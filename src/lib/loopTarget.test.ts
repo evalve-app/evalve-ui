@@ -23,9 +23,9 @@ describe("reliability percentages", () => {
     "shows %s as %s", (score, label) => expect(reliabilityPercent(score)).toBe(label),
   );
 
-  it("retains enough precision to distinguish a rounded score from its target", () => {
-    expect(reliabilityPercent("0.996", "1.0")).toBe("99.6%");
-    expect(reliabilityPercent("0.79996", "0.80")).toBe("79.996%");
+  it("rounds scores to whole percentages while preserving the endpoints and precise Targets", () => {
+    expect(reliabilityPercent("0.996")).toBe("99.6%");
+    expect(reliabilityPercent("0.79996")).toBe("80%");
     expect(reliabilityPercent("0.99996")).toBe("99.996%");
     expect(reliabilityTarget("0.8005")).toBe("80.05%");
     expect(reliabilityTarget(loopTarget({ target: null, effective_target: null }))).toBe("—");

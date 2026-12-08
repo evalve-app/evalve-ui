@@ -195,7 +195,7 @@ describe("newLoopRules", () => {
   });
 
   it("uses an absolute Target in place of the rule", () => {
-    expect(newLoopRules({ ...defaults, target: "82.1" }, 20)).toMatchObject({ target: "0.821", improvementEntered: null, effectiveImprovement: null });
+    expect(newLoopRules({ ...defaults, target: "82.1" }, 20)).toMatchObject({ target: "0.83", improvementEntered: null, effectiveImprovement: null });
   });
 
   it("refuses an Improvement over Control and an absolute Target together", () => {
@@ -229,7 +229,7 @@ describe("rulesSummary", () => {
   });
 
   it("states an absolute Target in place of the Improvement over Control", () => {
-    expect(rulesSummary(newLoopRules({ ...values, target: "82.1" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · target 82.1%");
+    expect(rulesSummary(newLoopRules({ ...values, target: "82.1" }, 20))).toBe("4 Runs per Experiment · reliability across 2 attempts · target 83%");
   });
 
   it("shows a dash for a value that is not known yet or not valid", () => {
@@ -263,7 +263,7 @@ describe("the rules of a started Loop", () => {
   it("describes a Target relative to the Control Experiment before and after the Control Experiment is scored", () => {
     expect(savedTargetText({ improvement_over_control: "0.9", effective_target: null })).toBe("Control + 90% of the shortfall, set after the Control Experiment");
     expect(savedTargetText({ improvement_over_control: "0.9", effective_target: "0.96" })).toBe("96% (Control + 90% of the shortfall)");
-    expect(savedTargetText({ improvement_over_control: "0.9", effective_target: "1.00" })).toBe("100% (Control + 90% of the shortfall). Candidate and Confirmation both require a perfect score.");
+    expect(savedTargetText({ improvement_over_control: "0.9", effective_target: "1.00" })).toBe("100% (Control + 90% of the shortfall)");
     expect(savedTargetText({ improvement_over_control: "0.5", effective_target: null })).toBe("Control + 50% of the shortfall, set after the Control Experiment");
     expect(savedTargetText({ improvement_over_control: "0.5", effective_target: "0.81" })).toBe("81% (Control + 50% of the shortfall)");
     expect(savedTargetText({ improvement_over_control: "0.333", effective_target: "0.7334" })).toBe("73.34% (Control + 33.3% of the shortfall)");
@@ -285,7 +285,7 @@ describe("cohortVersionText", () => {
 });
 
 describe("the target input", () => {
-  it.each([["82", "0.82"], ["82.1", "0.821"], ["99.9", "0.999"], ["82.00001", "0.8200001"], [" 50 ", "0.50"], ["100", "1.00"], ["100.000", "1.00"], ["1", "0.01"], ["0", "0.00"]])("converts %s to the exact target %s", (value, target) => {
+  it.each([["82", "0.82"], ["82.1", "0.83"], ["99.9", "1.00"], ["82.00001", "0.83"], [" 50 ", "0.50"], ["100", "1.00"], ["100.000", "1.00"], ["1", "0.01"], ["0", "0.00"]])("rounds %s up to the absolute Target %s", (value, target) => {
     expect(parseTarget(value)).toEqual({ target, error: null });
   });
 

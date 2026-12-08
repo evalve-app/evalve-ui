@@ -46,12 +46,14 @@ const NOTE_TITLE = "Nothing was changed in your agent";
 const NOTE_TEXT = "The Loop only changed its own copy.";
 const CONTROL = "Control Experiment";
 
-// The rounding notes of the means that met the target, each with its card label.
+// Use a shared note when rounding applied to every score.
 function roundingNotes(target: string | undefined, means: [label: string, mean: string | null | undefined][]): string[] {
-  return means.flatMap(([label, mean]) => {
+  const notes = means.flatMap(([label, mean]) => {
     const note = reliabilityRoundingNote(mean, target);
-    return note ? [means.length > 1 ? `${label}: ${note}` : note] : [];
+    return note ? [{ label, note }] : [];
   });
+  if (notes.length && notes.length === means.length) return [notes[0].note];
+  return notes.map(({ label, note }) => `${label}: ${note}`);
 }
 
 export const runCount = (count: number) => `${count} ${count === 1 ? "Run" : "Runs"}`;
@@ -72,7 +74,7 @@ function experimentsCard(loop: LoopEndLoop): FinalResultsView["cards"][number] {
 
 function passedNote(loop: LoopEndLoop): FinalResultsView["note"] {
   if (!passedWithDraftPr(loop)) {
-    return { title: NOTE_TITLE, text: loop.winner ? `${NOTE_TEXT} Open the winning Experiment to see the change.` : NOTE_TEXT };
+    return { title: NOTE_TITLE, text: NOTE_TEXT };
   }
   const record = loop.draft_pr;
   switch (record?.state) {
@@ -126,8 +128,8 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       badge: PASSED,
       line: `${experimentName(w.experiment)} is the winner.${ran}`,
       cards: [
-        { label: firstRuns, value: reliabilityPercent(w.mean, target), sub: n == null ? "Initial Runs" : `First ${runCount(n)}`, tone: "success" },
-        { label: confirmation, value: reliabilityPercent(w.confirmation_mean, target), sub: n == null ? "Fresh Runs" : `${runCount(n)} to confirm`, tone: "success" },
+        { label: firstRuns, value: reliabilityPercent(w.mean), sub: n == null ? "Initial Runs" : `First ${runCount(n)}`, tone: "success" },
+        { label: confirmation, value: reliabilityPercent(w.confirmation_mean), sub: n == null ? "Fresh Runs" : `${runCount(n)} to confirm`, tone: "success" },
         experimentsCard(loop),
       ],
       worse: worseLine(byNumber(w.experiment), sessionName),
@@ -142,7 +144,7 @@ export function loopEnd(loop: LoopEndLoop, sessionName: (id: string) => string =
       badge: PASSED,
       line: `The Control Experiment already met the target.${ran}`,
       cards: [
-        { label: CONTROL, value: reliabilityPercent(controlMean, target), sub: n == null ? "Reliability score" : runCount(n), tone: "success" },
+        { label: CONTROL, value: reliabilityPercent(controlMean), sub: n == null ? "Reliability score" : runCount(n), tone: "success" },
         { label: "Target", value: reliabilityTarget(target), tone: "success", sub: loop.setup.target == null ? "based on Control" : "set when the Loop started" },
       ],
       rounding: roundingNotes(target, [[CONTROL, controlMean]]),

@@ -79,9 +79,9 @@ describe("experiment comparison scores", () => {
       experiment(2, { mean: "0.92", state: "passed", confirmation_mean: "0.89996" }),
       experiment(3, { mean: "0.89", confirmation_mean: null }),
     ];
-    const { rows } = compareExperimentSummaries(candidates, N, cases, "0.90");
+    const { rows } = compareExperimentSummaries(candidates, N, cases);
     expect(rows.map(({ mean, confirmation }) => [mean, confirmation])).toEqual([
-      ["97%", "65%"], ["92%", "89.996%"], ["89%", null],
+      ["97%", "65%"], ["92%", "90%"], ["89%", null],
     ]);
   });
 });
@@ -151,7 +151,7 @@ describe("the Experiment rows of a backend Loop", () => {
       experiment(2, { state: "confirming", mean: "0.79996" }),
     ], { status: "running", outcome: null })).rows;
     expect(rows.map((r) => r.meanTone)).toEqual([undefined, "destructive", "success"]);
-    expect(rows[2]).toMatchObject({ mean: "79.996%", winner: false });
+    expect(rows[2]).toMatchObject({ mean: "80%", winner: false });
   });
 
   it('gives the Control Experiment no "Below target" badge', () => {

@@ -11,12 +11,13 @@ import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
 import { findSetupCohort, setupFields } from "../../../lib/loopSetup";
 import { loopEnd } from "../../../lib/loopEnd";
-import { casesWarning, experimentsSection } from "../../../lib/loopExperiments";
+import { casesWarning, compareExperimentSettings, experimentsSection } from "../../../lib/loopExperiments";
 import { loopOutcomeText, type LoopOutcome } from "../../../lib/loopStatus";
 import { firstChangeWait } from "../../../lib/loopTarget";
 import { useCohorts } from "../../../lib/useCohorts";
 import { useNow } from "../../../lib/useNow";
 import { ExperimentsSection } from "./ExperimentsSection";
+import { ExperimentPromptCard } from "./ExperimentDetailPanel";
 import { FinalResultsSection } from "./FinalResultsSection";
 import { LoopStatus } from "./LoopStatus";
 import { LoopSetupDetails } from "./SetupCard";
@@ -153,7 +154,29 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
         </>
       ) : null}
       {detail && !preview ? <FinalResultsSection view={loopEnd(detail, sessionName)} /> : null}
+      {detail && !preview ? <WinningAgentDiff loop={detail} /> : null}
     </div>
+  );
+}
+
+function WinningAgentDiff({ loop }: { loop: LoopDetail }) {
+  const winner = loop.winner?.experiment;
+  if (loop.status !== "completed" || loop.outcome !== "passed" || !winner) return null;
+
+  const [{ before, after, prompt }] = compareExperimentSettings(loop, [0, winner]);
+  const modelChanged = after.settings.model != null && after.settings.model !== before.settings.model;
+  const showPrompt = !modelChanged || before.settings.system_prompt !== after.settings.system_prompt;
+  return (
+    <section className="agent-diff" aria-labelledby="winning-agent-diff">
+      <h3 className="agent-diff-title" id="winning-agent-diff">Agent diff · Control → {after.name}</h3>
+      {modelChanged ? (
+        <div className="agent-diff-card">
+          <div className="agent-diff-card-head"><span className="agent-diff-card-title">Model</span></div>
+          <p className="agent-diff-message mono">{before.settings.model ?? "Unknown"} → {after.settings.model}</p>
+        </div>
+      ) : null}
+      {showPrompt ? <ExperimentPromptCard prompt={prompt} /> : null}
+    </section>
   );
 }
 

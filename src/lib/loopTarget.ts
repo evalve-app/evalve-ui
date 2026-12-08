@@ -58,15 +58,12 @@ function percentText(value: string): string {
   return `${integer}${decimals ? `.${decimals}` : ""}%`;
 }
 
-export function reliabilityPercent(score: string | null | undefined, target?: string): string {
+export function reliabilityPercent(score: string | null | undefined): string {
   if (score == null) return "—";
   const shown = roundHalfUp(score, 2);
-  // Keep an actual score distinct from 0%, 100%, or a target it only reached through rounding.
-  const boundary = compareDecimal(shown, "0") === 0 || compareDecimal(shown, "1") === 0 ? shown : target;
-  const precise = boundary && compareDecimal(score, boundary) !== 0 && shown === roundHalfUp(boundary, 2)
-    ? plain(score)
-    : shown;
-  return percentText(precise);
+  // Keep a nonzero or imperfect score distinct from the exact endpoints.
+  const endpoint = shown === "0.00" || shown === "1.00";
+  return percentText(endpoint ? score : shown);
 }
 
 export function loopTarget(setup: Pick<LoopDetail["setup"], "effective_target" | "target">): string | undefined {

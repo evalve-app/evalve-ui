@@ -2,7 +2,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { Alert } from "../../../design-system/components";
 import { casesWarning, compareExperimentSettings, compareExperimentSummaries } from "../../../lib/loopExperiments";
-import { loopTarget } from "../../../lib/loopTarget";
 import { useLoopMode } from "../../../lib/loopMode";
 import { experimentName } from "../../../lib/loops";
 import { ExperimentPromptCard } from "./ExperimentDetailPanel";
@@ -36,7 +35,7 @@ export function LoopComparePage() {
     .sort((a, b) => a.number - b.number);
   const missing = loop ? requested.filter((number) => !experiments.some((experiment) => experiment.number === number)) : [];
   const names = experiments.map((experiment) => experimentName(experiment.number));
-  const summaries = compareExperimentSummaries(experiments, loop?.setup.n ?? null, cases, loop ? loopTarget(loop.setup) : undefined);
+  const summaries = compareExperimentSummaries(experiments, loop?.setup.n ?? null, cases);
   const comparisons = loop && !missing.length ? compareExperimentSettings(loop, experiments.map((experiment) => experiment.number)) : [];
   const casesNote = casesWarning(casesFailed);
 
