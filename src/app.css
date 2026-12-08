@@ -436,6 +436,8 @@ h1, h2, p { margin: 0; }
 .loop-list-table .exp-name { white-space: normal; overflow-wrap: anywhere; }
 .loop-list-score { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .loop-list-score span + span { margin-inline-start: var(--spacing-1); }
+.loop-list-spend { border-radius: var(--radius-sm); text-decoration: underline dotted; text-underline-offset: 3px; cursor: default; }
+.loop-list-spend:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .loop-setup-summary dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); gap: var(--spacing-4); margin-bottom: 0; }
 .loop-setup-summary dt { color: var(--text-secondary-foreground); font-size: 13px; }
 .loop-setup-summary dd { margin: var(--spacing-1) 0 0; overflow-wrap: anywhere; font-weight: 500; }

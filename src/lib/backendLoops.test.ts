@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail, LoopListItem } from "../api/evalve";
-import { agentWaitSince, agentWaitTooLong, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, loopDetailPollInterval, claimedReplaysRunId, loopTaskHint, ownerLabel, spendText } from "./backendLoops";
+import { agentWaitSince, agentWaitTooLong, claimedReplaysText, backendSetup, detailOutcome, gatingEvaluatorNames, listItemOutcome, loopEndedAt, loopListRows, loopPollInterval, loopDetailPollInterval, claimedReplaysRunId, loopTaskHint, ownerLabel, spendText, spendTooltip } from "./backendLoops";
 import type { SkillLoopRow } from "./loops";
 
 type BackendRunResult = LoopDetail["experiments"][number]["runs"][number]["result"];
@@ -20,7 +20,7 @@ const item = (over: Partial<LoopListItem> = {}): LoopListItem => ({
   experiments: 3,
   control_mean: null,
   winner_mean: null,
-  spend: { recorded_usd: "1.2", accounted_usd: "1.2", repriced_usd: "1.2", budget_usd: "5" },
+  spend: { recorded_usd: "1.2", accounted_usd: "1.2", repriced_usd: "1.2", judge_estimate_usd: "0", budget_usd: "5" },
   next_action: "replay",
   ...over,
 });
@@ -141,7 +141,7 @@ describe("the rows of the Loop list", () => {
 
   it("shows the confirmed Winner's initial score from the list contract", () => {
     const [row] = loopListRows([item({ status: "completed", outcome: "passed", control_mean: "0.50", winner_mean: "0.92" })], [], false);
-    expect(row).toMatchObject({ kind: "backend", controlScore: "50%", winnerScore: "92%", spend: "$1.20 of $5.00" });
+    expect(row).toMatchObject({ kind: "backend", controlScore: "50%", winnerScore: "92%", spend: "$1.20 of $5.00", spendTooltip: null });
   });
 
   it.each(["max_experiments", "already_passing", null] as const)("leaves the Winner empty for %s", (outcome) => {
@@ -168,8 +168,35 @@ describe("the setup of a backend Loop", () => {
 });
 
 describe("the spend of a Loop", () => {
-  it("shows the recorded spend of the budget", () => {
-    expect(spendText({ recorded_usd: "0", accounted_usd: "0", repriced_usd: "0", budget_usd: "2.5" })).toBe("$0 of $2.50");
+  it("shows the accounted spend of the budget", () => {
+    expect(spendText({ recorded_usd: "0.5", accounted_usd: "0.75", repriced_usd: "0.05", judge_estimate_usd: "0.2", budget_usd: "2.5" })).toBe("$0.750 of $2.50");
+  });
+
+  const spend = { recorded_usd: "0.5", accounted_usd: "0.75", repriced_usd: "0", budget_usd: "2.5" };
+
+  it("says how much of the spend is the Judge cost estimate", () => {
+    expect(spendText({ ...spend, judge_estimate_usd: "0.25", judge_cost_unknown: [] })).toBe("$0.750 of $2.50");
+    expect(spendTooltip({ ...spend, judge_estimate_usd: "0.25", judge_cost_unknown: [] })).toBe("Includes $0.250 Judge cost estimate");
+  });
+
+  it("counts the evaluators whose Judge cost is unknown", () => {
+    expect(spendText({ ...spend, judge_estimate_usd: "0", judge_cost_unknown: ["tone@1"] })).toBe("$0.750 of $2.50");
+    expect(spendTooltip({ ...spend, judge_estimate_usd: "0", judge_cost_unknown: ["tone@1"] })).toBe("Judge cost unknown for 1 evaluator");
+    expect(spendTooltip({ ...spend, judge_estimate_usd: "0", judge_cost_unknown: ["tone@1", "style@2"] })).toBe("Judge cost unknown for 2 evaluators");
+  });
+
+  it("gives the estimate and the unknown Judge cost together", () => {
+    expect(spendTooltip({ ...spend, judge_estimate_usd: "0.25", judge_cost_unknown: ["tone@1"] })).toBe("Includes $0.250 Judge cost estimate · Judge cost unknown for 1 evaluator");
+  });
+
+  it("has no tooltip for a Loop with no Judge", () => {
+    expect(spendText({ ...spend, judge_estimate_usd: "0", judge_cost_unknown: [] })).toBe("$0.750 of $2.50");
+    expect(spendTooltip({ ...spend, judge_estimate_usd: "0", judge_cost_unknown: [] })).toBeNull();
+  });
+
+  it("shows the accounted spend and no tooltip for a Loop stored before the judge fields", () => {
+    expect(spendText(spend)).toBe("$0.750 of $2.50");
+    expect(spendTooltip(spend)).toBeNull();
   });
 });
 

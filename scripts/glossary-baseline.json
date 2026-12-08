@@ -2,6 +2,12 @@
   "src/api/client.ts": {
     "baseline session": 1
   },
+  "src/lib/backendLoops.test.ts": {
+    "judge": 28
+  },
+  "src/lib/backendLoops.ts": {
+    "judge": 10
+  },
   "src/lib/cellTarget.test.ts": {
     "trial": 7
   },
@@ -25,6 +31,7 @@
   },
   "src/lib/loopExperiments.test.ts": {
     "baseline session": 1,
+    "judge": 2,
     "mixed": 1
   },
   "src/lib/loopExperiments.ts": {
@@ -119,6 +126,9 @@
     "judge": 1,
     "mixed": 1,
     "pass rate": 5
+  },
+  "src/pages/agent/loop/LoopListTab.tsx": {
+    "judge": 1
   },
   "src/pages/agent/loop/ResultsSection.tsx": {
     "pass rate": 4
