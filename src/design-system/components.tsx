@@ -1,7 +1,7 @@
 // TypeScript port of the Evalve Design System components (components/bundle.js).
 // Class names and behavior match the design system; styles live in components.css.
 // Icons come from lucide-react, as the design system's README says.
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 function cx(...parts: Array<string | false | null | undefined>) {
@@ -215,5 +215,46 @@ export function RadioCardGroup<Id extends string>({ legend, name, options, value
         );
       })}
     </fieldset>
+  );
+}
+
+/* TextTooltip: text that takes focus and shows a tooltip on hover and on keyboard
+   focus. The tooltip stays open while either is active; Escape closes it. It has
+   a fixed position, so a scroll area does not cut it. It opens above the text
+   when there is too little room below, and stays inside the window's right edge. */
+const TOOLTIP_WIDTH = 320; // the max-width of .ev-tooltip
+const TOOLTIP_ROOM = 160; // the room below the text that a tooltip needs
+const WINDOW_MARGIN = 8;
+
+function tooltipPosition(box: DOMRect): CSSProperties {
+  const left = Math.max(WINDOW_MARGIN, Math.min(box.left, window.innerWidth - TOOLTIP_WIDTH - WINDOW_MARGIN));
+  return window.innerHeight - box.bottom < TOOLTIP_ROOM && box.top >= TOOLTIP_ROOM
+    ? { bottom: window.innerHeight - box.top + 4, left }
+    : { top: box.bottom + 4, left };
+}
+
+export function TextTooltip({ tooltip, className, children }: { tooltip: ReactNode; className?: string; children: ReactNode }) {
+  const id = useId();
+  const [position, setPosition] = useState<CSSProperties | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const open = position !== null && (hovered || focused);
+  const show = (e: SyntheticEvent<HTMLElement>) => setPosition(tooltipPosition(e.currentTarget.getBoundingClientRect()));
+  return (
+    <span
+      className={cx("ev-tooltip-trigger", className)}
+      tabIndex={0}
+      aria-describedby={id}
+      onMouseEnter={(e) => { setHovered(true); show(e); }}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={(e) => { setFocused(true); show(e); }}
+      onBlur={() => setFocused(false)}
+      onKeyDown={(e) => { if (e.key === "Escape") setPosition(null); }}
+    >
+      {children}
+      <span id={id} role="tooltip" className="ev-tooltip ev-tooltip-floating" hidden={!open} style={open ? position : undefined}>
+        {tooltip}
+      </span>
+    </span>
   );
 }

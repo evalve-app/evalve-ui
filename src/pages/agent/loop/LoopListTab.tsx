@@ -1,10 +1,10 @@
-import { useId, useMemo, useState, type SyntheticEvent } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, RefreshCw, Repeat2 } from "lucide-react";
 import { listExperiments } from "../../../api/client";
 import { listLoops } from "../../../api/evalve";
-import { Alert, Badge, Button, Switch } from "../../../design-system/components";
+import { Alert, Badge, Button, Switch, TextTooltip } from "../../../design-system/components";
 import { loopListRows, loopPollInterval, type LoopRow } from "../../../lib/backendLoops";
 import { formatRelative } from "../../../lib/format";
 import { useEmptyPreview } from "../../../lib/emptyPreview";
@@ -149,32 +149,10 @@ function LoopListRow({ row, onOpen }: { row: LoopRow; onOpen: () => void }) {
           <><span>{row.controlScore}</span><span className="muted" aria-hidden> → </span><span className={row.winnerScore ? "reliability-success" : "muted"}>{row.winnerScore ?? "—"}</span></>
         ) : "—"}
       </td>
-      <td className="mono">{row.kind === "backend" ? <SpendCell spend={row.spend} tooltip={row.spendTooltip} /> : null}</td>
+      <td className="mono">{row.kind === "backend" ? (row.spendTooltip ? <TextTooltip tooltip={row.spendTooltip}>{row.spend}</TextTooltip> : row.spend) : null}</td>
       <td>{row.kind === "backend" ? <OwnerName ownerAccountId={row.ownerAccountId} /> : null}</td>
       <td className="muted">{formatRelative(row.updatedAt)}</td>
     </tr>
-  );
-}
-
-// The spend, with the Judge cost estimate in a tooltip. The spend takes focus,
-// so the tooltip opens on hover and on keyboard focus. The tooltip has a fixed
-// position, so the scroll area of the table does not cut it.
-function SpendCell({ spend, tooltip }: { spend: string; tooltip: string | null }) {
-  const id = useId();
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
-  if (!tooltip) return <>{spend}</>;
-  const show = (e: SyntheticEvent<HTMLElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    setPosition({ left: box.left, top: box.bottom + 4 });
-  };
-  const hide = () => setPosition(null);
-  return (
-    <span className="loop-list-spend" tabIndex={0} aria-describedby={id} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onKeyDown={(e) => (e.key === "Escape" ? hide() : undefined)}>
-      {spend}
-      <span id={id} role="tooltip" className="ev-tooltip rs-tip" hidden={!position} style={position ?? undefined}>
-        {tooltip}
-      </span>
-    </span>
   );
 }
 

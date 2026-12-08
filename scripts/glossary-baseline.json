@@ -127,9 +127,6 @@
     "mixed": 1,
     "pass rate": 5
   },
-  "src/pages/agent/loop/LoopListTab.tsx": {
-    "judge": 1
-  },
   "src/pages/agent/loop/ResultsSection.tsx": {
     "pass rate": 4
   },
