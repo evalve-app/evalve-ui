@@ -159,12 +159,12 @@ const completeRuns = (e: Experiment) => e.runs.filter((r) => r.result?.outcome =
 // the Run of the first n complete Runs that runs now: an incomplete Run gets a
 // retry, so it does not count. An Experiment that ended with no mean shows its
 // complete Runs.
-function meanCell(e: Experiment, n: number | null, target?: string): string {
+function meanCell(e: Experiment, n: number | null): string {
   if (e.mean == null) {
     const x = completeRuns(e) + (e.state === "running" ? 1 : 0);
     return n == null ? `Run ${x}` : `Run ${Math.min(x, n)} of ${n}`;
   }
-  return reliabilityPercent(e.mean, target);
+  return reliabilityPercent(e.mean);
 }
 
 // The badge of the state. The Control Experiment has no target to reach, so it gets no "Below target".
@@ -367,11 +367,11 @@ function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
   };
 }
 
-function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">, target?: string) {
+function experimentSummary(e: Experiment, ctx: Pick<Context, "n" | "caseName" | "casePlace">) {
   return {
     number: e.number,
     name: e.number === 0 ? "Control" : experimentName(e.number),
-    mean: meanCell(e, ctx.n, target),
+    mean: meanCell(e, ctx.n),
     sessions: inCaseOrder(e.sessions, ctx, sessionId).map((s) => sessionSquare(s, ctx)),
   };
 }
@@ -387,10 +387,10 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
   const initialQualified = controlPassed || qualifiedBeforeStop || e.state === "confirming" || e.state === "passed" || e.state === "not_passed";
   const won = outcome === "passed" && winner?.experiment === e.number;
   return {
-    ...experimentSummary(e, ctx, target),
+    ...experimentSummary(e, ctx),
     meanTone: reliabilityTone(e.mean, controlMean, initialQualified),
     confirmation: e.confirmation_mean == null ? null : {
-      score: reliabilityPercent(e.confirmation_mean, target),
+      score: reliabilityPercent(e.confirmation_mean),
       tone: reliabilityTone(e.confirmation_mean, controlMean, won),
     },
     rounding: initialQualified ? reliabilityRoundingNote(e.mean, target) : null,
@@ -421,12 +421,12 @@ function sessionLegend(n: number | null): ExperimentsView["legend"] {
   return [...Object.values(GROUP), NOT_COUNTED, { state: NO_GROUP.state, label: n == null ? NO_GROUP.label : `After ${n} Runs` }];
 }
 
-export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[], target?: string) {
+export function compareExperimentSummaries(experiments: Experiment[], n: number | null, cases: CaseInfo[]) {
   const ctx = summaryContext(n, cases);
   return {
     rows: experiments.map((experiment) => ({
-      ...experimentSummary(experiment, ctx, target),
-      confirmation: experiment.confirmation_mean == null ? null : reliabilityPercent(experiment.confirmation_mean, target),
+      ...experimentSummary(experiment, ctx),
+      confirmation: experiment.confirmation_mean == null ? null : reliabilityPercent(experiment.confirmation_mean),
       worse: worseSessions(experiment, ctx),
     })),
     legend: sessionLegend(n),

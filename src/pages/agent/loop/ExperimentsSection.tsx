@@ -133,7 +133,8 @@ export function ExperimentsSection({
                   {isOpen
                     ? row.runs.map((run, i) => (
                         <tr key={run.number} id={runIds[i]} className="rs-run">
-                          <td className="rs-run-name" colSpan={2}>
+                          <td className="rs-run-gutter" />
+                          <td className="rs-run-name">
                             {run.name}
                             {run.confirmation ? <span className="rs-kind rs-run-tag">Confirmation</span> : null}
                           </td>
