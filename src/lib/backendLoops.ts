@@ -134,8 +134,20 @@ export function ownerLabel(ownerAccountId: string, viewerAccountId: string | nul
   return name || ownerAccountId.slice(0, 8);
 }
 
-export function spendText(spend: LoopListItem["spend"]): string {
-  return `${formatCost(spend.recorded_usd)} of ${formatCost(spend.budget_usd)}`;
+// The spend of a Loop. A Loop stored before the Judge cost estimate has no judge fields.
+type LoopSpend = Omit<LoopListItem["spend"], "judge_estimate_usd"> & { judge_estimate_usd?: string };
+
+export function spendText(spend: LoopSpend): string {
+  return `${formatCost(spend.accounted_usd)} of ${formatCost(spend.budget_usd)}`;
+}
+
+// The tooltip of the spend: the Judge cost estimate in the accounted spend.
+export function spendTooltip(spend: LoopSpend): string | null {
+  const parts: string[] = [];
+  if (Number(spend.judge_estimate_usd) > 0) parts.push(`Includes ${formatCost(spend.judge_estimate_usd)} Judge cost estimate`);
+  const unknown = spend.judge_cost_unknown?.length ?? 0;
+  if (unknown > 0) parts.push(`Judge cost unknown for ${unknown} ${unknown === 1 ? "evaluator" : "evaluators"}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 // The setup of a backend Loop, in the shape that the setup card reads.
@@ -174,6 +186,7 @@ export type LoopRow =
       ownerAccountId: string;
       outcome: LoopOutcome;
       spend: string;
+      spendTooltip: string | null;
       updatedAt: string;
     }
   | ({ kind: "skill"; key: string } & SkillLoopRow);
@@ -192,6 +205,7 @@ export function loopListRows(backend: LoopListItem[], skill: SkillLoopRow[], onl
       ownerAccountId: item.owner_account_id,
       outcome: listItemOutcome(item),
       spend: spendText(item.spend),
+      spendTooltip: spendTooltip(item.spend),
       updatedAt: item.updated_at,
     })),
     ...(onlyMine ? [] : skill.map((row): LoopRow => ({ kind: "skill", key: `skill:${row.slug}`, ...row }))),

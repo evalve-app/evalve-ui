@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Plus, RefreshCw, Repeat2 } from "lucide-react";
 import { listExperiments } from "../../../api/client";
 import { listLoops } from "../../../api/evalve";
-import { Alert, Badge, Button, Switch } from "../../../design-system/components";
+import { Alert, Badge, Button, Switch, TextTooltip } from "../../../design-system/components";
 import { loopListRows, loopPollInterval, type LoopRow } from "../../../lib/backendLoops";
 import { formatRelative } from "../../../lib/format";
 import { useEmptyPreview } from "../../../lib/emptyPreview";
@@ -149,7 +149,7 @@ function LoopListRow({ row, onOpen }: { row: LoopRow; onOpen: () => void }) {
           <><span>{row.controlScore}</span><span className="muted" aria-hidden> → </span><span className={row.winnerScore ? "reliability-success" : "muted"}>{row.winnerScore ?? "—"}</span></>
         ) : "—"}
       </td>
-      <td className="mono">{row.kind === "backend" ? row.spend : null}</td>
+      <td className="mono">{row.kind === "backend" ? (row.spendTooltip ? <TextTooltip tooltip={row.spendTooltip}>{row.spend}</TextTooltip> : row.spend) : null}</td>
       <td>{row.kind === "backend" ? <OwnerName ownerAccountId={row.ownerAccountId} /> : null}</td>
       <td className="muted">{formatRelative(row.updatedAt)}</td>
     </tr>

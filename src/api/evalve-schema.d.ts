@@ -802,7 +802,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -983,6 +983,18 @@ export interface components {
              * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
              */
             improvement_over_control?: string | null;
+            /**
+             * Judge Estimate Usd
+             * @description Fixed cost in USD per evaluation for a Judge whose model is unknown or has no price in the catalog.
+             */
+            judge_estimate_usd?: string | null;
+            /**
+             * Judge Models
+             * @description Judge model IDs keyed by selected evaluator reference. The coding agent fills these in from the evaluator configs.
+             */
+            judge_models?: {
+                [key: string]: string;
+            } | null;
             /** K */
             k: number;
             /**
@@ -1073,7 +1085,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -1322,6 +1334,17 @@ export interface components {
             /** Foreign Tasks */
             foreign_tasks?: number | null;
             /**
+             * Judge Cost Unknown
+             * @description Evaluator references with unknown Judge cost.
+             */
+            judge_cost_unknown?: string[];
+            /**
+             * Judge Estimate Usd
+             * @description Estimated Judge cost for this Run.
+             * @default 0
+             */
+            judge_estimate_usd: string;
+            /**
              * Kitaru Cost Usd
              * @description Known model-call costs supplied by Kitaru.
              */
@@ -1423,6 +1446,17 @@ export interface components {
             accounted_usd: string;
             /** Budget Usd */
             budget_usd: string;
+            /**
+             * Judge Cost Unknown
+             * @description Evaluator references with unknown Judge cost across collected Runs.
+             */
+            judge_cost_unknown?: string[];
+            /**
+             * Judge Estimate Usd
+             * @description Estimated Judge cost across collected Runs.
+             * @default 0
+             */
+            judge_estimate_usd: string;
             /** Recorded Usd */
             recorded_usd: string;
             /**
@@ -1475,6 +1509,18 @@ export interface components {
              * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
              */
             improvement_over_control?: number | string | null;
+            /**
+             * Judge Estimate Usd
+             * @description Fixed cost in USD per evaluation for a Judge whose model is unknown or has no price in the catalog.
+             */
+            judge_estimate_usd?: number | string | null;
+            /**
+             * Judge Models
+             * @description Judge model IDs keyed by selected evaluator reference. The coding agent fills these in from the evaluator configs.
+             */
+            judge_models?: {
+                [key: string]: string;
+            } | null;
             /**
              * K
              * @description Overrides the Rigor default for the k of mean pass^k. Must not exceed n.
@@ -1582,7 +1628,7 @@ export interface components {
         WorstCase: {
             /**
              * Estimated Cost Usd
-             * @description Planning estimate: runs times the initial Control Run estimate, independent of the budget. The Control estimate uses recorded costs after filling missing model-call prices. Excludes incomplete retries, AWS infrastructure and LLM judge costs. Later prompts and models can cost more.
+             * @description Planning estimate: runs times the initial Control Run estimate, independent of the budget. The Control estimate uses recorded costs after filling missing model-call prices and includes the Judge cost estimate. Excludes incomplete retries and AWS infrastructure. Later prompts and models can cost more.
              */
             estimated_cost_usd: string;
             /**

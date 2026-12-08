@@ -67,7 +67,7 @@ If the approved version has no recorded commit, the start with `draft_pr: true` 
 
 ### Loop results (sc-685)
 
-The Loop list shows the reliability scores of Control and the confirmed Winner from the list response. The Winner column uses the initial score. The Loop detail page keeps the initial and confirmation scores separate. A Loop that ends at a budget or Experiment limit shows Stopped.
+The Loop list shows the reliability scores of Control and the confirmed Winner from the list response. The Winner column uses the initial score. The Loop detail page keeps the initial and confirmation scores separate. A Loop that ends at a budget or Experiment limit shows Stopped. The Spend column shows the accounted spend of the budget, the amount that the budget is checked against (sc-704). A tooltip gives the Judge cost estimate in it, and the number of evaluators whose Judge cost is unknown.
 
 Loop details shows the saved settings in one compact, read-only view, including the fixed target and **Create a draft PR**. The header checks backend status when the first-change countdown expires. The Experiments table links to read-only pages for Control and each Experiment. These pages show the model, prompt, session costs and evaluator evidence.
 

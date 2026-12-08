@@ -1,7 +1,7 @@
 // TypeScript port of the Evalve Design System components (components/bundle.js).
 // Class names and behavior match the design system; styles live in components.css.
 // Icons come from lucide-react, as the design system's README says.
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode, type SyntheticEvent } from "react";
 import { Check, CircleAlert, CircleCheck, Info, TriangleAlert, type LucideIcon } from "lucide-react";
 
 function cx(...parts: Array<string | false | null | undefined>) {
@@ -215,5 +215,68 @@ export function RadioCardGroup<Id extends string>({ legend, name, options, value
         );
       })}
     </fieldset>
+  );
+}
+
+/* TextTooltip: text that takes focus and shows a tooltip on hover and on keyboard
+   focus. The tooltip stays open while either is active; Escape closes it. It has
+   a fixed position, so a scroll area does not cut it. It opens above the text
+   when there is too little room below, and stays inside the window's right edge. */
+const TOOLTIP_WIDTH = 320; // the max-width of .ev-tooltip
+const TOOLTIP_ROOM = 160; // the room below the text that a tooltip needs
+const WINDOW_MARGIN = 8;
+
+type TooltipPlace = { side: "above" | "below"; style: CSSProperties };
+
+// The tooltip opens 4px from the text; a 4px bridge in CSS keeps the pointer over it on the way.
+function tooltipPlace(box: DOMRect): TooltipPlace {
+  // Near the right edge of the window, the tooltip lines up with the right edge of the text instead
+  // of the left: it then overlaps the text whatever its width, so the pointer can always reach it.
+  const across: CSSProperties = box.left + TOOLTIP_WIDTH + WINDOW_MARGIN > window.innerWidth
+    ? { right: Math.max(WINDOW_MARGIN, window.innerWidth - box.right) }
+    : { left: Math.max(WINDOW_MARGIN, box.left) };
+  return window.innerHeight - box.bottom < TOOLTIP_ROOM && box.top >= TOOLTIP_ROOM
+    ? { side: "above", style: { bottom: window.innerHeight - box.top + 4, ...across } }
+    : { side: "below", style: { top: box.bottom + 4, ...across } };
+}
+
+export function TextTooltip({ tooltip, className, children }: { tooltip: ReactNode; className?: string; children: ReactNode }) {
+  const id = useId();
+  const [place, setPlace] = useState<TooltipPlace | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const open = place !== null && (hovered || focused);
+  const show = (e: SyntheticEvent<HTMLElement>) => setPlace(tooltipPlace(e.currentTarget.getBoundingClientRect()));
+
+  // While open: Escape closes it wherever the focus is, and a scroll closes it, as its position no longer matches the text.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setPlace(null);
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open]);
+
+  return (
+    <span
+      className={cx("ev-tooltip-trigger", className)}
+      tabIndex={0}
+      aria-describedby={id}
+      onMouseEnter={(e) => { setHovered(true); show(e); }}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={(e) => { setFocused(true); show(e); }}
+      onBlur={() => setFocused(false)}
+    >
+      {children}
+      <span id={id} role="tooltip" className="ev-tooltip ev-tooltip-floating" data-side={place?.side} hidden={!open} style={open ? place.style : undefined}>
+        {tooltip}
+      </span>
+    </span>
   );
 }

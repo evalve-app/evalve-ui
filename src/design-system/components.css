@@ -156,6 +156,13 @@ body { margin: 0; font: 400 14px/20px var(--font-sans); background: var(--surfac
 
 /* Tooltip — inverted */
 .ev-tooltip { display: inline-block; max-width: 320px; padding: var(--spacing-1-5) var(--spacing-3); border-radius: var(--radius-md); background: var(--text-foreground); color: var(--surface-background); font: 400 12px/16px var(--font-sans); text-wrap: balance; }
+.ev-tooltip-trigger { border-radius: var(--radius-sm); text-decoration: underline dotted; text-underline-offset: 3px; cursor: default; }
+.ev-tooltip-trigger:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+.ev-tooltip-floating { position: fixed; z-index: 30; white-space: normal; }
+.ev-tooltip-floating[hidden] { display: none; }
+.ev-tooltip-floating::before { content: ""; position: absolute; left: 0; right: 0; height: 4px; }
+.ev-tooltip-floating[data-side="below"]::before { top: -4px; }
+.ev-tooltip-floating[data-side="above"]::before { bottom: -4px; }
 
 /* Brand */
 .ev-logo { display: block; flex: none; }
