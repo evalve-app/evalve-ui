@@ -132,19 +132,23 @@ export function ExperimentsSection({
                   </tr>
                   {isOpen
                     ? row.runs.map((run, i) => (
-                        <tr key={run.number} id={runIds[i]} className="rs-run">
-                          <td className="rs-run-name" colSpan={2}>
-                            {run.name}
-                            {run.confirmation ? <span className="rs-kind rs-run-tag">Confirmation</span> : null}
-                          </td>
-                          <td>
-                            {run.text}
-                            {run.detail ? <p className="rs-run-detail">{run.detail}</p> : null}
-                          </td>
-                          <td colSpan={3}>
-                            <RunEvaluators columns={run.evaluators} />
-                          </td>
-                        </tr>
+                        <Fragment key={run.number}>
+                          {run.confirmation && !row.runs[i - 1]?.confirmation ? (
+                            <tr className="rs-run rs-confirmation-heading">
+                              <td className="rs-run-name" colSpan={6}>Confirmation runs</td>
+                            </tr>
+                          ) : null}
+                          <tr id={runIds[i]} className="rs-run rs-experiment-run">
+                            <td className="rs-run-name" colSpan={2}>{run.name}</td>
+                            <td>
+                              {run.text}
+                              {run.detail ? <p className="rs-run-detail">{run.detail}</p> : null}
+                            </td>
+                            <td colSpan={3}>
+                              <RunEvaluators columns={run.evaluators} />
+                            </td>
+                          </tr>
+                        </Fragment>
                       ))
                     : null}
                 </Fragment>
