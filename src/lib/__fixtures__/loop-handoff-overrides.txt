@@ -1,0 +1,19 @@
+Start this approved Evalve Loop from the root of the agent project and run it to its Outcome with the `evalve_*` tools. I approved this setup in New Loop: use these exact values and do not ask me to confirm them. Follow the tool guidance for everything else. If you cannot start with exactly these values, start nothing and report the blocker and what would allow a later start.
+
+Needs Evalve MCP v0.10. If the `evalve_*` tools are missing, or a reply starts with a version warning, start nothing and tell me to use the install commands on the New Loop page.
+
+Loop name: Refund policy pilot
+Agent version: 00000000-0000-4000-8000-000000000004@4
+Cohort version ID: 00000000-0000-4000-8000-000000000001
+Evaluators: refund_policy@3, tone@2
+Allowed changes: system_prompt, model
+Rigor: medium
+n: 4
+k: 1
+Improvement over Control: 0.4
+Experiment limit: 6
+Budget (USD): 1.25
+Hypothesis: The agent reads the 30-day window as exclusive.
+It also ignores the purchase date in the order record.
+
+For reference, not a value to send: with a Control of 60%, the Target is 76%. Medium Rigor gives 5 Runs per Experiment and k = 2 for this cohort.

@@ -7,7 +7,8 @@ import { getBackendVersion } from "../../../api/evalve";
 import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
-import { buildEvalveLoopPrompt, loopRuleParameters } from "../../../lib/evalveLoopHandoff";
+import { createCopyFeedback, type CopyState } from "../../../lib/copyFeedback";
+import { approvedRules, buildEvalveLoopPrompt, evalveMcpInstallCommands } from "../../../lib/evalveLoopHandoff";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
 import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type Rigor, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
@@ -19,7 +20,7 @@ const CHANGES: LoopChangeOptions["changes"] = ["system_prompt", "model"];
 // How often the page requests the Loops of the viewer while it waits for the coding agent to start the Loop.
 const POLL_MS = 4000;
 
-// The New Loop page. A person selects the Loop parameters and gets the handoff
+// The New Loop page. A person fills in the setup, approves it and gets the handoff
 // prompt. The coding agent starts the Loop with the Evalve MCP: this page makes
 // no call that starts a Loop.
 export function NewLoopPage() {
@@ -48,7 +49,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const experiments = useQuery({ queryKey: ["experiments", agentId], queryFn: () => listExperiments(agentId) });
   // The state of the Approve flow. It is browser state only: a reload returns the page to "edit".
   const [approval, setApproval] = useState<ApproveState>("edit");
-  // The install command of the handoff prompt needs the backend version. Without it, Approve is not available.
+  // The version line of the handoff prompt and the install commands need the backend version. Without it, Approve is not available.
   const health = useQuery({ queryKey: ["evalve-backend-version"], queryFn: getBackendVersion });
   // The name check: the running Loops of this agent, from each account.
   const runningLoops = useQuery(allLoopsQuery(agentId, { status: "running" }));
@@ -70,7 +71,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   // - `evaluators`: the evaluators with their versions.
   // - `cohort`: the selected version and the case count used for the automatic Runs.
   // - `version`: the backend version.
-  // - `prompt`: the exact Handoff that was approved.
+  // - `prompt`: the exact handoff prompt that was approved.
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
@@ -158,9 +159,9 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0;
 
-  const prompt = approved?.prompt ?? (agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.maxExperiments !== null && !hasProblem
+  const prompt = approved?.prompt ?? (agentVersion && backendVersion && rules.rigorN !== null && rules.rigorK !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
-      { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
+      { backendVersion, rigorRuns: { n: rules.rigorN, k: rules.rigorK } },
       {
         name: name.trim(),
         agent_version: `${agentId}@${agentVersion.version}`,
@@ -168,7 +169,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
-        ...loopRuleParameters(rules),
+        ...approvedRules(rules),
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
         ...(draftPr ? { draft_pr: true as const } : {}),
@@ -334,6 +335,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             </ol>
             <pre className="code-block prompt-preview">{prompt}</pre>
           </div>
+          {approved ? <EvalveMcpInstall version={approved.version} /> : null}
           <div className="handoff-actions">
             <p className="handoff-status" aria-live="polite">
               {approval !== "copied" ? (
@@ -362,5 +364,31 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+// Install help for the Evalve MCP, in the handoff panel. The handoff prompt sends a Teammate here when the
+// coding agent has no `evalve_*` tools or an old version of them, so it is closed at first.
+// - `version`: the full backend version of the approved setup.
+function EvalveMcpInstall({ version }: { version: string }) {
+  const commands = evalveMcpInstallCommands({ dashboardOrigin: window.location.origin, backendVersion: version }).join("\n");
+  const [copyState, setCopyState] = useState<CopyState>("idle");
+  const [feedback] = useState(() => createCopyFeedback({ write: (text) => navigator.clipboard.writeText(text), onChange: setCopyState }));
+  return (
+    <details className="setup-advanced">
+      <summary>Install or update the Evalve MCP (v{version})</summary>
+      <div className="handoff-install-body">
+        <pre className="code-block">{commands}</pre>
+        <p className="handoff-status">Run them in the agent project, set <code>KITARU_API_KEY</code>, then start the coding agent again.</p>
+        <div className="handoff-install-actions">
+          <Button variant="outline" icon={copyState === "done" ? Check : Copy} onClick={() => feedback.copy(commands)}>
+            {copyState === "done" ? "Commands copied" : "Copy commands"}
+          </Button>
+          <span className="handoff-status" aria-live="polite">
+            {copyState === "failed" ? "Could not copy. Select the commands and copy them." : null}
+          </span>
+        </div>
+      </div>
+    </details>
   );
 }

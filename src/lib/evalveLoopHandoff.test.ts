@@ -1,139 +1,94 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildEvalveLoopPrompt, loopRuleParameters, type LoopParameters } from "./evalveLoopHandoff";
+import { approvedRules, buildEvalveLoopPrompt, evalveMcpInstallCommands, type ApprovedSetup } from "./evalveLoopHandoff";
 import { newLoopRules } from "./loopSetup";
 
+// Each fixture is the handoff prompt of one approved setup, written by hand from the story (sc-710).
+const fixture = (name: string) => readFileSync(new URL(`./__fixtures__/loop-handoff-${name}.txt`, import.meta.url), "utf8");
+
 describe("buildEvalveLoopPrompt", () => {
-  const parameters: LoopParameters = {
+  const standard: ApprovedSetup = {
     name: "Refund policy pilot",
     agent_version: "00000000-0000-4000-8000-000000000004@4",
     hypothesis: "The agent reads the 30-day window as exclusive.",
     cohort_version_id: "00000000-0000-4000-8000-000000000001",
-    evaluators: [{ ref: "refund_policy@3" }],
+    evaluators: [{ ref: "refund_policy@3" }, { ref: "tone@2" }],
     allowed_changes: ["system_prompt", "model"],
     rigor: "medium",
+    improvement_over_control: "0.75",
     max_experiments: 6,
     budget_usd: "1.25",
   };
-  const context = { dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.2.2", n: 5, k: 2 };
-  const prompt = buildEvalveLoopPrompt(context, parameters);
-  const block = (language: string, handoff = prompt) => handoff.split("```" + language + "\n")[1]?.split("\n```")[0];
+  // Medium Rigor for a cohort of fewer than 10 cases.
+  const context = { backendVersion: "0.10.0", rigorRuns: { n: 5, k: 2 } };
 
-  it("carries the Loop parameters as one JSON block with the field names of the Loop API", () => {
-    expect(JSON.parse(block("json") ?? "null")).toEqual(parameters);
-    expect(prompt.match(/```json/g)).toHaveLength(1);
-    expect(prompt).toContain("Loop parameters (Medium Rigor: 5 Runs per Experiment, reliability across 2 attempts)");
-    expect(prompt).toContain("Pass each field of the JSON exactly as it is.");
-    expect(prompt).toContain("If `n`, `k`, `target` or `improvement_over_control` is absent, leave it out of the start call");
-    expect(prompt).not.toContain("default of 1");
-    for (const removed of ["required_consecutive_greens", "max_runs", "max_attempts"]) expect(prompt).not.toContain(removed);
+  it("gives the plain-text handoff prompt of a standard approved setup", () => {
+    expect(buildEvalveLoopPrompt(context, standard)).toBe(fixture("standard"));
   });
 
-  it("stops before the start when the installed Evalve MCP cannot send the Rigor", () => {
-    const check = "Before starting, check that `evalve_loop_start` accepts `rigor` and `improvement_over_control`.";
-    expect(prompt).toContain(check);
-    expect(prompt.indexOf(check)).toBeLessThan(prompt.indexOf("Call `evalve_loop_start` with these parameters"));
-    expect(prompt).toContain("If either is missing, stop and explain that this handoff requires an Evalve MCP version with Rigor support.");
-    expect(prompt).toContain("Do not start the Loop without `rigor`, and do not send `n`, `k` or `target` in its place.");
-    expect(prompt).toContain("Tell me to run the two commands at the end of this prompt to update the Evalve MCP, then start you again.");
+  it("adds the Draft PR line only when the Teammate opts in", () => {
+    expect(buildEvalveLoopPrompt(context, { ...standard, draft_pr: true })).toBe(fixture("draft-pr"));
+    expect(buildEvalveLoopPrompt(context, standard)).not.toContain("Draft PR");
   });
 
-  it("pins the approved version and requires approval for a replacement", () => {
-    expect(JSON.parse(block("json")!).agent_version).toBe(parameters.agent_version);
-    expect(prompt).toContain("wait for me to select and approve a replacement");
+  it("adds the n and k lines of an override, and keeps a Hypothesis of more than one line last", () => {
+    const overrides = buildEvalveLoopPrompt(context, {
+      ...standard,
+      n: 4,
+      k: 1,
+      improvement_over_control: "0.4",
+      hypothesis: "The agent reads the 30-day window as exclusive.\nIt also ignores the purchase date in the order record.",
+    });
+    expect(overrides).toBe(fixture("overrides"));
+    expect(buildEvalveLoopPrompt(context, standard)).not.toMatch(/^[nk]: /m);
   });
 
-  it("keeps the unchecked prompt byte-for-byte identical to the SC-703 handoff", () => {
-    // Captured with the same context and parameters for SC-703, which added the Rigor.
-    const approvedHandoff = readFileSync(new URL("./__fixtures__/sc-703-loop-handoff.txt", import.meta.url), "utf8");
-    expect(prompt).toBe(approvedHandoff);
+  it("gives an absolute Target in place of the Improvement over Control, and leaves out an empty Hypothesis", () => {
+    const { hypothesis: _absent, improvement_over_control: _relative, ...rest } = standard;
+    const absolute = buildEvalveLoopPrompt({ ...context, rigorRuns: { n: 6, k: 3 } }, {
+      ...rest,
+      evaluators: [{ ref: "refund_policy@3" }],
+      allowed_changes: ["system_prompt"],
+      rigor: "high",
+      target: "0.8055",
+      max_experiments: 3,
+      budget_usd: "5",
+    });
+    expect(absolute).toBe(fixture("absolute-target"));
   });
 
-  it("sends the draft PR opt-in and delegates creation and reporting to the coding agent", () => {
-    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
-    expect(JSON.parse(block("json", optedIn) ?? "null")).toEqual({ ...parameters, draft_pr: true });
-    expect(optedIn).toContain("When the Loop ends `passed`, follow the draft PR instructions returned by `evalve_loop_status`.");
-    expect(optedIn).toContain("create one draft PR in the agent repo");
-    expect(optedIn).toContain("without a new request from me, then report the result with `evalve_loop_record_draft_pr`");
+  it("keeps the Loop name on one line", () => {
+    expect(buildEvalveLoopPrompt(context, { ...standard, name: "Refund policy\r\n pilot" })).toContain("\nLoop name: Refund policy pilot\nAgent version: ");
   });
 
-  it("requires a compatible MCP or a new approved handoff before an opted-in start", () => {
-    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
-    const check = "Before starting, check that `evalve_loop_start` accepts `draft_pr` and `evalve_loop_record_draft_pr` is available.";
-    expect(optedIn).toContain(check);
-    expect(optedIn.indexOf(check)).toBeLessThan(optedIn.indexOf("Call `evalve_loop_start` with these parameters"));
-    expect(optedIn).toContain("If the Evalve MCP is installed and either is missing, stop");
-    expect(optedIn).toContain("Wait for compatible tools or a new approved handoff with Create a draft PR unchecked before starting.");
+  it("names the major and minor number of the backend version of Approve, for a coding agent with missing or old tools", () => {
+    const line = (backendVersion: string) => buildEvalveLoopPrompt({ ...context, backendVersion }, standard).split("\n\n")[1];
+    expect(line("0.2.2")).toBe("Needs Evalve MCP v0.2. If the `evalve_*` tools are missing, or a reply starts with a version warning, start nothing and tell me to use the install commands on the New Loop page.");
+    expect(line("1.14.3")).toMatch(/^Needs Evalve MCP v1\.14\. /);
   });
 
-  it("explains the missing-commit refusal and requires an updated approved handoff before retrying", () => {
-    const optedIn = buildEvalveLoopPrompt(context, { ...parameters, draft_pr: true });
-    const refusal = optedIn.split("\n\n").find((paragraph) => paragraph.startsWith("If `evalve_loop_start` refuses"));
-    expect(refusal).toContain("the approved agent version has no recorded commit, explain that the Loop did not start");
-    expect(refusal).toContain("open New Loop again, leave Create a draft PR unchecked, and approve the updated setup");
-    expect(refusal).toContain("I can apply the winning change myself if the Loop passes. If I still want a draft PR, explain that `evalve_agent_build` can produce a candidate version");
-    expect(refusal).toContain("Even if the rebuild succeeds, wait for me to select the replacement version in New Loop and approve the updated setup.");
-    expect(refusal).toContain("Start again only with the new approved handoff.");
-  });
-
-  it("sends explicit Overrides and leaves the optional Control selectors to the coding agent", () => {
-    const override = buildEvalveLoopPrompt({ ...context, n: 4, k: 2 }, { ...parameters, n: 4, k: 2, target: "0.8055" });
-    expect(JSON.parse(block("json", override) ?? "{}")).toEqual({ ...parameters, n: 4, k: 2, target: "0.8055" });
-    expect(override).toContain("Medium Rigor: 4 Runs per Experiment, reliability across 2 attempts");
-    expect(override).toContain("Approved Target: 80.55% (absolute).");
-    expect(prompt).toContain("If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector.");
-    expect(prompt).toContain("supply only the selector or selectors needed to identify it");
-    expect(prompt).not.toContain("allow_live_tools");
-  });
-
-  it("shows the approved relative Target preview and sends the exact rule", () => {
-    const handoff = buildEvalveLoopPrompt(context, { ...parameters, improvement_over_control: "0.75" });
-    expect(handoff).toContain("Approved Target: close 75% of Control's shortfall from 100%. Example: 90% if Control scores 60%.");
-    expect(JSON.parse(block("json", handoff)!)).toEqual({ ...parameters, improvement_over_control: "0.75" });
-  });
-
-  it("requires confirmation of every allowed model only when models may change", () => {
-    expect(prompt).toContain("Confirm each model name with me before starting the Loop");
-    const promptsOnly = buildEvalveLoopPrompt(context, { ...parameters, allowed_changes: ["system_prompt"] });
-    expect(promptsOnly).toContain("Use an empty `allowed_models` list");
-    expect(promptsOnly).not.toContain("Confirm each model name");
-  });
-
-  it("tells the coding agent to run the Loop with the tools of the Evalve MCP only", () => {
-    expect(prompt).toContain("Use only the `evalve_*` tools");
-    for (const tool of ["evalve_loop_start", "evalve_loop_status", "evalve_loop_propose_experiment"]) expect(prompt).toContain(tool);
-    expect(prompt).toContain("report the outcome and the Winner or Best Experiment if the backend names one");
-  });
-
-  it("has the install fallback, with the backend version and the backend URL of the dashboard", () => {
-    expect(block("sh")).toBe(
-      [
-        'uv add "evalve-mcp @ git+https://github.com/evalve-app/evalve-backend@v0.2.2#subdirectory=evalve-mcp"',
-        "uv run evalve-mcp setup --server https://dashboard.example.com/evalve",
-      ].join("\n"),
-    );
-    expect(prompt).toContain("If the `evalve_*` tools are missing, stop");
-    expect(prompt).toContain("`KITARU_API_KEY`");
-  });
-
-  it("has no Loop rules, no download of the hosted runner and no Kitaru server URL", () => {
-    for (const absent of ["green", "consecutive green", "retry", "loop.py", "skills/evalve-loop", "sha256", "SKILL.md", "server_url", "urlopen", "python3"]) {
+  it.each(["standard", "draft-pr", "overrides", "absolute-target"])("has one Target line and no JSON, install command or procedure in the handoff prompt of the %s setup", (name) => {
+    const prompt = fixture(name);
+    expect(prompt.match(/^(Improvement over Control|Target): /gm)).toHaveLength(1);
+    for (const absent of ["```", "{", "control_estimate_usd", "uv add", "uv run", "evalve-mcp setup", "KITARU_API_KEY", "Allowed models", "evalve_loop_", "allowed_models", "tool_policy"]) {
       expect(prompt).not.toContain(absent);
     }
   });
+});
 
-  it("leaves out an absent hypothesis", () => {
-    const { hypothesis: _absent, ...rest } = parameters;
-    const short = buildEvalveLoopPrompt({ ...context, dashboardOrigin: "http://localhost:5173", backendVersion: "0.2.1" }, rest);
-    expect(short).not.toContain("hypothesis");
-    expect(short).toContain("--server http://localhost:5173/evalve");
-    expect(short).toContain("@v0.2.1#");
+describe("evalveMcpInstallCommands", () => {
+  it("gives the two commands, with the full backend version and the backend URL of the dashboard", () => {
+    expect(evalveMcpInstallCommands({ dashboardOrigin: "https://dashboard.example.com", backendVersion: "0.10.0" })).toEqual([
+      'uv add "evalve-mcp @ git+https://github.com/evalve-app/evalve-backend@v0.10.0#subdirectory=evalve-mcp"',
+      "uv run evalve-mcp setup --server https://dashboard.example.com/evalve",
+    ]);
+    expect(evalveMcpInstallCommands({ dashboardOrigin: "http://localhost:5173", backendVersion: "0.2.1" })[1]).toBe("uv run evalve-mcp setup --server http://localhost:5173/evalve");
   });
 });
 
-describe("loopRuleParameters", () => {
+describe("approvedRules", () => {
   const values: Parameters<typeof newLoopRules>[0] = { rigor: "medium", n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
-  const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => loopRuleParameters(newLoopRules({ ...values, ...change }, 20));
+  const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => approvedRules(newLoopRules({ ...values, ...change }, 20));
 
   it.each([["low", "0.5"], ["medium", "0.75"], ["high", "0.9"]] as const)(
     "sends the %s Target rule by default",

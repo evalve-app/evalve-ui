@@ -204,6 +204,14 @@ _Avoid_: Loop MCP, MCP server (alone), Kitaru MCP, Evalve server
 Text that the app writes for a person to paste into a coding agent. The app creates nothing; the coding agent does the work.
 _Avoid_: "prompt" alone for this meaning. "Prompt" alone is the system prompt of the agent, which a loop changes. A button next to the handoff prompt can say "Get prompt" or "Copy prompt".
 
+**Approved setup**:
+The New Loop values that a Teammate locked with Approve. The handoff prompt carries them, and the coding agent starts the Loop with exactly these values or starts nothing.
+_Avoid_: config, parameters, plan
+
+**Blocker**:
+The reason for which a coding agent does not start the Loop of an approved setup. It reports the blocker and starts nothing.
+_Avoid_: refusal (Preflight refuses, and a refusal is one cause of a blocker), error
+
 ### Sign-in
 
 **Device**:
