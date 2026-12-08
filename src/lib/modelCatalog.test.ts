@@ -16,8 +16,9 @@ const ready = { kind: "ready", ids, checkedAt } as const;
 const read = (change: Partial<ModelCatalog> = {}, error: unknown = null, isFetching = false) =>
   modelCatalogState("version-a", { data: { ...data, ...change }, error, isFetching });
 
-it("keeps the exact IDs in catalog order and the discovery check time", () => {
+it("keeps the exact IDs in catalog order and the discovery check time during a refresh", () => {
   expect(read()).toEqual(ready);
+  expect(read({}, null, true)).toEqual(ready);
 });
 
 it.each([
@@ -38,8 +39,9 @@ it("uses the backend reason when available and blocks a ready response without a
   });
 });
 
-it("blocks cached IDs while reloading, after a failed read, and for a different version", () => {
-  expect(read({}, null, true)).toEqual({ kind: "loading", checkedAt: null });
+it("blocks cached IDs after a failed read and for a different version", () => {
+  expect(read({ agent_version_id: "version-b" }, null, true)).toEqual({ kind: "loading", checkedAt: null });
+  expect(read({}, new Error("Network error"), true)).toEqual({ kind: "loading", checkedAt: null });
   expect(read({}, new ApiError(403, "Kitaru denied access to this agent version."))).toEqual({
     kind: "blocked", checkedAt: null, message: "Kitaru denied access to this agent version.",
   });

@@ -179,6 +179,32 @@ it("retries a failed catalog read for the same version and preserves the filled 
   expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Loop name" }).value).toBe("Improve accuracy");
 });
 
+it("keeps IDs visible during a catalog refresh and checks them again at Approve", async () => {
+  const queryClient = createQueryClient();
+  const user = await fillSetup(queryClient);
+  await user.click(screen.getByRole("checkbox", { name: "Model" }));
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+
+  let finishRefresh!: (catalog: ModelCatalog) => void;
+  backend.catalog.mockImplementationOnce(() => new Promise((resolve) => { finishRefresh = resolve; }));
+  const refresh = queryClient.refetchQueries({ queryKey: ["model-catalog", "agent-v1"] });
+  await waitFor(() => expect(backend.catalog).toHaveBeenCalledTimes(2));
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  expect(screen.getByText("gpt-4.1")).toBeTruthy();
+  expect(screen.queryByText("Loading compatible models…")).toBeNull();
+  expect(approve.disabled).toBe(false);
+
+  backend.catalog.mockResolvedValueOnce(readyCatalog("agent-v1", ["gpt-4.1-mini"]));
+  await user.click(approve);
+  expect(await screen.findByText("The allowed models changed. Review the current IDs and approve again.")).toBeTruthy();
+  finishRefresh(readyCatalog("agent-v1", ["gpt-4.1"]));
+  await refresh;
+
+  expect(backend.catalog.mock.calls).toEqual([["agent-v1"], ["agent-v1"], ["agent-v1"]]);
+  expect(screen.getByText("gpt-4.1-mini")).toBeTruthy();
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Get prompt" }).disabled).toBe(true);
+});
+
 it("requires another approval after the catalog IDs change and freezes the reviewed list for the Handoff", async () => {
   const queryClient = createQueryClient();
   const user = await fillSetup(queryClient);

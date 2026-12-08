@@ -18,9 +18,9 @@ export function modelCatalogState(versionId: string, { data, error, isFetching }
   error: unknown;
   isFetching: boolean;
 }): ModelCatalogState {
-  if (isFetching) return { kind: "loading", checkedAt: null };
-  // A failed re-read can leave old data in the query. Only a successful answer for this version counts.
+  // Keep a successful answer for this version visible during a refresh. A failed read can leave old data in the query.
   if (error || data?.agent_version_id !== versionId) {
+    if (isFetching) return { kind: "loading", checkedAt: null };
     const message = error instanceof ApiError && error.detail && error.detail !== "Not Found"
       ? error.detail
       : "Could not load compatible models for this agent version.";

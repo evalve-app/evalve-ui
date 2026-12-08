@@ -235,7 +235,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (mine !== approvalNumber.current) return;
     // "Get prompt" waits for these reads, so the person did not see the handoff prompt of the old version.
     const version = liveBackendVersion(backend.data, backend.error);
-    const current = catalogRead ? modelCatalogState(selectedVersion.id, catalogRead) : null;
+    const current = catalogRead?.fetchStatus === "idle" ? modelCatalogState(selectedVersion.id, catalogRead) : null;
     const verified = current?.kind === "ready" ? current : null;
     const idsChanged = !!(reviewed && verified && !sameModelIds(reviewed, verified));
     const promptNow = version ? promptFor(version, verified?.ids ?? []) : null;
