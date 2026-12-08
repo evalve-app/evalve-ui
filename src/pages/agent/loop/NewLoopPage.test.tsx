@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ModelCatalog } from "../../../api/evalve";
 import { NewLoopPage } from "./NewLoopPage";
 
-vi.mock("../../../api/client", () => ({
+vi.mock("../../../api/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../../api/client")>(),
   getCurrentAccount: async () => ({ id: "account" }),
   listAgentVersions: async () => backend.versions,
   listExperiments: async () => [],
@@ -148,6 +149,7 @@ it("loads by version UUID, preserves the change scope, and lets the Teammate exp
   finishOtherVersion({ ...readyCatalog("agent-v1", []), status: "stale", message });
   expect(await screen.findByText(message)).toBeTruthy();
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Retry loading models" })).toBeNull();
   expect(backend.catalog.mock.calls).toEqual([["agent-v2"], ["agent-v1"]]);
 
   await user.click(model);
@@ -155,6 +157,26 @@ it("loads by version UUID, preserves the change scope, and lets the Teammate exp
   expect(prompt.textContent).toContain("\nAgent version: agent@1\n");
   expect(prompt.textContent).toContain("\nAllowed changes: system_prompt\nAllowed models: []\n");
   expect(backend.catalog).toHaveBeenCalledTimes(2);
+});
+
+it("retries a failed catalog read for the same version and preserves the filled setup", async () => {
+  backend.catalog.mockRejectedValueOnce(new Error("Network error"));
+  const user = await fillSetup();
+  const model = screen.getByRole("checkbox", { name: "Model" });
+  await user.click(model);
+
+  const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+  const retry = await screen.findByRole("button", { name: "Retry loading models" });
+  expect(approve.disabled).toBe(true);
+  await user.click(retry);
+
+  expect(await screen.findByText("gpt-4.1")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Retry loading models" })).toBeNull();
+  expect(approve.disabled).toBe(false);
+  expect(backend.catalog.mock.calls).toEqual([["agent-v1"], ["agent-v1"]]);
+  expect(model.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("checkbox", { name: "accuracy@1", checked: true })).toBeTruthy();
+  expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Loop name" }).value).toBe("Improve accuracy");
 });
 
 it("requires another approval after the catalog IDs change and freezes the reviewed list for the Handoff", async () => {

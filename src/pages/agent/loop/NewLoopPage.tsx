@@ -355,7 +355,13 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             evaluators: visibleEvaluators.map((e) => ({ id: e.name, label: `${e.name}@${e.latest_version}` })),
             evaluatorsFooter: builtInToggle,
             changes: CHANGES.map((f) => ({ id: f, label: CHANGE_FIELD_LABELS[f] })),
-            changesFooter: displayedCatalog && <CatalogSummary catalog={displayedCatalog} changed={catalogChanged} />,
+            changesFooter: displayedCatalog && (
+              <CatalogSummary
+                catalog={displayedCatalog}
+                changed={catalogChanged}
+                onRetry={catalog.isError ? () => catalog.refetch() : undefined}
+              />
+            ),
           }}
         />
         <div className="setup-footer">
@@ -428,7 +434,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   );
 }
 
-function CatalogSummary({ catalog, changed }: { catalog: ModelCatalogState; changed: boolean }) {
+function CatalogSummary({ catalog, changed, onRetry }: { catalog: ModelCatalogState; changed: boolean; onRetry?: () => void }) {
   return (
     <div className="setup-model-catalog">
       <div role="status">
@@ -436,6 +442,9 @@ function CatalogSummary({ catalog, changed }: { catalog: ModelCatalogState; chan
         {catalog.kind === "blocked" && <p className="setup-hint setup-problem">{catalog.message}</p>}
         {catalog.kind === "ready" && changed && <p className="setup-hint">The allowed models changed. Review the current IDs and approve again.</p>}
       </div>
+      {catalog.kind === "blocked" && onRetry && (
+        <button type="button" className="text-button small-link" onClick={onRetry}>Retry loading models</button>
+      )}
       {catalog.kind === "ready" && (
         <>
           <p className="setup-label">Allowed models</p>
