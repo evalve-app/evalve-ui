@@ -51,7 +51,8 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const experiments = useQuery({ queryKey: ["experiments", agentId], queryFn: () => listExperiments(agentId) });
   // The state of the Approve flow. It is browser state only: a reload returns the page to "edit".
   const [approval, setApproval] = useState<ApproveState>("edit");
-  // The version line of the handoff prompt and the install commands need the backend version. Without it, Approve is not available.
+  // The version line of the handoff prompt and the install commands need the backend version. Without it, Approve is
+  // not available. Approve reads it again: the page can be open during a backend upgrade.
   const health = useQuery({ queryKey: ["evalve-backend-version"], queryFn: getBackendVersion });
   // The name check: the running Loops of this agent, from each account.
   const runningLoops = useQuery(allLoopsQuery(agentId, { status: "running" }));
@@ -165,9 +166,11 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0;
 
-  const prompt = approved?.prompt ?? (agentVersion && backendVersion && rules.rigorN !== null && rules.rigorK !== null && rules.maxExperiments !== null && !hasProblem
-    ? buildEvalveLoopPrompt(
-      { backendVersion, rigorRuns: { n: rules.rigorN, k: rules.rigorK } },
+  // The handoff prompt of the setup that the form has, for a backend version. `null` while the setup has a problem.
+  function promptFor(version: string): string | null {
+    if (!agentVersion || rules.rigorN === null || rules.rigorK === null || rules.maxExperiments === null || hasProblem) return null;
+    return buildEvalveLoopPrompt(
+      { backendVersion: version, rigorRuns: { n: rules.rigorN, k: rules.rigorK } },
       {
         name: name.trim(),
         agent_version: `${agentId}@${agentVersion.version}`,
@@ -180,8 +183,9 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         budget_usd: String(budget),
         ...(draftPr ? { draft_pr: true as const } : {}),
       },
-    )
-    : "");
+    );
+  }
+  const prompt = approved?.prompt ?? (backendVersion ? promptFor(backendVersion) : null) ?? "";
 
   // The Approve flow. An inactive button does nothing.
   const buttons = approveButtons(approval, { hasProblem });
@@ -194,16 +198,20 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
-    const [available, fresh] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null]);
+    // Reads the backend version too: the version of the page load is old after a backend upgrade.
+    const [available, fresh, backend] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null, health.refetch()]);
     // Not after Cancel: that approval is gone.
     if (mine !== approvalNumber.current) return;
-    if (available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
+    // "Get prompt" waits for these reads, so the person did not see the handoff prompt of the old version.
+    const version = liveBackendVersion(backend.data, backend.error);
+    const promptNow = version ? promptFor(version) : null;
+    if (!version || !promptNow || available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
       setApproved(null);
       setApproval("edit");
       return;
     }
     const seenIds = !fresh || fresh.error || !fresh.data ? null : new Set(fresh.data.map((loop) => loop.loop_id));
-    setApproved((current) => current && { ...current, seenIds, reading: false });
+    setApproved((current) => current && { ...current, version, prompt: promptNow, seenIds, reading: false });
   }
   useEffect(() => {
     if (approved && versions.isSuccess && !orderedVersions.some((v) => v.id === approved.agentVersion.id)) {
@@ -320,6 +328,9 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             ) : runningLoops.isError ? (
               // Advice only: the backend refuses a name that is in use, so Approve stays available.
               <span>Could not check the name against the running Loops.</span>
+            ) : null}
+            {approval === "edit" && health.isError ? (
+              <button type="button" className="text-button" onClick={() => health.refetch()}>Read the Evalve backend again</button>
             ) : null}
           </div>
           <div className="form-bar-actions">

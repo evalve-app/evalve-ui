@@ -41,11 +41,16 @@ const APPROVAL = "Start this approved Evalve Loop from the root of the agent pro
 // so the handoff prompt has none, and a line that is absent is a parameter that the coding agent leaves out.
 // - `backendVersion`: `version` of `GET /evalve/health`, read at Approve.
 // - `rigorRuns`: the n and k that the Rigor gives for the approved cohort version.
+// Free text of the Teammate on one line. Each value of the approved setup has one labeled line.
+function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]+\s*/g, " ");
+}
+
 export function buildEvalveLoopPrompt({ backendVersion, rigorRuns }: { backendVersion: string; rigorRuns: { n: number; k: number } }, setup: ApprovedSetup): string {
   // Only for a relative Target: the share of the shortfall of Control that an Experiment must close.
   const improvementOverControl = setup.target === undefined ? setup.improvement_over_control : undefined;
   const values = [
-    `Loop name: ${setup.name.replace(/\s*[\r\n]+\s*/g, " ")}`,
+    `Loop name: ${oneLine(setup.name)}`,
     `Agent version: ${setup.agent_version}`,
     `Cohort version ID: ${setup.cohort_version_id}`,
     `Evaluators: ${setup.evaluators.map((evaluator) => evaluator.ref).join(", ")}`,
@@ -58,8 +63,8 @@ export function buildEvalveLoopPrompt({ backendVersion, rigorRuns }: { backendVe
     `Experiment limit: ${setup.max_experiments}`,
     `Budget (USD): ${setup.budget_usd}`,
     ...(setup.draft_pr ? ["Draft PR: yes"] : []),
-    // The last line, because it can have more than one line.
-    ...(setup.hypothesis ? [`Hypothesis: ${setup.hypothesis}`] : []),
+    // On one line: a second line that starts with a label, such as "Target: 0.9", would read as an approved value.
+    ...(setup.hypothesis ? [`Hypothesis: ${oneLine(setup.hypothesis)}`] : []),
   ];
   const reference = [
     ...(improvementOverControl !== undefined ? [`with a Control of ${EXAMPLE_CONTROL_PERCENT}%, the Target is ${exampleTargetPercent(improvementOverControl)}%.`] : []),
