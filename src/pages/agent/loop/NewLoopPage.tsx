@@ -7,7 +7,8 @@ import { getBackendVersion } from "../../../api/evalve";
 import { allLoopsQuery, evaluatorsQuery } from "../../../lib/queries";
 import { Button } from "../../../design-system/components";
 import { versionLabel } from "../../../lib/cohorts";
-import { buildEvalveLoopPrompt, loopRuleParameters } from "../../../lib/evalveLoopHandoff";
+import { createCopyFeedback, type CopyState } from "../../../lib/copyFeedback";
+import { approvedRules, buildEvalveLoopPrompt, evalveMcpInstallCommands } from "../../../lib/evalveLoopHandoff";
 import { approveButtons, nextApproveState, type ApproveAction, type ApproveState } from "../../../lib/loopApprove";
 import { cohortVersionText, newLoopRules, updateLoopChangeOptions, type LoopChangeOptions, type Rigor, type SetupValues } from "../../../lib/loopSetup";
 import { budgetLimitText, liveBackendVersion, nameInUse, startedLoop } from "../../../lib/newLoop";
@@ -18,8 +19,10 @@ import { NewLoopSetupCard } from "./SetupCard";
 const CHANGES: LoopChangeOptions["changes"] = ["system_prompt", "model"];
 // How often the page requests the Loops of the viewer while it waits for the coding agent to start the Loop.
 const POLL_MS = 4000;
+// How long the copy button says "Prompt copied" after a copy.
+const COPIED_MS = 2000;
 
-// The New Loop page. A person selects the Loop parameters and gets the handoff
+// The New Loop page. A person fills in the setup, approves it and gets the handoff
 // prompt. The coding agent starts the Loop with the Evalve MCP: this page makes
 // no call that starts a Loop.
 export function NewLoopPage() {
@@ -48,7 +51,8 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const experiments = useQuery({ queryKey: ["experiments", agentId], queryFn: () => listExperiments(agentId) });
   // The state of the Approve flow. It is browser state only: a reload returns the page to "edit".
   const [approval, setApproval] = useState<ApproveState>("edit");
-  // The install command of the handoff prompt needs the backend version. Without it, Approve is not available.
+  // The version line of the handoff prompt and the install commands need the backend version. Without it, Approve is
+  // not available. Approve reads it again: the page can be open during a backend upgrade.
   const health = useQuery({ queryKey: ["evalve-backend-version"], queryFn: getBackendVersion });
   // The name check: the running Loops of this agent, from each account.
   const runningLoops = useQuery(allLoopsQuery(agentId, { status: "running" }));
@@ -70,7 +74,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   // - `evaluators`: the evaluators with their versions.
   // - `cohort`: the selected version and the case count used for the automatic Runs.
   // - `version`: the backend version.
-  // - `prompt`: the exact Handoff that was approved.
+  // - `prompt`: the exact handoff prompt that was approved.
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
@@ -103,6 +107,10 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   const [budget, setBudget] = useState(5);
   const [showBuiltIn, setShowBuiltIn] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  // True for a short time after each copy of the handoff prompt. After that, the button offers a second copy.
+  const [justCopied, setJustCopied] = useState(false);
+  const justCopiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(justCopiedTimer.current), []);
 
   const firstCohortVersionId = liveCohortOptions[0]?.id;
   useEffect(() => {
@@ -158,9 +166,11 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0;
 
-  const prompt = approved?.prompt ?? (agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.maxExperiments !== null && !hasProblem
-    ? buildEvalveLoopPrompt(
-      { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
+  // The handoff prompt of the setup that the form has, for a backend version. `null` while the setup has a problem.
+  function promptFor(version: string): string | null {
+    if (!agentVersion || rules.rigorN === null || rules.rigorK === null || rules.maxExperiments === null || hasProblem) return null;
+    return buildEvalveLoopPrompt(
+      { backendVersion: version, rigorRuns: { n: rules.rigorN, k: rules.rigorK } },
       {
         name: name.trim(),
         agent_version: `${agentId}@${agentVersion.version}`,
@@ -168,13 +178,14 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         cohort_version_id: cohortVersionId,
         evaluators: selectedEvaluators,
         allowed_changes: changes,
-        ...loopRuleParameters(rules),
+        ...approvedRules(rules),
         max_experiments: rules.maxExperiments,
         budget_usd: String(budget),
         ...(draftPr ? { draft_pr: true as const } : {}),
       },
-    )
-    : "");
+    );
+  }
+  const prompt = approved?.prompt ?? (backendVersion ? promptFor(backendVersion) : null) ?? "";
 
   // The Approve flow. An inactive button does nothing.
   const buttons = approveButtons(approval, { hasProblem });
@@ -187,16 +198,20 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
-    const [available, fresh] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null]);
+    // Reads the backend version too: the version of the page load is old after a backend upgrade.
+    const [available, fresh, backend] = await Promise.all([versions.refetch(), myId ? myLoops.refetch() : null, health.refetch()]);
     // Not after Cancel: that approval is gone.
     if (mine !== approvalNumber.current) return;
-    if (available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
+    // "Get prompt" waits for these reads, so the person did not see the handoff prompt of the old version.
+    const version = liveBackendVersion(backend.data, backend.error);
+    const promptNow = version ? promptFor(version) : null;
+    if (!version || !promptNow || available.error || !available.data?.some((v) => v.id === selectedVersion.id)) {
       setApproved(null);
       setApproval("edit");
       return;
     }
     const seenIds = !fresh || fresh.error || !fresh.data ? null : new Set(fresh.data.map((loop) => loop.loop_id));
-    setApproved((current) => current && { ...current, seenIds, reading: false });
+    setApproved((current) => current && { ...current, version, prompt: promptNow, seenIds, reading: false });
   }
   useEffect(() => {
     if (approved && versions.isSuccess && !orderedVersions.some((v) => v.id === approved.agentVersion.id)) {
@@ -204,6 +219,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
       setApproved(null);
       setApproval("edit");
       setCopyFailed(false);
+      setJustCopied(false);
     }
   }, [approved, versions.isSuccess, orderedVersions]);
 
@@ -232,7 +248,11 @@ function NewLoopForm({ agentId }: { agentId: string }) {
     if (mine !== approvalNumber.current) return;
     setCopyFailed(failed);
     if (failed) return;
+    // A second copy keeps the "copied" state, so the wait for the Loop does not start again.
     act("copyPrompt");
+    setJustCopied(true);
+    clearTimeout(justCopiedTimer.current);
+    justCopiedTimer.current = setTimeout(() => setJustCopied(false), COPIED_MS);
   }
 
   // When the Loop of the viewer shows in the backend, the Loop page replaces this page.
@@ -309,6 +329,9 @@ function NewLoopForm({ agentId }: { agentId: string }) {
               // Advice only: the backend refuses a name that is in use, so Approve stays available.
               <span>Could not check the name against the running Loops.</span>
             ) : null}
+            {approval === "edit" && health.isError ? (
+              <button type="button" className="text-button" onClick={() => health.refetch()}>Read the Evalve backend again</button>
+            ) : null}
           </div>
           <div className="form-bar-actions">
             <Button variant="outline" disabled={!buttons.cancel} onClick={cancelApproval}>
@@ -334,11 +357,12 @@ function NewLoopForm({ agentId }: { agentId: string }) {
             </ol>
             <pre className="code-block prompt-preview">{prompt}</pre>
           </div>
+          {approved ? <EvalveMcpInstall version={approved.version} /> : null}
           <div className="handoff-actions">
             <p className="handoff-status" aria-live="polite">
-              {approval !== "copied" ? (
-                copyFailed ? "Could not copy. Select the handoff prompt and copy it." : null
-              ) : waitError ? (
+              {copyFailed ? (
+                "Could not copy. Select the handoff prompt and copy it."
+              ) : approval !== "copied" ? null : waitError ? (
                 // The interval continues while the request fails.
                 <>
                   <span className="setup-problem">Could not read your Loops ({waitError.message}).</span> The page tries again every {POLL_MS / 1000} seconds. If the error stays, sign in again.{" "}
@@ -354,13 +378,39 @@ function NewLoopForm({ agentId }: { agentId: string }) {
               <Button variant="outline" onClick={() => navigate(`/agents/${agentId}/loop`)}>
                 Back to loops
               </Button>
-              <Button icon={approval === "copied" ? Check : Copy} disabled={!canCopy} onClick={copyHandoffPrompt}>
-                {approval === "copied" ? "Prompt copied" : "Copy prompt"}
+              <Button icon={justCopied ? Check : Copy} disabled={!canCopy} onClick={copyHandoffPrompt}>
+                {justCopied ? "Prompt copied" : approval === "copied" ? "Copy prompt again" : "Copy prompt"}
               </Button>
             </div>
           </div>
         </div>
       ) : null}
     </div>
+  );
+}
+
+// Install help for the Evalve MCP, in the handoff panel. The handoff prompt sends a Teammate here when the
+// coding agent has no `evalve_*` tools or an old version of them, so it is closed at first.
+// - `version`: the full backend version of the approved setup.
+function EvalveMcpInstall({ version }: { version: string }) {
+  const commands = evalveMcpInstallCommands({ dashboardOrigin: window.location.origin, backendVersion: version }).join("\n");
+  const [copyState, setCopyState] = useState<CopyState>("idle");
+  const [feedback] = useState(() => createCopyFeedback({ write: (text) => navigator.clipboard.writeText(text), onChange: setCopyState }));
+  return (
+    <details className="setup-advanced">
+      <summary>Install or update the Evalve MCP (v{version})</summary>
+      <div className="handoff-install-body">
+        <pre className="code-block">{commands}</pre>
+        <p className="handoff-status">Run them in the agent project, set <code>KITARU_API_KEY</code>, then start the coding agent again.</p>
+        <div className="handoff-install-actions">
+          <Button variant="outline" icon={copyState === "done" ? Check : Copy} onClick={() => feedback.copy(commands)}>
+            {copyState === "done" ? "Commands copied" : "Copy commands"}
+          </Button>
+          <span className="handoff-status" aria-live="polite">
+            {copyState === "failed" ? "Could not copy. Select the commands and copy them." : null}
+          </span>
+        </div>
+      </div>
+    </details>
   );
 }

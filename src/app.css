@@ -423,6 +423,10 @@ h1, h2, p { margin: 0; }
 .handoff-body.dimmed { opacity: .5; }
 .handoff-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-4); }
 .handoff-status { margin: 0; color: var(--text-muted-foreground); font-size: 13px; line-height: 18px; }
+/* Install help for the Evalve MCP, between the handoff prompt and the buttons: a `.setup-advanced` disclosure.
+   It is outside the body, so it does not dim after the copy. */
+.handoff-install-body { display: flex; flex-direction: column; gap: var(--spacing-3); }
+.handoff-install-actions { display: flex; align-items: center; gap: var(--spacing-3); }
 @media (max-width: 900px) {
   .setup-card { grid-template-columns: 1fr; }
   .setup-footer, .handoff-actions { flex-direction: column; align-items: stretch; }
