@@ -1,11 +1,12 @@
 // The handoff prompt of the New Loop page. The coding agent starts the Loop
 // with the Evalve MCP, and the Evalve backend owns the Loop rules, so the
 // handoff prompt has no rules.
-import { RIGOR_LABELS, type NewLoopRules, type Rigor } from "./loopSetup";
+import { exampleTargetPercent, EXAMPLE_CONTROL_PERCENT, RIGOR_LABELS, type NewLoopRules, type Rigor } from "./loopSetup";
+import { reliabilityTarget } from "./loopTarget";
 
 // The Loop parameters that a person selects on the New Loop page, with the
-// field names of the Loop API. Omit the automatic values so that the backend
-// applies its own defaults. The coding agent finds the remaining fields.
+// field names of the Loop API. Omit the automatic n and k so that the backend
+// resolves them from Rigor and cohort size.
 export type LoopParameters = {
   name: string;
   agent_version: `${string}@${number}`; // backend reference for the approved version
@@ -17,19 +18,19 @@ export type LoopParameters = {
   n?: number; // only an override of the Rigor
   k?: number; // only an override of the Rigor
   target?: string; // the absolute Target, a decimal from 0 to 1. Never together with `improvement_over_control`
-  improvement_over_control?: string; // a decimal above 0 and at most 1. Absent: the backend's 0.5
+  improvement_over_control?: string; // a decimal above 0 and at most 1. the approved relative Target rule
   max_experiments: number;
   budget_usd: string; // a decimal string, as the backend sends money
   draft_pr?: true; // omit unless the teammate opts in
 };
 
-// The Loop rules of the start call: the Rigor, and each value that the Teammate entered in place of a default.
+// The start call carries Rigor, explicit Run and reliability overrides, and the approved Target rule.
 export function loopRuleParameters(rules: NewLoopRules): Pick<LoopParameters, "rigor" | "n" | "k" | "target" | "improvement_over_control"> {
   return {
     rigor: rules.rigor,
     ...(rules.nOverride && rules.n !== null ? { n: rules.n } : {}),
     ...(rules.kOverride && rules.k !== null ? { k: rules.k } : {}),
-    ...(rules.target !== null ? { target: rules.target } : rules.improvementEntered !== null ? { improvement_over_control: rules.improvementEntered } : {}),
+    ...(rules.target !== null ? { target: rules.target } : rules.effectiveImprovement !== null ? { improvement_over_control: rules.effectiveImprovement } : {}),
   };
 }
 
@@ -40,6 +41,11 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
   const modelInstructions = parameters.allowed_changes.includes("model")
     ? "Find `allowed_models` in the agent project. Confirm each model name with me before starting the Loop, even if you found it in the project."
     : "Use an empty `allowed_models` list because model changes are disabled.";
+  const target = parameters.target !== undefined
+    ? `Approved Target: ${reliabilityTarget(parameters.target)} (absolute).`
+    : parameters.improvement_over_control !== undefined
+      ? `Approved Target: close ${reliabilityTarget(parameters.improvement_over_control)} of Control's shortfall from 100%. Example: ${exampleTargetPercent(parameters.improvement_over_control)}% if Control scores ${EXAMPLE_CONTROL_PERCENT}%.`
+      : null;
   return [
     "Run this Evalve Loop from the root of the agent project. Use only the `evalve_*` tools of the Evalve MCP to run it.",
     "",
@@ -49,8 +55,8 @@ export function buildEvalveLoopPrompt({ dashboardOrigin, backendVersion, n, k }:
     JSON.stringify(parameters, null, 2),
     "```",
     "",
-    "Pass each field of the JSON exactly as it is. If `n`, `k`, `target` or `improvement_over_control` is absent, leave it out of the start call, so that the backend applies its default.",
-    "",
+    ...(target ? [target, "", "Pass each field of the JSON exactly as it is. Leave out absent fields. Send only the Target field shown in the JSON.", ""] : []),
+    ...(!target ? ["Pass each field of the JSON exactly as it is. If `n`, `k`, `target` or `improvement_over_control` is absent, leave it out of the start call, so that the backend applies its default.", ""] : []),
     "Start with the exact approved `agent_version` in the JSON. If it is unavailable, explain why and wait for me to select and approve a replacement in New Loop before starting.",
     "Find `tool_policy`, the `params` and `connection_id` of each evaluator, and `control_estimate_usd` in this project. Ask me when one is missing or not clear.",
     modelInstructions,

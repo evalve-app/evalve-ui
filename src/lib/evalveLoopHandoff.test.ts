@@ -80,9 +80,16 @@ describe("buildEvalveLoopPrompt", () => {
     const override = buildEvalveLoopPrompt({ ...context, n: 4, k: 2 }, { ...parameters, n: 4, k: 2, target: "0.8055" });
     expect(JSON.parse(block("json", override) ?? "{}")).toEqual({ ...parameters, n: 4, k: 2, target: "0.8055" });
     expect(override).toContain("Medium Rigor: 4 Runs per Experiment, reliability across 2 attempts");
+    expect(override).toContain("Approved Target: 80.55% (absolute).");
     expect(prompt).toContain("If traces are missing or show one system-prompt and requested-model pair, start without asking or supplying either selector.");
     expect(prompt).toContain("supply only the selector or selectors needed to identify it");
     expect(prompt).not.toContain("allow_live_tools");
+  });
+
+  it("shows the approved relative Target preview and sends the exact rule", () => {
+    const handoff = buildEvalveLoopPrompt(context, { ...parameters, improvement_over_control: "0.75" });
+    expect(handoff).toContain("Approved Target: close 75% of Control's shortfall from 100%. Example: 90% if Control scores 60%.");
+    expect(JSON.parse(block("json", handoff)!)).toEqual({ ...parameters, improvement_over_control: "0.75" });
   });
 
   it("requires confirmation of every allowed model only when models may change", () => {
@@ -128,14 +135,18 @@ describe("loopRuleParameters", () => {
   const values: Parameters<typeof newLoopRules>[0] = { rigor: "medium", n: "", k: "", improvement: "", target: "", maxExperiments: "6", budget: 5 };
   const sent = (change: Partial<Parameters<typeof newLoopRules>[0]> = {}) => loopRuleParameters(newLoopRules({ ...values, ...change }, 20));
 
-  it("sends only the Rigor by default, so that the backend applies its n, k and Improvement over Control", () => {
-    expect(sent()).toEqual({ rigor: "medium" });
-    expect(sent({ rigor: "high" })).toEqual({ rigor: "high" });
+  it.each([["low", "0.5"], ["medium", "0.75"], ["high", "0.9"]] as const)(
+    "sends the %s Target rule by default",
+    (rigor, share) => expect(sent({ rigor })).toEqual({ rigor, improvement_over_control: share }),
+  );
+
+  it("keeps the High Target rule when the Teammate lowers Runs", () => {
+    expect(sent({ rigor: "high", n: "4" })).toEqual({ rigor: "high", n: 4, improvement_over_control: "0.9" });
   });
 
   it("sends n and k only when the Teammate overrides them", () => {
-    expect(sent({ n: "7", k: "1" })).toEqual({ rigor: "medium", n: 7, k: 1 });
-    expect(sent({ k: "1" })).toEqual({ rigor: "medium", k: 1 });
+    expect(sent({ n: "7", k: "1" })).toEqual({ rigor: "medium", n: 7, k: 1, improvement_over_control: "0.75" });
+    expect(sent({ k: "1" })).toEqual({ rigor: "medium", k: 1, improvement_over_control: "0.75" });
   });
 
   it("sends an absolute Target with no Improvement over Control", () => {

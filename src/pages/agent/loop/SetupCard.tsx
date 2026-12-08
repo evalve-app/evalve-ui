@@ -1,6 +1,6 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Checkbox, Input, RadioCardGroup } from "../../../design-system/components";
-import { ABSENT, draftPrAvailability, RIGOR_LABELS, rulesSummary, savedRigorText, savedTargetText, type NewLoopRules, type Rigor, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
+import { ABSENT, draftPrAvailability, exampleTargetPercent, EXAMPLE_CONTROL_PERCENT, RIGOR_LABELS, RIGOR_TARGET_SHARE, rulesSummary, savedRigorText, savedTargetText, type NewLoopRules, type Rigor, type SetupFields, type SetupValues } from "../../../lib/loopSetup";
 import type { LoopDetail } from "../../../api/evalve";
 import type { ChangeField } from "../../../lib/loops";
 
@@ -149,14 +149,34 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
   const draftPrId = useId();
   const draftPr = draftPrAvailability(values.changes, locked);
   const { errors } = rules;
+  const [resetMessage, setResetMessage] = useState("");
+  const exampleTarget = rules.effectiveImprovement === null ? null : exampleTargetPercent(rules.effectiveImprovement);
+  function selectRigor(rigor: Rigor) {
+    if (locked || rigor === values.rigor) return;
+    const cleared = [
+      values.n.trim() && "Runs per Experiment",
+      values.k.trim() && "Reliability attempts",
+      (values.improvement.trim() || values.target.trim()) && "Target",
+    ].filter(Boolean);
+    setResetMessage(cleared.length ? `Cleared overrides for ${cleared.join(", ")}. Using ${RIGOR_LABELS[rigor]} defaults.` : "");
+    onChange({ rigor, n: "", k: "", improvement: "", target: "" });
+  }
+  function changeOverride(change: Partial<SetupValues>) {
+    setResetMessage("");
+    onChange(change);
+  }
   const compatibility = errors.compatibility ? compatibilityId : undefined;
   const targetChoice = errors.targetChoice ? targetChoiceId : undefined;
   const fromRigor = (value: number | null) => value === null ? "From Rigor" : `${value} (from Rigor)`;
   return (
     <>
       <Section title="When an Experiment passes" hint="A changed Experiment that reaches the Target gets Confirmation: a fresh set of Runs. It passes when the mean pass^k of those Runs also reaches the Target. Rigor sets how many Runs each set has.">
-        <RadioCardGroup legend="Rigor" name="loop-rigor" options={RIGOR_OPTIONS} value={values.rigor} disabled={locked} onValueChange={(rigor) => onChange({ rigor })} />
-        <p className="setup-hint" aria-live="polite">{rulesSummary(rules)}</p>
+        <RadioCardGroup legend="Rigor" name="loop-rigor" options={RIGOR_OPTIONS} value={values.rigor} disabled={locked} onValueChange={selectRigor} />
+        <p className="setup-hint" aria-live="polite">
+          {rulesSummary(rules)}
+          {exampleTarget !== null && <><br />Target example: {exampleTarget}% if Control scores {EXAMPLE_CONTROL_PERCENT}%</>}
+        </p>
+        <div role="status">{resetMessage && <p className="setup-hint">{resetMessage}</p>}</div>
       </Section>
       <Section title="When to stop" hint="The Experiment limit excludes the Control Experiment. The budget is for the full Loop.">
         <div className="setup-grid">
@@ -191,12 +211,12 @@ function NewLoopSettings({ edit: { values, rules, locked, onChange } }: { edit: 
           <div className="setup-section">
             <p className="setup-hint">Leave a field blank to use its default.</p>
             <div className="setup-grid">
-              <RuleInput label="Runs per Experiment" value={values.n} placeholder={fromRigor(rules.rigorN)} onChange={(n) => onChange({ n })} error={errors.n} relatedErrorId={compatibility} />
-              <RuleInput label="Reliability attempts" value={values.k} placeholder={fromRigor(rules.rigorK)} onChange={(k) => onChange({ k })} error={errors.k} relatedErrorId={compatibility} />
+              <RuleInput label="Runs per Experiment" value={values.n} placeholder={fromRigor(rules.rigorN)} onChange={(n) => changeOverride({ n })} error={errors.n} relatedErrorId={compatibility} />
+              <RuleInput label="Reliability attempts" value={values.k} placeholder={fromRigor(rules.rigorK)} onChange={(k) => changeOverride({ k })} error={errors.k} relatedErrorId={compatibility} />
             </div>
             <div className="setup-grid">
-              <RuleInput label="Improvement over Control (% of the shortfall)" value={values.improvement} placeholder="50" decimal onChange={(improvement) => onChange({ improvement })} error={errors.improvement} relatedErrorId={targetChoice} />
-              <RuleInput label="Absolute target (%)" value={values.target} decimal onChange={(target) => onChange({ target })} error={errors.target} relatedErrorId={targetChoice} help="Overrides the Improvement over Control. A fractional percentage rounds up to the next whole percent." />
+              <RuleInput label="Improvement over Control (% of the shortfall)" value={values.improvement} placeholder={String(Number(RIGOR_TARGET_SHARE[values.rigor]) * 100)} decimal onChange={(improvement) => changeOverride({ improvement })} error={errors.improvement} relatedErrorId={targetChoice} />
+              <RuleInput label="Absolute target (%)" value={values.target} decimal onChange={(target) => changeOverride({ target })} error={errors.target} relatedErrorId={targetChoice} help="Sets a fixed Target percentage." />
             </div>
           </div>
         </details>

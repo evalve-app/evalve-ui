@@ -70,10 +70,11 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   // - `evaluators`: the evaluators with their versions.
   // - `cohort`: the selected version and the case count used for the automatic Runs.
   // - `version`: the backend version.
+  // - `prompt`: the exact Handoff that was approved.
   // - `seenIds`: the Loops of the viewer, from a read at the time of Approve. Null when that read fails (see `startedLoop`).
   // - `reading`: that read has no answer yet. The copy waits for it, so that the wait after the copy always
   //   starts with the Loops of before the copy.
-  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersion: { id: string; version: number }; version: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
+  const [approved, setApproved] = useState<{ evaluators: typeof liveEvaluators; cohort: (typeof liveCohortOptions)[number]; agentVersion: { id: string; version: number }; version: string; prompt: string; seenIds: ReadonlySet<string> | null; reading: boolean } | null>(null);
   const agentEvaluators = approved?.evaluators ?? liveEvaluators;
   const cohortOptions = approved ? [approved.cohort] : liveCohortOptions;
   // Before Approve, only the answer of the newest health call counts: the query keeps the version of an older
@@ -157,7 +158,7 @@ function NewLoopForm({ agentId }: { agentId: string }) {
   ].filter(Boolean) as string[];
   const hasProblem = problems.length > 0;
 
-  const prompt = agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.maxExperiments !== null && !hasProblem
+  const prompt = approved?.prompt ?? (agentVersion && backendVersion && rules.n !== null && rules.k !== null && rules.maxExperiments !== null && !hasProblem
     ? buildEvalveLoopPrompt(
       { dashboardOrigin: window.location.origin, backendVersion, n: rules.n, k: rules.k },
       {
@@ -173,16 +174,16 @@ function NewLoopForm({ agentId }: { agentId: string }) {
         ...(draftPr ? { draft_pr: true as const } : {}),
       },
     )
-    : "";
+    : "");
 
   // The Approve flow. An inactive button does nothing.
   const buttons = approveButtons(approval, { hasProblem });
   const act = (action: ApproveAction) => setApproval((state) => nextApproveState(state, action, { hasProblem }));
   async function approve() {
-    if (!buttons.approve || !liveVersion || !cohort || !selectedVersion) return;
+    if (!buttons.approve || !prompt || !liveVersion || !cohort || !selectedVersion) return;
     const mine = approvalNumber.current;
     // The Loops of the viewer are not known yet: the list that the page has can be old (see `startedLoop`).
-    setApproved({ evaluators: liveEvaluators, cohort, agentVersion: selectedVersion, version: liveVersion, seenIds: null, reading: true });
+    setApproved({ evaluators: liveEvaluators, cohort, agentVersion: selectedVersion, version: liveVersion, prompt, seenIds: null, reading: true });
     act("approve");
     // Reads the Loops of the viewer at the time of Approve. A Loop that started and ended while the person
     // filled the setup is then a Loop that the page saw, not the new Loop.
