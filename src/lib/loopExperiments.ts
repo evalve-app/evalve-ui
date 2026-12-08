@@ -7,7 +7,7 @@
 import type { LoopDetail, RunDetail } from "../api/evalve";
 import { cachedPromptDiff, type PromptDiff } from "./diff";
 import { formatCost } from "./format";
-import { loopTarget, reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTone } from "./loopTarget";
+import { compareDecimal, loopTarget, reachesAfterRounding, reliabilityPercent, reliabilityRoundingNote, reliabilityTone, requiresPerfectCandidate } from "./loopTarget";
 import type { CaseInfo } from "./loopResults";
 import { caseName } from "./experiments";
 import { runCount } from "./loopEnd";
@@ -382,7 +382,8 @@ function experimentRow(e: Experiment, ctx: Context): ExperimentRow {
   const target = loopTarget(setup);
   const controlMean = ctx.experiment(0)?.mean ?? null;
   const controlPassed = e.number === 0 && outcome === "already_passing";
-  const qualifiedBeforeStop = e.state === "incomplete" && e.mean != null && target != null && reachesAfterRounding(e.mean, target);
+  const qualifiedBeforeStop = e.state === "incomplete" && e.mean != null && target != null
+    && (requiresPerfectCandidate(setup) ? compareDecimal(e.mean, "1") === 0 : reachesAfterRounding(e.mean, target));
   const initialQualified = controlPassed || qualifiedBeforeStop || e.state === "confirming" || e.state === "passed" || e.state === "not_passed";
   const won = outcome === "passed" && winner?.experiment === e.number;
   return {

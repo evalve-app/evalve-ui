@@ -5,7 +5,7 @@
 import { versionLabel } from "./cohorts";
 import { CHANGE_FIELD_LABELS, type ChangeField, type EvalveSetup, type LoopSettings } from "./loops";
 import { hundredthsText, meanText } from "./format";
-import { reliabilityTarget } from "./loopTarget";
+import { reliabilityTarget, requiresPerfectCandidate } from "./loopTarget";
 import type { LoopDetail } from "../api/evalve";
 
 // What the card shows for a field that the loop does not carry.
@@ -62,7 +62,7 @@ export type SetupValues = {
   rigor: Rigor;
   n: string; // blank: from the Rigor
   k: string; // blank: from the Rigor
-  improvement: string; // the Improvement over Control in percent. Blank: the backend's 50
+  improvement: string; // the Improvement over Control in percent. Blank: from the Rigor
   target: string; // the absolute Target in percent. Blank: the Target follows the Improvement over Control
   maxExperiments: string;
   budget: number; // USD
@@ -103,13 +103,14 @@ export function rigorRuns(rigor: Rigor, caseCount: number): { n: number; k: numb
   return { n, k };
 }
 
-// Round the target entered at creation up to whole hundredths.
+// Convert an absolute percentage to a decimal share without losing precision.
 export function parseTarget(value: string): { target: string; error: null } | { target: null; error: string } {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value.trim());
   if (!match) return { target: null, error: "Enter a percentage between 0 and 100." };
-  const percent = Number(match[1]) + (/[1-9]/.test(match[2] ?? "") ? 1 : 0);
-  if (percent > 100) return { target: null, error: "Enter a percentage between 0 and 100." };
-  return { target: hundredthsText(percent), error: null };
+  const percent = Number(match[1]);
+  const fraction = (match[2] ?? "").replace(/0+$/, "");
+  if (percent > 100 || (percent === 100 && fraction)) return { target: null, error: "Enter a percentage between 0 and 100." };
+  return { target: hundredthsText(percent) + fraction, error: null };
 }
 
 function positiveInteger(text: string): number | null {
@@ -117,8 +118,7 @@ function positiveInteger(text: string): number | null {
   return /^\d+$/.test(text.trim()) && Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
-// The Improvement over Control that the backend applies when the start call has neither it nor a Target.
-const DEFAULT_IMPROVEMENT = "0.5";
+export const RIGOR_TARGET_SHARE: Record<Rigor, string> = { low: "0.5", medium: "0.75", high: "0.9" };
 
 // A percent from 1 to 100 as a share of 1, with no float: "33.3" gives "0.333" and "100" gives "1".
 // The bounds compare the digits, so a value just above 100 cannot round into range.
@@ -132,6 +132,16 @@ function parseImprovement(value: string): string | null {
   const units = whole.slice(0, -2).replace(/^0+(?=\d)/, "");
   const fraction = (whole.slice(-2) + (match[2] ?? "")).replace(/0+$/, "");
   return fraction ? `${units}.${fraction}` : units;
+}
+
+export const EXAMPLE_CONTROL_PERCENT = 60;
+
+export function exampleTargetPercent(share: string): number {
+  const [whole, fraction = ""] = share.split(".");
+  const scale = 10n ** BigInt(fraction.length);
+  const gap = BigInt(100 - EXAMPLE_CONTROL_PERCENT);
+  const increase = BigInt(whole + fraction) * gap;
+  return EXAMPLE_CONTROL_PERCENT + Number((2n * increase + scale) / (2n * scale));
 }
 
 export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "improvement" | "target" | "maxExperiments" | "budget">, caseCount: number | null) {
@@ -168,7 +178,7 @@ export function newLoopRules(values: Pick<SetupValues, "rigor" | "n" | "k" | "im
     kOverride,
     target: target.target, // the absolute Target, or null when the Target follows the Improvement over Control
     improvementEntered, // the Improvement over Control that the Teammate entered, as a share of 1
-    effectiveImprovement: targetGiven ? null : improvementGiven ? improvementEntered : DEFAULT_IMPROVEMENT, // the one the Loop will use
+    effectiveImprovement: targetGiven ? null : improvementGiven ? improvementEntered : RIGOR_TARGET_SHARE[values.rigor], // the one the Loop will use
     maxExperiments,
     maxCompleteRuns,
     errors,
@@ -208,7 +218,9 @@ export function savedTargetText(setup: Pick<LoopDetail["setup"], "target" | "imp
   // Neither rule is stored: show the Target that the backend compares with, if any.
   if (setup.improvement_over_control == null) return setup.effective_target == null ? ABSENT : reliabilityTarget(setup.effective_target);
   const rule = `Control + ${reliabilityTarget(setup.improvement_over_control)} of the shortfall`;
-  return setup.effective_target == null ? `${rule}, set after the Control Experiment` : `${reliabilityTarget(setup.effective_target)} (${rule})`;
+  if (setup.effective_target == null) return `${rule}, set after the Control Experiment`;
+  const target = `${reliabilityTarget(setup.effective_target)} (${rule})`;
+  return requiresPerfectCandidate(setup) ? `${target}. Candidate and Confirmation both require a perfect score.` : target;
 }
 
 const list = (items: string[] | null | undefined): string[] => (items?.length ? items : [ABSENT]);

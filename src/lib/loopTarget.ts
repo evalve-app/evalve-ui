@@ -73,6 +73,11 @@ export function loopTarget(setup: Pick<LoopDetail["setup"], "effective_target" |
   return setup.effective_target ?? setup.target ?? undefined;
 }
 
+export function requiresPerfectCandidate(setup: Pick<LoopDetail["setup"], "target" | "improvement_over_control" | "effective_target">): boolean {
+  return setup.target == null && setup.improvement_over_control != null
+    && setup.effective_target != null && compareDecimal(setup.effective_target, "1") === 0;
+}
+
 export function reliabilityTarget(target: string | undefined): string {
   return target == null ? "—" : percentText(target);
 }
