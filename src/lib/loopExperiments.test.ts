@@ -21,7 +21,7 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
 });
 const experiment = (number: number, over: Partial<Experiment> = {}): Experiment => ({
   number, name: `evalve-loop-exp-${number}`, experiment_id: `exp-${number}`, override: number === 0 ? {} : { system_prompt: `Prompt ${number}` },
-  change: number === 0 ? "" : `Change ${number}`, base_experiment: number === 0 ? null : number - 1, state: "complete", mean: "0.6000", confirmation_mean: null,
+  system_prompt_omitted: false, proposed_system_prompt_omitted: false, change: number === 0 ? "" : `Change ${number}`, base_experiment: number === 0 ? null : number - 1, state: "complete", mean: "0.6000", confirmation_mean: null,
   worse_sessions: number === 0 ? [] : null, sessions: [], runs: complete(N),
   ...over,
 });
@@ -171,7 +171,7 @@ describe("the Experiment rows of a backend Loop", () => {
 
 describe("the Base tag", () => {
   const BASE = { label: "Base", title: "The next change builds on this Experiment" };
-  const best = (experiment: number): LoopDetail["best_experiment"] => ({ experiment, experiment_id: `exp-${experiment}`, change: "Change", mean: "0.7000", runs: N, control_mean: "0.6000", control_runs: N, override: {} });
+  const best = (experiment: number): LoopDetail["best_experiment"] => ({ experiment, experiment_id: `exp-${experiment}`, change: "Change", mean: "0.7000", runs: N, control_mean: "0.6000", control_runs: N, override: {}, system_prompt_omitted: false });
   const three = [experiment(0), experiment(1), experiment(2, { state: "running", mean: null })];
   const tags = (l: LoopDetail) => section(l).rows.map((r) => r.baseTag);
 

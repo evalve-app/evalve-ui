@@ -34,9 +34,11 @@ it("uses the backend reason when available and blocks a ready response without a
   expect(read({ status: "stale", message: "An attached replay secret changed after model discovery." })).toEqual({
     kind: "blocked", checkedAt, message: "An attached replay secret changed after model discovery.",
   });
-  expect(read({ models: [] })).toEqual({
+  const empty = {
     kind: "blocked", checkedAt, message: "Discovery found no compatible models for this agent version.",
-  });
+  };
+  expect(read({ models: [] })).toEqual(empty);
+  expect(read({ models: undefined })).toEqual(empty);
 });
 
 it("blocks cached IDs after a failed read and for a different version", () => {

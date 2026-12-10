@@ -119,7 +119,7 @@ export interface paths {
         put?: never;
         /**
          * Report Judge Usage
-         * @description Record all calls of one evaluator task. Repeating the same report returns the same result.
+         * @description Record all calls of one evaluator task, with a 256 KiB request limit. An identical retry returns 204.
          */
         post: operations["report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post"];
         delete?: never;
@@ -315,6 +315,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}/replays/{replay_id}/chunk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Replay Chunk
+         * @description Read one chunk of a Replay as JSON text, with offsets measured in characters.
+         */
+        get: operations["replay_chunk_evalve_v1_loops__loop_id__experiments__experiment__runs__run__replays__replay_id__chunk_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops/{loop_id}/report": {
         parameters: {
             query?: never;
@@ -482,6 +502,12 @@ export interface components {
              * @description The complete Runs behind `mean`.
              */
             runs: number;
+            /**
+             * System Prompt Omitted
+             * @description Compact status omitted the system prompt from override.
+             * @default false
+             */
+            system_prompt_omitted: boolean;
         };
         /** CatalogModel */
         CatalogModel: {
@@ -708,7 +734,10 @@ export interface components {
         };
         /** EvidencePage */
         EvidencePage: {
-            /** Next Offset */
+            /**
+             * Next Offset
+             * @description Position in the Run's full Replay order for the next page.
+             */
             next_offset: number | null;
             /** Remaining */
             remaining: number;
@@ -726,7 +755,7 @@ export interface components {
             base_rationale?: string | null;
             /** Experiment Id */
             experiment_id: string;
-            /** @description Present when a repeated proposal supplies a different summary or estimate. */
+            /** @description Present when a repeated proposal supplies a different summary, estimate, or base rationale. */
             notice?: components["schemas"]["ExperimentRetryNotice"] | null;
             /**
              * Warnings
@@ -737,7 +766,7 @@ export interface components {
         /** ExperimentRetryNotice */
         ExperimentRetryNotice: {
             /** Differing Fields */
-            differing_fields: ("change" | "estimate_usd")[];
+            differing_fields: ("change" | "estimate_usd" | "base_rationale")[];
             /** Message */
             message: string;
         };
@@ -839,6 +868,12 @@ export interface components {
                 [key: string]: string;
             } | null;
             /**
+             * Proposed System Prompt Omitted
+             * @description Compact status omitted the proposed system prompt for this Experiment.
+             * @default false
+             */
+            proposed_system_prompt_omitted: boolean;
+            /**
              * Removed Evaluators
              * @description Only for the Control Experiment: each evaluator that applies to no session, with the reason. The list can grow while the Control Experiment runs, and it is kept when the Loop ends there. The Loop removes these evaluators from its settings only when it goes on after the Control Experiment: then they do not run in later Runs.
              */
@@ -856,6 +891,12 @@ export interface components {
              * @enum {string}
              */
             state: "running" | "complete" | "incomplete" | "confirming" | "passed" | "not_passed";
+            /**
+             * System Prompt Omitted
+             * @description Compact status omitted the system prompt from override.
+             * @default false
+             */
+            system_prompt_omitted: boolean;
             /**
              * Worse Sessions
              * @description The sessions that passed in fewer of the first n complete Runs than in the n Runs of the Control Experiment, in cohort order. They decide nothing. Null until the Experiment has its first n complete Runs. Empty for the Control Experiment.
@@ -911,7 +952,20 @@ export interface components {
         /** JudgeCallUsage */
         JudgeCallUsage: {
             /**
+             * Cache Write 1H Input Tokens
+             * @description Subset of cache_write_input_tokens written with a one-hour lifetime.
+             * @default 0
+             */
+            cache_write_1h_input_tokens: number;
+            /**
+             * Cache Write Input Tokens
+             * @description Total input tokens written to the provider cache, including one-hour writes.
+             * @default 0
+             */
+            cache_write_input_tokens: number;
+            /**
              * Cached Input Tokens
+             * @description Input tokens read from the provider cache.
              * @default 0
              */
             cached_input_tokens: number;
@@ -928,6 +982,11 @@ export interface components {
             output_tokens: number;
             /** Provider */
             provider: string;
+            /**
+             * Started At
+             * @description Time the provider call started, including its UTC offset.
+             */
+            started_at?: string | null;
         };
         /** JudgeUsageReport */
         JudgeUsageReport: {
@@ -1406,11 +1465,9 @@ export interface components {
             model: string | null;
             /**
              * Overrides Tried
-             * @description Previously tried edits. System prompts are capped at 1,200 characters.
+             * @description Previously tried edits in Experiment order, starting at Experiment 1. Full status caps prompt previews at 1,200 characters. Compact status marks an omitted prompt with system_prompt_omitted.
              */
-            overrides_tried: {
-                [key: string]: string;
-            }[];
+            overrides_tried: components["schemas"]["TriedOverride"][];
             /** Passing Cases */
             passing_cases: components["schemas"]["ChangeSample"][];
             /** Sessions */
@@ -1434,6 +1491,11 @@ export interface components {
             model: string | null;
             /** System Prompt */
             system_prompt: string | null;
+            /**
+             * System Prompt From Experiment
+             * @description Experiment whose identical prompt is included elsewhere in this status reply.
+             */
+            system_prompt_from_experiment?: number | null;
             /**
              * System Prompt Omitted
              * @default false
@@ -1498,6 +1560,27 @@ export interface components {
             evaluator: string;
             /** Reason */
             reason: string;
+        };
+        /** ReplayChunk */
+        ReplayChunk: {
+            /** Next Offset */
+            next_offset: number | null;
+            /** Offset */
+            offset: number;
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Revision
+             * @description Pass this revision with every continuation offset.
+             */
+            revision: string;
+            /**
+             * Text
+             * @description Concatenate chunks in offset order to reconstruct the Replay JSON.
+             */
+            text: string;
+            /** Total Characters */
+            total_characters: number;
         };
         /** ReplayEvidence */
         ReplayEvidence: {
@@ -1571,7 +1654,7 @@ export interface components {
             experiment_number: number;
             /**
              * Failed Cases
-             * @description Failed Replays in this page of evidence.
+             * @description Failed Replays in an unpaged response. In paged responses the Replay rows are in evidence.
              */
             failed_cases: components["schemas"]["ReplayEvidence"][];
             /**
@@ -1583,6 +1666,11 @@ export interface components {
             loop_id: string;
             /** Number */
             number: number;
+            /**
+             * Oversized Replay Id
+             * @description Replay at this page's offset that must be read through the Replay chunk route.
+             */
+            oversized_replay_id?: string | null;
             result: components["schemas"]["RunResult"] | null;
             /** Run Id */
             run_id: string | null;
@@ -1913,6 +2001,15 @@ export interface components {
             tools?: {
                 [key: string]: components["schemas"]["ReplayPolicy"];
             };
+        };
+        /** TriedOverride */
+        TriedOverride: {
+            /** Model */
+            model?: string;
+            /** System Prompt */
+            system_prompt?: string;
+            /** System Prompt Omitted */
+            system_prompt_omitted?: boolean;
         };
         /** WinningChange */
         WinningChange: {
@@ -2282,6 +2379,15 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2878,6 +2984,79 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    replay_chunk_evalve_v1_loops__loop_id__experiments__experiment__runs__run__replays__replay_id__chunk_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                revision?: string | null;
+            };
+            header?: never;
+            path: {
+                loop_id: string;
+                experiment: number;
+                run: number;
+                replay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayChunk"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

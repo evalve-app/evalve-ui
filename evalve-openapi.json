@@ -252,6 +252,12 @@
             "description": "The complete Runs behind `mean`.",
             "title": "Runs",
             "type": "integer"
+          },
+          "system_prompt_omitted": {
+            "default": false,
+            "description": "Compact status omitted the system prompt from override.",
+            "title": "System Prompt Omitted",
+            "type": "boolean"
           }
         },
         "required": [
@@ -851,6 +857,7 @@
                 "type": "null"
               }
             ],
+            "description": "Position in the Run's full Replay order for the next page.",
             "title": "Next Offset"
           },
           "remaining": {
@@ -908,7 +915,7 @@
                 "type": "null"
               }
             ],
-            "description": "Present when a repeated proposal supplies a different summary or estimate."
+            "description": "Present when a repeated proposal supplies a different summary, estimate, or base rationale."
           },
           "warnings": {
             "description": "Warnings to show the person: each names a live worker outside this Loop that can take its tasks (sc-578). The Loop continues. Empty when there is none, when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read.",
@@ -932,7 +939,8 @@
             "items": {
               "enum": [
                 "change",
-                "estimate_usd"
+                "estimate_usd",
+                "base_rationale"
               ],
               "type": "string"
             },
@@ -1153,6 +1161,12 @@
             "description": "The single prompt or model edit proposed for this Experiment. Null for Control or legacy Experiments.",
             "title": "Proposed Edit"
           },
+          "proposed_system_prompt_omitted": {
+            "default": false,
+            "description": "Compact status omitted the proposed system prompt for this Experiment.",
+            "title": "Proposed System Prompt Omitted",
+            "type": "boolean"
+          },
           "removed_evaluators": {
             "description": "Only for the Control Experiment: each evaluator that applies to no session, with the reason. The list can grow while the Control Experiment runs, and it is kept when the Loop ends there. The Loop removes these evaluators from its settings only when it goes on after the Control Experiment: then they do not run in later Runs.",
             "items": {
@@ -1188,6 +1202,12 @@
             ],
             "title": "State",
             "type": "string"
+          },
+          "system_prompt_omitted": {
+            "default": false,
+            "description": "Compact status omitted the system prompt from override.",
+            "title": "System Prompt Omitted",
+            "type": "boolean"
           },
           "worse_sessions": {
             "anyOf": [
@@ -1378,8 +1398,25 @@
       "JudgeCallUsage": {
         "additionalProperties": false,
         "properties": {
+          "cache_write_1h_input_tokens": {
+            "default": 0,
+            "description": "Subset of cache_write_input_tokens written with a one-hour lifetime.",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Cache Write 1H Input Tokens",
+            "type": "integer"
+          },
+          "cache_write_input_tokens": {
+            "default": 0,
+            "description": "Total input tokens written to the provider cache, including one-hour writes.",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Cache Write Input Tokens",
+            "type": "integer"
+          },
           "cached_input_tokens": {
             "default": 0,
+            "description": "Input tokens read from the provider cache.",
             "maximum": 9.223372036854776e+18,
             "minimum": 0.0,
             "title": "Cached Input Tokens",
@@ -1418,6 +1455,19 @@
             "pattern": "^[^\\s\\x00-\\x1f\\x7f-\\x9f]+$",
             "title": "Provider",
             "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Time the provider call started, including its UTC offset.",
+            "title": "Started At"
           }
         },
         "required": [
@@ -1438,6 +1488,7 @@
             "items": {
               "$ref": "#/components/schemas/JudgeCallUsage"
             },
+            "maxItems": 100,
             "minItems": 1,
             "title": "Calls",
             "type": "array"
@@ -2867,18 +2918,9 @@
             "title": "Model"
           },
           "overrides_tried": {
-            "description": "Previously tried edits. System prompts are capped at 1,200 characters.",
+            "description": "Previously tried edits in Experiment order, starting at Experiment 1. Full status caps prompt previews at 1,200 characters. Compact status marks an omitted prompt with system_prompt_omitted.",
             "items": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "propertyNames": {
-                "enum": [
-                  "system_prompt",
-                  "model"
-                ]
-              },
-              "type": "object"
+              "$ref": "#/components/schemas/TriedOverride"
             },
             "title": "Overrides Tried",
             "type": "array"
@@ -2960,6 +3002,18 @@
               }
             ],
             "title": "System Prompt"
+          },
+          "system_prompt_from_experiment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Experiment whose identical prompt is included elsewhere in this status reply.",
+            "title": "System Prompt From Experiment"
           },
           "system_prompt_omitted": {
             "default": false,
@@ -3166,6 +3220,53 @@
           "reason"
         ],
         "title": "RemovedEvaluator",
+        "type": "object"
+      },
+      "ReplayChunk": {
+        "properties": {
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "replay_id": {
+            "title": "Replay Id",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Pass this revision with every continuation offset.",
+            "title": "Revision",
+            "type": "string"
+          },
+          "text": {
+            "description": "Concatenate chunks in offset order to reconstruct the Replay JSON.",
+            "title": "Text",
+            "type": "string"
+          },
+          "total_characters": {
+            "title": "Total Characters",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "replay_id",
+          "offset",
+          "text",
+          "revision",
+          "total_characters",
+          "next_offset"
+        ],
+        "title": "ReplayChunk",
         "type": "object"
       },
       "ReplayEvidence": {
@@ -3390,7 +3491,7 @@
             "type": "integer"
           },
           "failed_cases": {
-            "description": "Failed Replays in this page of evidence.",
+            "description": "Failed Replays in an unpaged response. In paged responses the Replay rows are in evidence.",
             "items": {
               "$ref": "#/components/schemas/ReplayEvidence"
             },
@@ -3409,6 +3510,18 @@
           "number": {
             "title": "Number",
             "type": "integer"
+          },
+          "oversized_replay_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Replay at this page's offset that must be read through the Replay chunk route.",
+            "title": "Oversized Replay Id"
           },
           "result": {
             "anyOf": [
@@ -4195,6 +4308,24 @@
         "title": "ToolPolicy",
         "type": "object"
       },
+      "TriedOverride": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "system_prompt": {
+            "title": "System Prompt",
+            "type": "string"
+          },
+          "system_prompt_omitted": {
+            "title": "System Prompt Omitted",
+            "type": "boolean"
+          }
+        },
+        "title": "TriedOverride",
+        "type": "object"
+      },
       "WinningChange": {
         "properties": {
           "change": {
@@ -4731,7 +4862,7 @@
     },
     "/evalve/v1/evaluator-tasks/{task_id}/usage": {
       "post": {
-        "description": "Record all calls of one evaluator task. Repeating the same report returns the same result.",
+        "description": "Record all calls of one evaluator task, with a 256 KiB request limit. An identical retry returns 204.",
         "operationId": "report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post",
         "parameters": [
           {
@@ -4778,6 +4909,16 @@
               }
             },
             "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -5832,6 +5973,155 @@
           }
         ],
         "summary": "Run Evidence",
+        "tags": [
+          "Loops"
+        ]
+      }
+    },
+    "/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}/replays/{replay_id}/chunk": {
+      "get": {
+        "description": "Read one chunk of a Replay as JSON text, with offsets measured in characters.",
+        "operationId": "replay_chunk_evalve_v1_loops__loop_id__experiments__experiment__runs__run__replays__replay_id__chunk_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "loop_id",
+            "required": true,
+            "schema": {
+              "title": "Loop Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "experiment",
+            "required": true,
+            "schema": {
+              "minimum": 0,
+              "title": "Experiment",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "title": "Run",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "replay_id",
+            "required": true,
+            "schema": {
+              "title": "Replay Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayChunk"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "CsrfToken": [],
+            "SessionCookie": []
+          }
+        ],
+        "summary": "Replay Chunk",
         "tags": [
           "Loops"
         ]

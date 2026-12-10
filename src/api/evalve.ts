@@ -7,26 +7,9 @@ import { ApiError, UnauthorizedError, errorDetail, signInGate } from "./client";
 import type { components, paths } from "./evalve-schema";
 import { backendVersion } from "../lib/newLoop";
 
-export type ModelCatalog = {
-  agent_version_id: string;
-  status: "ready" | "missing" | "stale" | "unavailable" | "empty";
-  checked_at: string | null;
-  models: { id: string }[];
-  message: string | null;
-};
+export type ModelCatalog = components["schemas"]["ModelCatalog"];
 
-const MODEL_CATALOG_PATH = "/evalve/v1/agent-versions/{agent_version_id}/model-catalog";
-// Until the release that includes SC-712 supplies the generated route.
-type ModelCatalogPath = {
-  [MODEL_CATALOG_PATH]: {
-    get: {
-      parameters: { path: { agent_version_id: string } };
-      responses: { 200: { content: { "application/json": ModelCatalog } } };
-    };
-  };
-};
-
-export const evalve = createClient<paths & ModelCatalogPath>({ baseUrl: "", credentials: "same-origin", fetch: signInGate.fetch });
+export const evalve = createClient<paths>({ baseUrl: "", credentials: "same-origin", fetch: signInGate.fetch });
 
 export type LoopListItem = components["schemas"]["LoopListItem"];
 type GeneratedLoopDetail = components["schemas"]["LoopDetail"];
@@ -85,7 +68,7 @@ export async function getBackendVersion(): Promise<string> {
 }
 
 export async function getModelCatalog(agentVersionId: string, signal?: AbortSignal): Promise<ModelCatalog> {
-  return unwrap(evalve.GET(MODEL_CATALOG_PATH, { params: { path: { agent_version_id: agentVersionId } }, signal }));
+  return unwrap(evalve.GET("/evalve/v1/agent-versions/{agent_version_id}/model-catalog", { params: { path: { agent_version_id: agentVersionId } }, signal }));
 }
 
 export async function getLoop(loopId: string, signal?: AbortSignal): Promise<LoopDetail> {
