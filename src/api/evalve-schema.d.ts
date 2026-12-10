@@ -119,7 +119,7 @@ export interface paths {
         put?: never;
         /**
          * Report Judge Usage
-         * @description Record one provider call. Repeating an identical report returns the same result.
+         * @description Record all calls of one evaluator task. Repeating the same report returns the same result.
          */
         post: operations["report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post"];
         delete?: never;
@@ -192,7 +192,8 @@ export interface paths {
          *     next Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run
          *     and applies an end state, and it starts no Run. After a refresh, `next.action` can be
          *     `start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.
-         *     The wait limit applies to the two types of credential.
+         *     The wait limit applies to the two types of credential. Compact status limits prompt text
+         *     for active Loops. Read an individual Experiment's exact prompt from its prompt route.
          *     Benchmark modes require the owner's Bearer credential and EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1.
          *     Both driving modes include Loop task attempts. Single-Run mode will recover the current Run
          *     and collect it but will not start the next Run. Observe mode only reads stored state.
@@ -268,6 +269,26 @@ export interface paths {
          *     Only a Bearer credential can start a Run. A dashboard session gets 403.
          */
         post: operations["propose_experiment_evalve_v1_loops__loop_id__experiments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/loops/{loop_id}/experiments/{experiment}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Prompt
+         * @description Read the exact system prompt and model of an Experiment.
+         */
+        get: operations["experiment_prompt_evalve_v1_loops__loop_id__experiments__experiment__prompt_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -887,8 +908,8 @@ export interface components {
             scored_runs: number;
         };
         JsonValue: unknown;
-        /** JudgeUsage */
-        JudgeUsage: {
+        /** JudgeCallUsage */
+        JudgeCallUsage: {
             /**
              * Cached Input Tokens
              * @default 0
@@ -907,6 +928,14 @@ export interface components {
             output_tokens: number;
             /** Provider */
             provider: string;
+        };
+        /** JudgeUsageReport */
+        JudgeUsageReport: {
+            /**
+             * Calls
+             * @description Usage for every call made by the evaluator task.
+             */
+            calls: components["schemas"]["JudgeCallUsage"][];
         };
         /** LoopDetail */
         LoopDetail: {
@@ -1358,7 +1387,7 @@ export interface components {
             base_experiment: number;
             /**
              * Eligible Bases
-             * @description Exact prompts and models of eligible Experiments. Their compact verdicts are in experiments[].runs.
+             * @description Eligible Experiments and their exact prompts when included. Verdicts are in experiments[].runs.
              */
             eligible_bases: components["schemas"]["ProposalBase"][];
             /** Experiment */
@@ -1388,9 +1417,14 @@ export interface components {
             sessions: components["schemas"]["SessionScore"][];
             /**
              * System Prompt
-             * @description The exact system prompt of the base Experiment, without a preview limit.
+             * @description The exact system prompt of the recommended base when included.
              */
             system_prompt: string | null;
+            /**
+             * System Prompt Omitted
+             * @default false
+             */
+            system_prompt_omitted: boolean;
         };
         /** ProposalBase */
         ProposalBase: {
@@ -1400,6 +1434,11 @@ export interface components {
             model: string | null;
             /** System Prompt */
             system_prompt: string | null;
+            /**
+             * System Prompt Omitted
+             * @default false
+             */
+            system_prompt_omitted: boolean;
         };
         /** ProposalRunEvidence */
         ProposalRunEvidence: {
@@ -1530,8 +1569,16 @@ export interface components {
             evidence_page?: components["schemas"]["EvidencePage"] | null;
             /** Experiment Number */
             experiment_number: number;
-            /** Failed Cases */
+            /**
+             * Failed Cases
+             * @description Failed Replays in this page of evidence.
+             */
             failed_cases: components["schemas"]["ReplayEvidence"][];
+            /**
+             * Failed Count
+             * @description Total failed Replays in the Run, across all pages.
+             */
+            failed_count: number;
             /** Loop Id */
             loop_id: string;
             /** Number */
@@ -2213,7 +2260,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["JudgeUsage"];
+                "application/json": components["schemas"]["JudgeUsageReport"];
             };
         };
         responses: {
@@ -2451,6 +2498,7 @@ export interface operations {
         parameters: {
             query?: {
                 benchmark?: ("single_run" | "full_loop" | "observe") | null;
+                compact?: boolean;
             };
             header?: never;
             path: {
@@ -2707,6 +2755,65 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    experiment_prompt_evalve_v1_loops__loop_id__experiments__experiment__prompt_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                loop_id: string;
+                experiment: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBase"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

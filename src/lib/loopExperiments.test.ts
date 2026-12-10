@@ -525,7 +525,7 @@ describe("the evaluator squares of a Run", () => {
       baseline_session_id: baseline, result_session_id: resultSession, case: baseline, cost_usd: "0.1", counts: true, error: null, evaluations: {}, passed: true, replay_id: `replay-${baseline}`, replay_status: "completed", reply: null, result_status: "completed",
     });
     const detail = (experimentNumber: number, number: number, evidence: Evidence[] | null): RunDetail => ({
-      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
+      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_count: 0, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
     });
     const sessions = [runSession("s1", { "policy@1": evaluation(true) }), runSession("s2", { "policy@1": evaluation(false) }, { result: "fail" })];
     const l = loop([experiment(0, { runs: [run(1, result({ sessions }))] }), experiment(1, { runs: [run(1, result({ sessions })), run(2, result({ sessions }))] })]);
