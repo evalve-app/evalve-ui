@@ -3,10 +3,10 @@
     "baseline session": 1
   },
   "src/lib/backendLoops.test.ts": {
-    "judge": 28
+    "judge": 34
   },
   "src/lib/backendLoops.ts": {
-    "judge": 10
+    "judge": 15
   },
   "src/lib/cellTarget.test.ts": {
     "trial": 7
@@ -31,7 +31,7 @@
   },
   "src/lib/loopExperiments.test.ts": {
     "baseline session": 1,
-    "judge": 2,
+    "judge": 4,
     "mixed": 1
   },
   "src/lib/loopExperiments.ts": {

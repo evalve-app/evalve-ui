@@ -10,7 +10,7 @@ type Session = Experiment["sessions"][number];
 const N = 3;
 
 const result = (over: Partial<Result> = {}): Result => ({
-  run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_usd: "0.4", kitaru_cost_usd: "0.4", repriced_cost_usd: "0.4", judge_estimate_usd: "0", cost_incomplete: false, run_error: null, sessions: [],
+  run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_usd: "0.4", kitaru_cost_usd: "0.4", repriced_cost_usd: "0.4", judge_recorded_usd: "0", judge_estimate_usd: "0", cost_incomplete: false, run_error: null, sessions: [],
   ...over,
 });
 const run = (number: number, r: Result | null = result()): Run => ({ number, run_id: r ? `run-${number}` : null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z" });
@@ -30,7 +30,7 @@ const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDe
   created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
   setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", effective_target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false, draft_pr: false },
   next: null, needs: null, task_size: { cpu: 1024, max_replays: 2, memory: 2048, reason: "default" },
-  spend: { recorded_usd: "1", accounted_usd: "1", repriced_usd: "1", judge_estimate_usd: "0", budget_usd: "5" }, runs: { used: 6, max: 45 },
+  spend: { recorded_usd: "1", accounted_usd: "1", repriced_usd: "1", judge_recorded_usd: "0", judge_estimate_usd: "0", budget_usd: "5" }, runs: { used: 6, max: 45 },
   experiments, winner: null, best_experiment: null, no_experiment_did_better: false,
   ...over,
 });
@@ -115,6 +115,15 @@ describe("the Experiment rows of a backend Loop", () => {
   it('shows the base of each Experiment, and none for the Control Experiment', () => {
     const l = loop([experiment(0), experiment(1, { base_experiment: 0 }), experiment(2, { base_experiment: 1 })]);
     expect(section(l).rows.map((r) => r.base)).toEqual([null, "Base: Control Experiment", "Base: Experiment 1"]);
+  });
+
+  it("shows the rationale for the Experiment the proposer chose", () => {
+    const l = loop([experiment(0), experiment(1), experiment(2, {
+      base_experiment: 0, base_rationale: "Keeps the original model and scope rules.",
+    })]);
+    expect(row(l, 2).detail.base).toEqual({
+      name: "Control Experiment", rationale: "Keeps the original model and scope rules.",
+    });
   });
 
   it("shows the change of each Experiment, and a replay with no changes for the Control Experiment", () => {

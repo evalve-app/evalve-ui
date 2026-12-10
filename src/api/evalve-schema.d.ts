@@ -48,6 +48,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Model Catalog
+         * @description Read the current catalog using the caller's access to the selected Kitaru version.
+         */
+        get: operations["read_model_catalog_evalve_v1_agent_versions__agent_version_id__model_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog/attempts/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Begin Model Catalog Discovery
+         * @description Reserve an ordered discovery attempt before the CLI queries OpenAI. Retry with the same UUID.
+         */
+        put: operations["begin_model_catalog_discovery_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog/attempts/{request_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Publish Model Catalog Result
+         * @description Publish one result for a reserved attempt. An exact retry accepts the saved result.
+         */
+        put: operations["publish_model_catalog_result_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__result_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/evaluator-tasks/{task_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Judge Usage
+         * @description Record one provider call. Repeating an identical report returns the same result.
+         */
+        post: operations["report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops": {
         parameters: {
             query?: never;
@@ -203,7 +283,7 @@ export interface paths {
         };
         /**
          * Run Evidence
-         * @description Read the evidence collected for one Run.
+         * @description Read original Replay evidence. A page can include all Replays or only failures.
          */
         get: operations["run_evidence_evalve_v1_loops__loop_id__experiments__experiment__runs__run__get"];
         put?: never;
@@ -382,6 +462,13 @@ export interface components {
              */
             runs: number;
         };
+        /** CatalogModel */
+        CatalogModel: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Id */
+            id: string;
+        };
         /** ChangeSample */
         ChangeSample: {
             /** Baseline Session Id */
@@ -422,6 +509,55 @@ export interface components {
             result_status: string | null;
             /** Run Number */
             run_number: number;
+        };
+        /** DiscoveryResult */
+        DiscoveryResult: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Binding Id
+             * Format: uuid
+             */
+            binding_id: string;
+            /** Credential Revision */
+            credential_revision?: string | null;
+            /** Models */
+            models: components["schemas"]["CatalogModel"][];
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "openai";
+            /**
+             * Run Spec Fingerprint
+             * @description SHA-256 of the Kitaru run spec and capabilities used to resolve the replay binding.
+             */
+            run_spec_fingerprint: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "discovered";
+        };
+        /** DiscoveryUnavailable */
+        DiscoveryUnavailable: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "openai";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "ambiguous_binding" | "unsupported_provider" | "binding_unreadable" | "credential_restricted" | "provider_unavailable";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
         };
         /**
          * DraftPrRecord
@@ -549,6 +685,15 @@ export interface components {
             /** Ref */
             ref: string;
         };
+        /** EvidencePage */
+        EvidencePage: {
+            /** Next Offset */
+            next_offset: number | null;
+            /** Remaining */
+            remaining: number;
+            /** Total */
+            total: number;
+        };
         /** ExperimentAccepted */
         ExperimentAccepted: {
             /**
@@ -556,6 +701,8 @@ export interface components {
              * @description The base's Loop-local Experiment number. Zero refers to Control.
              */
             base_experiment: number | null;
+            /** Base Rationale */
+            base_rationale?: string | null;
             /** Experiment Id */
             experiment_id: string;
             /** @description Present when a repeated proposal supplies a different summary or estimate. */
@@ -633,6 +780,11 @@ export interface components {
              * @description The base's Loop-local Experiment number. Zero refers to Control, which has no base.
              */
             base_experiment?: number | null;
+            /**
+             * Base Rationale
+             * @description Why the proposer chose this base.
+             */
+            base_rationale?: string | null;
             /** Change */
             change: string;
             /**
@@ -735,6 +887,27 @@ export interface components {
             scored_runs: number;
         };
         JsonValue: unknown;
+        /** JudgeUsage */
+        JudgeUsage: {
+            /**
+             * Cached Input Tokens
+             * @default 0
+             */
+            cached_input_tokens: number;
+            /**
+             * Call Id
+             * @description A stable provider response ID or another ID unique to this call.
+             */
+            call_id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Provider */
+            provider: string;
+        };
         /** LoopDetail */
         LoopDetail: {
             /** Agent Id */
@@ -802,7 +975,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, whose cost is not included in the spend (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -980,7 +1153,7 @@ export interface components {
             hypothesis?: string | null;
             /**
              * Improvement Over Control
-             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.75 when neither this nor target is given.
              */
             improvement_over_control?: string | null;
             /**
@@ -1085,7 +1258,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, whose cost is not included in the spend (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -1128,6 +1301,53 @@ export interface components {
              */
             state: "none" | "starting" | "alive" | "start_failed";
         };
+        /** ModelCatalog */
+        ModelCatalog: {
+            /**
+             * Agent Version Id
+             * Format: uuid
+             */
+            agent_version_id: string;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Message */
+            message?: string | null;
+            /** Models */
+            models?: components["schemas"]["CatalogModel"][];
+            /** Provider */
+            provider?: "openai" | null;
+            /** Reason */
+            reason?: ("ambiguous_binding" | "unsupported_provider" | "binding_unreadable" | "credential_restricted" | "provider_unavailable") | ("not_checked" | "run_spec_changed" | "binding_changed" | "binding_verification_unavailable" | "expired" | "no_compatible_models") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "empty" | "missing" | "stale" | "unavailable";
+        };
+        /** ModelCatalogAttempt */
+        ModelCatalogAttempt: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Can Publish Models
+             * @description Whether this reservation can accept a discovered result.
+             */
+            can_publish_models: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Run Spec Fingerprint */
+            run_spec_fingerprint: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
         /** NeedsChange */
         NeedsChange: {
             /** Allowed Changes */
@@ -1136,12 +1356,18 @@ export interface components {
             allowed_models: string[];
             /** Base Experiment */
             base_experiment: number;
+            /**
+             * Eligible Bases
+             * @description Exact prompts and models of eligible Experiments. Their compact verdicts are in experiments[].runs.
+             */
+            eligible_bases: components["schemas"]["ProposalBase"][];
             /** Experiment */
             experiment: number;
             /** Failed Cases */
             failed_cases: components["schemas"]["FailedChangeSample"][];
             /** Idle Deadline */
             idle_deadline: string | null;
+            latest_run?: components["schemas"]["ProposalRunEvidence"] | null;
             /**
              * Mean
              * @description Mean pass^k over the base Experiment's first n complete Runs, before target-comparison rounding.
@@ -1166,8 +1392,35 @@ export interface components {
              */
             system_prompt: string | null;
         };
+        /** ProposalBase */
+        ProposalBase: {
+            /** Experiment Number */
+            experiment_number: number;
+            /** Model */
+            model: string | null;
+            /** System Prompt */
+            system_prompt: string | null;
+        };
+        /** ProposalRunEvidence */
+        ProposalRunEvidence: {
+            evidence_page: components["schemas"]["EvidencePage"];
+            /** Experiment Number */
+            experiment_number: number;
+            /** Failed Cases */
+            failed_cases: components["schemas"]["ReplayEvidence"][];
+            /** Run Id */
+            run_id: string;
+            /** Run Number */
+            run_number: number;
+            /** Sessions */
+            sessions: components["schemas"]["RunSession"][];
+        };
         /** ProposeExperiment */
         ProposeExperiment: {
+            /** Base Experiment */
+            base_experiment?: number | null;
+            /** Base Rationale */
+            base_rationale?: string | null;
             /** Change */
             change: string;
             /** Control Model */
@@ -1274,6 +1527,7 @@ export interface components {
             estimated_cost_usd: string;
             /** Evidence */
             evidence: components["schemas"]["ReplayEvidence"][] | null;
+            evidence_page?: components["schemas"]["EvidencePage"] | null;
             /** Experiment Number */
             experiment_number: number;
             /** Failed Cases */
@@ -1344,6 +1598,12 @@ export interface components {
              * @default 0
              */
             judge_estimate_usd: string;
+            /**
+             * Judge Recorded Usd
+             * @description Judge cost priced from reported usage for this Run.
+             * @default 0
+             */
+            judge_recorded_usd: string;
             /**
              * Kitaru Cost Usd
              * @description Known model-call costs supplied by Kitaru.
@@ -1457,6 +1717,12 @@ export interface components {
              * @default 0
              */
             judge_estimate_usd: string;
+            /**
+             * Judge Recorded Usd
+             * @description Judge cost priced from reported usage across collected Runs.
+             * @default 0
+             */
+            judge_recorded_usd: string;
             /** Recorded Usd */
             recorded_usd: string;
             /**
@@ -1506,7 +1772,7 @@ export interface components {
             hypothesis?: string | null;
             /**
              * Improvement Over Control
-             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.75 when neither this nor target is given.
              */
             improvement_over_control?: number | string | null;
             /**
@@ -1695,6 +1961,289 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    read_model_catalog_evalve_v1_agent_versions__agent_version_id__model_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    begin_model_catalog_discovery_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalogAttempt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publish_model_catalog_result_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__result_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoveryResult"] | components["schemas"]["DiscoveryUnavailable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JudgeUsage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2187,7 +2736,11 @@ export interface operations {
     };
     run_evidence_evalve_v1_loops__loop_id__experiments__experiment__runs__run__get: {
         parameters: {
-            query?: never;
+            query?: {
+                offset?: number | null;
+                page_size?: number | null;
+                replays?: "all" | "failed";
+            };
             header?: never;
             path: {
                 loop_id: string;

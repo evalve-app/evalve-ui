@@ -73,6 +73,7 @@ export type DetailPrompt =
 
 // What an Experiment opens to show, next to "Show runs".
 export type ExperimentDetail = {
+  base: { name: string; rationale: string | null } | null;
   // The field that the Experiment changed: "System prompt", or "Model" with the
   // proposed model as a tooltip. Null for the Control Experiment.
   edit: { label: string; title: string | null } | null;
@@ -172,9 +173,14 @@ function badge(e: Experiment): ExperimentBadge | null {
   return e.number === 0 && e.state === "complete" ? null : BADGE[e.state];
 }
 
-function baseText(e: Experiment): string | null {
+function baseName(e: Experiment): string | null {
   if (e.number === 0 || e.base_experiment == null) return null;
-  return `Base: ${e.base_experiment === 0 ? CONTROL : experimentName(e.base_experiment)}`;
+  return e.base_experiment === 0 ? CONTROL : experimentName(e.base_experiment);
+}
+
+function baseText(e: Experiment): string | null {
+  const name = baseName(e);
+  return name ? `Base: ${name}` : null;
 }
 
 function sessionSquare(s: Session, ctx: Pick<Context, "caseName">): SessionSquare {
@@ -357,7 +363,9 @@ function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
 function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
   const now = ranWith(e.number, ctx);
   const before = e.number === 0 ? undefined : ranWith(e.base_experiment ?? 0, ctx);
+  const base = baseName(e);
   return {
+    base: base ? { name: base, rationale: e.base_rationale ?? null } : null,
     edit: before ? editLabel(e, before) : null,
     prompt: detailPrompt(now.system_prompt, before?.system_prompt),
     model: detailModel(now.model, before?.model),

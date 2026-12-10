@@ -20,7 +20,7 @@ const item = (over: Partial<LoopListItem> = {}): LoopListItem => ({
   experiments: 3,
   control_mean: null,
   winner_mean: null,
-  spend: { recorded_usd: "1.2", accounted_usd: "1.2", repriced_usd: "1.2", judge_estimate_usd: "0", budget_usd: "5" },
+  spend: { recorded_usd: "1.2", accounted_usd: "1.2", repriced_usd: "1.2", judge_recorded_usd: "0", judge_estimate_usd: "0", budget_usd: "5" },
   next_action: "replay",
   ...over,
 });
@@ -197,6 +197,11 @@ describe("the spend of a Loop", () => {
   it("shows the accounted spend and no tooltip for a Loop stored before the judge fields", () => {
     expect(spendText(spend)).toBe("$0.750 of $2.50");
     expect(spendTooltip(spend)).toBeNull();
+  });
+
+  it("shows metered Judge spend and the estimate separately", () => {
+    expect(spendTooltip({ ...spend, judge_recorded_usd: "0.10", judge_estimate_usd: "0.25" }))
+      .toBe("Includes $0.100 metered Judge cost · Includes $0.250 Judge cost estimate");
   });
 });
 
