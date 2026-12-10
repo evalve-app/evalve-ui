@@ -1,6 +1,6 @@
-import { keepPreviousData } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
 import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
-import { getLoop, getLoopRun, listAllLoops } from "../api/evalve";
+import { getLoop, getLoopFailurePage, getLoopRun, listAllLoops } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
 // Queries that more than one page uses. Every caller takes its options from
@@ -42,6 +42,16 @@ export const loopRunQuery = (loopId: string, experiment: number, run: number, co
   staleTime: Infinity,
   // Keep the evidence shown while the new read loads.
   placeholderData: keepPreviousData,
+});
+
+// A page of failed Replays of the backend-selected Run. Its evidence is read on demand.
+export const loopFailedReplaysQuery = (loopId: string, experiment: number, run: number, runId: string) => infiniteQueryOptions({
+  queryKey: ["evalve-loop-failed-replays", loopId, experiment, run, runId],
+  queryFn: ({ pageParam, signal }) => getLoopFailurePage(loopId, experiment, run, pageParam, signal),
+  initialPageParam: 0,
+  getNextPageParam: (page) => page.nextOffset,
+  staleTime: Infinity,
+  retry: false,
 });
 
 // Every backend Loop of one agent, from each page of the list. `opts` narrows

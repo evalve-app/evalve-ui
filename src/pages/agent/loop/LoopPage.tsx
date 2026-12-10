@@ -5,7 +5,7 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { listAllExperimentRunJobs } from "../../../api/client";
 import type { LoopDetail } from "../../../api/evalve";
 import { Alert, Button } from "../../../design-system/components";
-import { agentWaitSince, agentWaitTooLong, claimedReplaysRunId, claimedReplaysText, LOOP_POLL_MS, loopEndedAt, loopTaskHint } from "../../../lib/backendLoops";
+import { agentWaitSince, agentWaitTooLong, claimedReplaysRunId, claimedReplaysText, LOOP_POLL_MS, loopEndedAt, loopTaskHint, spendText, spendTooltip } from "../../../lib/backendLoops";
 import { useEmptyPreview } from "../../../lib/emptyPreview";
 import { formatDateTime, formatLongDuration } from "../../../lib/format";
 import { canCancelLoop, cancelAlertText, cancelFailure } from "../../../lib/loopCancel";
@@ -27,6 +27,7 @@ import { useOwnerLabel, useViewerAccountId } from "./useOwnerLabel";
 import { useRunEvidence } from "./useRunEvidence";
 import { FirstChangeCountdown } from "./FirstChangeCountdown";
 import { useLoopStatusCheck } from "./useLoopStatusCheck";
+import { ProposalEvidence } from "./ProposalEvidence";
 
 // One backend Loop, at loop/:loopId. The Evalve backend gives its status, its
 // outcome, and every number and square of its Experiments; Kitaru gives only
@@ -138,6 +139,10 @@ function BackendLoopPage({ agentId, loopId, viewer }: { agentId: string; loopId:
 
       {detail ? <LoopSetupCard agentId={agentId} loop={loop} detail={detail} /> : null}
 
+      {detail?.needs?.latest_run && !preview ? (
+        <ProposalEvidence key={detail.needs.latest_run.run_id} loopId={loopId} run={detail.needs.latest_run} />
+      ) : null}
+
       {detail && experiments?.rows.length ? (
         <>
           <ExperimentsSection
@@ -209,6 +214,7 @@ function LoopHeader({
   // The reason of the backend shows below the badge, unless the outcome text already is the reason.
   const reason = detail.reason && detail.reason !== loopOutcomeText(outcome) ? detail.reason : null;
   const loopTask = loopTaskHint(detail);
+  const spendBreakdown = spendTooltip(detail.spend);
   const runId = claimedReplaysRunId(detail);
   return (
     <>
@@ -226,6 +232,7 @@ function LoopHeader({
           {reason ? <p className="detail-description">{reason}</p> : null}
           {endedAt ? <p className="field-hint">Ended {formatDateTime(endedAt)}</p> : null}
           <p className="field-hint">Loop owner: {owner}</p>
+          <p className="field-hint">Spend {spendText(detail.spend)}{spendBreakdown ? ` · ${spendBreakdown}` : null}</p>
           {viewer && viewer !== detail.owner_account_id ? <p className="field-hint">Only the Loop owner's coding agent starts the next Run.</p> : null}
         </div>
         <div className="toolbar-right">

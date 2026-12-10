@@ -5,6 +5,7 @@
 import createClient from "openapi-fetch";
 import { ApiError, UnauthorizedError, errorDetail, signInGate } from "./client";
 import type { components, paths } from "./evalve-schema";
+import { collectReplay } from "../lib/loopEvidence";
 import { backendVersion } from "../lib/newLoop";
 
 export type ModelCatalog = components["schemas"]["ModelCatalog"];
@@ -77,6 +78,27 @@ export async function getLoop(loopId: string, signal?: AbortSignal): Promise<Loo
 
 export async function getLoopRun(loopId: string, experiment: number, run: number, signal?: AbortSignal) {
   return unwrap(evalve.GET("/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}", { params: { path: { loop_id: loopId, experiment, run } }, signal }));
+}
+
+// One page of failed Replays. The dashboard follows next_offset when the reader asks for more.
+export async function getLoopFailurePage(loopId: string, experiment: number, run: number, offset: number, signal: AbortSignal) {
+  const path = { loop_id: loopId, experiment, run };
+  const page = await unwrap(evalve.GET("/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}", {
+    params: { path, query: { offset, replays: "failed" } }, signal,
+  }));
+  const evidence = page.evidence ?? [];
+  if (page.oversized_replay_id) {
+    const replayId = page.oversized_replay_id;
+    const oversized = await collectReplay(replayId, (chunkOffset, revision) => unwrap(evalve.GET(
+      "/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}/replays/{replay_id}/chunk", {
+        params: { path: { ...path, replay_id: replayId }, query: { offset: chunkOffset, revision } }, signal,
+      },
+    )));
+    evidence.push(oversized);
+  }
+  const nextOffset = page.evidence_page?.next_offset ?? null;
+  if (nextOffset != null && nextOffset <= offset) throw new Error("The evidence page did not advance.");
+  return { evidence, nextOffset, remaining: page.evidence_page?.remaining ?? 0 };
 }
 
 // Cancels a running Loop of the caller. The answer is the Loop after the

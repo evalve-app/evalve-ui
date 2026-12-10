@@ -169,22 +169,26 @@ describe("the Experiment rows of a backend Loop", () => {
   });
 });
 
-describe("the Base tag", () => {
-  const BASE = { label: "Base", title: "The next change builds on this Experiment" };
-  const best = (experiment: number): LoopDetail["best_experiment"] => ({ experiment, experiment_id: `exp-${experiment}`, change: "Change", mean: "0.7000", runs: N, control_mean: "0.6000", control_runs: N, override: {}, system_prompt_omitted: false });
-  const three = [experiment(0), experiment(1), experiment(2, { state: "running", mean: null })];
+describe("the Suggested base tag", () => {
+  const suggested = { label: "Suggested base", title: "The backend recommends this Experiment as the Base for the next change." };
+  const needs = (base: number): NonNullable<LoopDetail["needs"]> => ({
+    experiment: 2, base_experiment: base, system_prompt: null, system_prompt_omitted: false, model: null, mean: null,
+    sessions: [], allowed_changes: ["system_prompt"], allowed_models: [], overrides_tried: [],
+    failed_cases: [], passing_cases: [], idle_deadline: null, eligible_bases: [],
+  });
+  const experiments = [experiment(0), experiment(1, { base_experiment: 0 })];
   const tags = (l: LoopDetail) => section(l).rows.map((r) => r.baseTag);
 
-  it("marks the best Experiment while the Loop runs", () => {
-    expect(tags(loop(three, { status: "running", best_experiment: best(1) }))).toEqual([null, BASE, null]);
+  it("uses the backend recommendation and preserves the Base already chosen for an Experiment", () => {
+    const l = loop(experiments, { status: "running", needs: needs(1) });
+    expect(tags(l)).toEqual([null, suggested]);
+    expect(row(l, 1).base).toBe("Base: Control Experiment");
+    expect(tags(loop(experiments, { status: "running", needs: needs(0) }))).toEqual([suggested, null]);
   });
 
-  it("marks the Control Experiment while the Loop runs with no best Experiment", () => {
-    expect(tags(loop(three, { status: "running" }))).toEqual([BASE, null, null]);
-  });
-
-  it("marks no Experiment once the Loop ended", () => {
-    expect(tags(loop(three, { status: "completed", best_experiment: best(1) }))).toEqual([null, null, null]);
+  it("shows no recommendation when no change is requested or the Loop ended", () => {
+    expect(tags(loop(experiments, { status: "running" }))).toEqual([null, null]);
+    expect(tags(loop(experiments, { status: "completed", needs: needs(1) }))).toEqual([null, null]);
   });
 });
 
