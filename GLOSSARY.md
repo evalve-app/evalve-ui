@@ -45,7 +45,7 @@ An evaluator that asks an LLM for its verdict.
 _Avoid_: LLM evaluator, grader
 
 **Judge cost estimate**:
-The cost that a Loop counts for the evaluations of its Judges. Kitaru records no cost for them, so it is an estimate from the size of each session.
+The fallback cost that a Loop counts for a Judge evaluation without usable metered usage.
 _Avoid_: evaluation cost, eval spend
 
 ### Experiments

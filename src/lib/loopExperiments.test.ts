@@ -10,7 +10,7 @@ type Session = Experiment["sessions"][number];
 const N = 3;
 
 const result = (over: Partial<Result> = {}): Result => ({
-  run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_usd: "0.4", kitaru_cost_usd: "0.4", repriced_cost_usd: "0.4", judge_estimate_usd: "0", cost_incomplete: false, run_error: null, sessions: [],
+  run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_usd: "0.4", kitaru_cost_usd: "0.4", repriced_cost_usd: "0.4", judge_recorded_usd: "0", judge_estimate_usd: "0", cost_incomplete: false, run_error: null, sessions: [],
   ...over,
 });
 const run = (number: number, r: Result | null = result()): Run => ({ number, run_id: r ? `run-${number}` : null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z" });
@@ -21,7 +21,7 @@ const session = (id: string, over: Partial<Session> = {}): Session => ({
 });
 const experiment = (number: number, over: Partial<Experiment> = {}): Experiment => ({
   number, name: `evalve-loop-exp-${number}`, experiment_id: `exp-${number}`, override: number === 0 ? {} : { system_prompt: `Prompt ${number}` },
-  change: number === 0 ? "" : `Change ${number}`, base_experiment: number === 0 ? null : number - 1, state: "complete", mean: "0.6000", confirmation_mean: null,
+  system_prompt_omitted: false, proposed_system_prompt_omitted: false, change: number === 0 ? "" : `Change ${number}`, base_experiment: number === 0 ? null : number - 1, state: "complete", mean: "0.6000", confirmation_mean: null,
   worse_sessions: number === 0 ? [] : null, sessions: [], runs: complete(N),
   ...over,
 });
@@ -30,7 +30,7 @@ const loop = (experiments: Experiment[], over: Partial<LoopDetail> = {}): LoopDe
   created_at: "2026-12-03T11:00:00Z", updated_at: "2026-12-03T12:00:00Z",
   setup: { name: "Refunds", cohort_version_id: "cohort", evaluators: [{ ref: "policy@1" }], tool_policy: { default: { type: "mock" } }, allowed_changes: ["system_prompt"], allowed_models: [], n: N, k: 2, target: "0.8000", effective_target: "0.8000", max_experiments: 4, budget_usd: "5", allow_live_tools: false, draft_pr: false },
   next: null, needs: null, task_size: { cpu: 1024, max_replays: 2, memory: 2048, reason: "default" },
-  spend: { recorded_usd: "1", accounted_usd: "1", repriced_usd: "1", judge_estimate_usd: "0", budget_usd: "5" }, runs: { used: 6, max: 45 },
+  spend: { recorded_usd: "1", accounted_usd: "1", repriced_usd: "1", judge_recorded_usd: "0", judge_estimate_usd: "0", budget_usd: "5" }, runs: { used: 6, max: 45 },
   experiments, winner: null, best_experiment: null, no_experiment_did_better: false,
   ...over,
 });
@@ -117,6 +117,15 @@ describe("the Experiment rows of a backend Loop", () => {
     expect(section(l).rows.map((r) => r.base)).toEqual([null, "Base: Control Experiment", "Base: Experiment 1"]);
   });
 
+  it("shows the rationale for the Experiment the proposer chose", () => {
+    const l = loop([experiment(0), experiment(1), experiment(2, {
+      base_experiment: 0, base_rationale: "Keeps the original model and scope rules.",
+    })]);
+    expect(row(l, 2).detail.base).toEqual({
+      name: "Control Experiment", rationale: "Keeps the original model and scope rules.",
+    });
+  });
+
   it("shows the change of each Experiment, and a replay with no changes for the Control Experiment", () => {
     expect(section(loop([experiment(0), experiment(1)])).rows.map((r) => r.change)).toEqual(["Replay with no changes", "Change 1"]);
   });
@@ -160,22 +169,26 @@ describe("the Experiment rows of a backend Loop", () => {
   });
 });
 
-describe("the Base tag", () => {
-  const BASE = { label: "Base", title: "The next change builds on this Experiment" };
-  const best = (experiment: number): LoopDetail["best_experiment"] => ({ experiment, experiment_id: `exp-${experiment}`, change: "Change", mean: "0.7000", runs: N, control_mean: "0.6000", control_runs: N, override: {} });
-  const three = [experiment(0), experiment(1), experiment(2, { state: "running", mean: null })];
+describe("the Suggested base tag", () => {
+  const suggested = { label: "Suggested base", title: "The backend recommends this Experiment as the Base for the next change." };
+  const needs = (base: number): NonNullable<LoopDetail["needs"]> => ({
+    experiment: 2, base_experiment: base, system_prompt: null, system_prompt_omitted: false, model: null, mean: null,
+    sessions: [], allowed_changes: ["system_prompt"], allowed_models: [], overrides_tried: [],
+    failed_cases: [], passing_cases: [], idle_deadline: null, eligible_bases: [],
+  });
+  const experiments = [experiment(0), experiment(1, { base_experiment: 0 })];
   const tags = (l: LoopDetail) => section(l).rows.map((r) => r.baseTag);
 
-  it("marks the best Experiment while the Loop runs", () => {
-    expect(tags(loop(three, { status: "running", best_experiment: best(1) }))).toEqual([null, BASE, null]);
+  it("uses the backend recommendation and preserves the Base already chosen for an Experiment", () => {
+    const l = loop(experiments, { status: "running", needs: needs(1) });
+    expect(tags(l)).toEqual([null, suggested]);
+    expect(row(l, 1).base).toBe("Base: Control Experiment");
+    expect(tags(loop(experiments, { status: "running", needs: needs(0) }))).toEqual([suggested, null]);
   });
 
-  it("marks the Control Experiment while the Loop runs with no best Experiment", () => {
-    expect(tags(loop(three, { status: "running" }))).toEqual([BASE, null, null]);
-  });
-
-  it("marks no Experiment once the Loop ended", () => {
-    expect(tags(loop(three, { status: "completed", best_experiment: best(1) }))).toEqual([null, null, null]);
+  it("shows no recommendation when no change is requested or the Loop ended", () => {
+    expect(tags(loop(experiments, { status: "running" }))).toEqual([null, null]);
+    expect(tags(loop(experiments, { status: "completed", needs: needs(1) }))).toEqual([null, null]);
   });
 });
 
@@ -516,7 +529,7 @@ describe("the evaluator squares of a Run", () => {
       baseline_session_id: baseline, result_session_id: resultSession, case: baseline, cost_usd: "0.1", counts: true, error: null, evaluations: {}, passed: true, replay_id: `replay-${baseline}`, replay_status: "completed", reply: null, result_status: "completed",
     });
     const detail = (experimentNumber: number, number: number, evidence: Evidence[] | null): RunDetail => ({
-      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
+      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_count: 0, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
     });
     const sessions = [runSession("s1", { "policy@1": evaluation(true) }), runSession("s2", { "policy@1": evaluation(false) }, { result: "fail" })];
     const l = loop([experiment(0, { runs: [run(1, result({ sessions }))] }), experiment(1, { runs: [run(1, result({ sessions })), run(2, result({ sessions }))] })]);

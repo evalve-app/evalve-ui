@@ -10,6 +10,15 @@ export function ExperimentDetailPanel({ detail }: { detail: ExperimentDetail }) 
   return (
     <div className="rs-detail">
       <dl className="rs-detail-fields">
+        {detail.base ? (
+          <div>
+            <dt>Base</dt>
+            <dd>
+              {detail.base.name}
+              {detail.base.rationale ? <p className="field-hint">{detail.base.rationale}</p> : null}
+            </dd>
+          </div>
+        ) : null}
         {detail.edit ? (
           // The field that the Experiment changed, with the proposed model as a tooltip for a model edit.
           <div>

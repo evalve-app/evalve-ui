@@ -26,11 +26,11 @@ export function modelCatalogState(versionId: string, { data, error, isFetching }
       : "Could not load compatible models for this agent version.";
     return { kind: "blocked", message, checkedAt: null };
   }
-  const checkedAt = data.checked_at;
+  const checkedAt = data.checked_at ?? null;
   if (data.status !== "ready") {
     return { kind: "blocked", message: data.message || BLOCKED_MESSAGES[data.status], checkedAt };
   }
-  if (!data.models.length) return { kind: "blocked", message: BLOCKED_MESSAGES.empty, checkedAt };
+  if (!data.models?.length) return { kind: "blocked", message: BLOCKED_MESSAGES.empty, checkedAt };
   return { kind: "ready", ids: data.models.map((model) => model.id), checkedAt };
 }
 

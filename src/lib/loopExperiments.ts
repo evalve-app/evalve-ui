@@ -73,6 +73,7 @@ export type DetailPrompt =
 
 // What an Experiment opens to show, next to "Show runs".
 export type ExperimentDetail = {
+  base: { name: string; rationale: string | null } | null;
   // The field that the Experiment changed: "System prompt", or "Model" with the
   // proposed model as a tooltip. Null for the Control Experiment.
   edit: { label: string; title: string | null } | null;
@@ -103,7 +104,7 @@ export type ExperimentRow = {
   change: string; // the reason for the change
   badge: ExperimentBadge | null; // null: the Control Experiment that is complete
   winner: boolean;
-  baseTag: { label: string; title: string } | null; // while the Loop runs: the next change builds on this Experiment
+  baseTag: { label: string; title: string } | null; // the backend recommendation when the Loop needs a change
   sessions: SessionSquare[]; // the "Sessions" column, in case order
   runs: RunRow[]; // what "Show runs" lists, in number order
   detail: ExperimentDetail;
@@ -124,7 +125,7 @@ type Context = {
   evaluators: string[]; // the refs of the gating evaluators, "name@version", with the removed ones
   removed: Set<string>; // the refs of the evaluators removed after the Control Experiment
   resultSessions: (experiment: number, run: number) => Map<string, string | null>; // empty until the evidence of the Run loads
-  baseTagged: number | null; // the Experiment that gets the Base tag; null once the Loop ended
+  baseTagged: number | null; // the recommended Base when the Loop needs a change
   experiment: (n: number) => Experiment | undefined; // an Experiment of the Loop by its number
 };
 
@@ -151,7 +152,7 @@ const NO_GROUP = { state: "no-group", label: "No group yet" } as const;
 const EDIT_FIELDS = ["system_prompt", "model"] as const satisfies readonly ChangeField[];
 type EditField = (typeof EDIT_FIELDS)[number];
 
-const BASE_TAG = { label: "Base", title: "The next change builds on this Experiment" };
+const BASE_TAG = { label: "Suggested base", title: "The backend recommends this Experiment as the Base for the next change." };
 
 const completeRuns = (e: Experiment) => e.runs.filter((r) => r.result?.outcome === "complete").length;
 
@@ -172,9 +173,14 @@ function badge(e: Experiment): ExperimentBadge | null {
   return e.number === 0 && e.state === "complete" ? null : BADGE[e.state];
 }
 
-function baseText(e: Experiment): string | null {
+function baseName(e: Experiment): string | null {
   if (e.number === 0 || e.base_experiment == null) return null;
-  return `Base: ${e.base_experiment === 0 ? CONTROL : experimentName(e.base_experiment)}`;
+  return e.base_experiment === 0 ? CONTROL : experimentName(e.base_experiment);
+}
+
+function baseText(e: Experiment): string | null {
+  const name = baseName(e);
+  return name ? `Base: ${name}` : null;
 }
 
 function sessionSquare(s: Session, ctx: Pick<Context, "caseName">): SessionSquare {
@@ -357,7 +363,9 @@ function sessionCosts(e: Experiment, ctx: Context): ExperimentDetail["costs"] {
 function experimentDetail(e: Experiment, ctx: Context): ExperimentDetail {
   const now = ranWith(e.number, ctx);
   const before = e.number === 0 ? undefined : ranWith(e.base_experiment ?? 0, ctx);
+  const base = baseName(e);
   return {
+    base: base ? { name: base, rationale: e.base_rationale ?? null } : null,
     edit: before ? editLabel(e, before) : null,
     prompt: detailPrompt(now.system_prompt, before?.system_prompt),
     model: detailModel(now.model, before?.model),
@@ -443,14 +451,13 @@ export function experimentsSection({ loop, cases, evidence = [] }: ExperimentsIn
   const resultSessions = new Map(
     evidence.map((d) => [runKey(d.experiment_number, d.number), new Map([...(d.evidence ?? [])].reverse().map((c) => [c.baseline_session_id, c.result_session_id]))]),
   );
-  // While the Loop runs, the next change builds on the best Experiment, or on the Control Experiment when no Experiment did better.
   const ctx: Context = {
     loop,
     ...summaryContext(n, cases),
     evaluators: [...gating, ...removed.filter((ref) => !gating.includes(ref))],
     removed: new Set(removed),
     resultSessions: (experiment, run) => resultSessions.get(runKey(experiment, run)) ?? new Map(),
-    baseTagged: loop.status === "running" ? (loop.best_experiment?.experiment ?? 0) : null,
+    baseTagged: loop.status === "running" ? loop.needs?.base_experiment ?? null : null,
     experiment: (number) => loop.experiments.find((e) => e.number === number),
   };
   const experiments = [...loop.experiments].sort((a, b) => a.number - b.number);

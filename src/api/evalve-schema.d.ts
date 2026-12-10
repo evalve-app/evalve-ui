@@ -48,6 +48,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Model Catalog
+         * @description Read the current catalog using the caller's access to the selected Kitaru version.
+         */
+        get: operations["read_model_catalog_evalve_v1_agent_versions__agent_version_id__model_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog/attempts/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Begin Model Catalog Discovery
+         * @description Reserve an ordered discovery attempt before the CLI queries OpenAI. Retry with the same UUID.
+         */
+        put: operations["begin_model_catalog_discovery_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/agent-versions/{agent_version_id}/model-catalog/attempts/{request_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Publish Model Catalog Result
+         * @description Publish one result for a reserved attempt. An exact retry accepts the saved result.
+         */
+        put: operations["publish_model_catalog_result_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__result_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/evaluator-tasks/{task_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Judge Usage
+         * @description Record all calls of one evaluator task, with a 256 KiB request limit. An identical retry returns 204.
+         */
+        post: operations["report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops": {
         parameters: {
             query?: never;
@@ -112,7 +192,8 @@ export interface paths {
          *     next Run. With a dashboard session, the call can only refresh the Loop: it records a finished Run
          *     and applies an end state, and it starts no Run. After a refresh, `next.action` can be
          *     `start_control`, `resume_start`, `replay` or `retry`: the Loop waits for a call that drives it.
-         *     The wait limit applies to the two types of credential.
+         *     The wait limit applies to the two types of credential. Compact status limits prompt text
+         *     for active Loops. Read an individual Experiment's exact prompt from its prompt route.
          *     Benchmark modes require the owner's Bearer credential and EVALVE_ALLOW_TASK_SIZE_OVERRIDE=1.
          *     Both driving modes include Loop task attempts. Single-Run mode will recover the current Run
          *     and collect it but will not start the next Run. Observe mode only reads stored state.
@@ -194,6 +275,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evalve/v1/loops/{loop_id}/experiments/{experiment}/prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experiment Prompt
+         * @description Read the exact system prompt and model of an Experiment.
+         */
+        get: operations["experiment_prompt_evalve_v1_loops__loop_id__experiments__experiment__prompt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}": {
         parameters: {
             query?: never;
@@ -203,9 +304,29 @@ export interface paths {
         };
         /**
          * Run Evidence
-         * @description Read the evidence collected for one Run.
+         * @description Read original Replay evidence. A page can include all Replays or only failures.
          */
         get: operations["run_evidence_evalve_v1_loops__loop_id__experiments__experiment__runs__run__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evalve/v1/loops/{loop_id}/experiments/{experiment}/runs/{run}/replays/{replay_id}/chunk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Replay Chunk
+         * @description Read one chunk of a Replay as JSON text, with offsets measured in characters.
+         */
+        get: operations["replay_chunk_evalve_v1_loops__loop_id__experiments__experiment__runs__run__replays__replay_id__chunk_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -381,6 +502,19 @@ export interface components {
              * @description The complete Runs behind `mean`.
              */
             runs: number;
+            /**
+             * System Prompt Omitted
+             * @description Compact status omitted the system prompt from override.
+             * @default false
+             */
+            system_prompt_omitted: boolean;
+        };
+        /** CatalogModel */
+        CatalogModel: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Id */
+            id: string;
         };
         /** ChangeSample */
         ChangeSample: {
@@ -422,6 +556,55 @@ export interface components {
             result_status: string | null;
             /** Run Number */
             run_number: number;
+        };
+        /** DiscoveryResult */
+        DiscoveryResult: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Binding Id
+             * Format: uuid
+             */
+            binding_id: string;
+            /** Credential Revision */
+            credential_revision?: string | null;
+            /** Models */
+            models: components["schemas"]["CatalogModel"][];
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "openai";
+            /**
+             * Run Spec Fingerprint
+             * @description SHA-256 of the Kitaru run spec and capabilities used to resolve the replay binding.
+             */
+            run_spec_fingerprint: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "discovered";
+        };
+        /** DiscoveryUnavailable */
+        DiscoveryUnavailable: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "openai";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "ambiguous_binding" | "unsupported_provider" | "binding_unreadable" | "credential_restricted" | "provider_unavailable";
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
         };
         /**
          * DraftPrRecord
@@ -549,6 +732,18 @@ export interface components {
             /** Ref */
             ref: string;
         };
+        /** EvidencePage */
+        EvidencePage: {
+            /**
+             * Next Offset
+             * @description Position in the Run's full Replay order for the next page.
+             */
+            next_offset: number | null;
+            /** Remaining */
+            remaining: number;
+            /** Total */
+            total: number;
+        };
         /** ExperimentAccepted */
         ExperimentAccepted: {
             /**
@@ -556,9 +751,11 @@ export interface components {
              * @description The base's Loop-local Experiment number. Zero refers to Control.
              */
             base_experiment: number | null;
+            /** Base Rationale */
+            base_rationale?: string | null;
             /** Experiment Id */
             experiment_id: string;
-            /** @description Present when a repeated proposal supplies a different summary or estimate. */
+            /** @description Present when a repeated proposal supplies a different summary, estimate, or base rationale. */
             notice?: components["schemas"]["ExperimentRetryNotice"] | null;
             /**
              * Warnings
@@ -569,7 +766,7 @@ export interface components {
         /** ExperimentRetryNotice */
         ExperimentRetryNotice: {
             /** Differing Fields */
-            differing_fields: ("change" | "estimate_usd")[];
+            differing_fields: ("change" | "estimate_usd" | "base_rationale")[];
             /** Message */
             message: string;
         };
@@ -633,6 +830,11 @@ export interface components {
              * @description The base's Loop-local Experiment number. Zero refers to Control, which has no base.
              */
             base_experiment?: number | null;
+            /**
+             * Base Rationale
+             * @description Why the proposer chose this base.
+             */
+            base_rationale?: string | null;
             /** Change */
             change: string;
             /**
@@ -666,6 +868,12 @@ export interface components {
                 [key: string]: string;
             } | null;
             /**
+             * Proposed System Prompt Omitted
+             * @description Compact status omitted the proposed system prompt for this Experiment.
+             * @default false
+             */
+            proposed_system_prompt_omitted: boolean;
+            /**
              * Removed Evaluators
              * @description Only for the Control Experiment: each evaluator that applies to no session, with the reason. The list can grow while the Control Experiment runs, and it is kept when the Loop ends there. The Loop removes these evaluators from its settings only when it goes on after the Control Experiment: then they do not run in later Runs.
              */
@@ -683,6 +891,12 @@ export interface components {
              * @enum {string}
              */
             state: "running" | "complete" | "incomplete" | "confirming" | "passed" | "not_passed";
+            /**
+             * System Prompt Omitted
+             * @description Compact status omitted the system prompt from override.
+             * @default false
+             */
+            system_prompt_omitted: boolean;
             /**
              * Worse Sessions
              * @description The sessions that passed in fewer of the first n complete Runs than in the n Runs of the Control Experiment, in cohort order. They decide nothing. Null until the Experiment has its first n complete Runs. Empty for the Control Experiment.
@@ -735,6 +949,53 @@ export interface components {
             scored_runs: number;
         };
         JsonValue: unknown;
+        /** JudgeCallUsage */
+        JudgeCallUsage: {
+            /**
+             * Cache Write 1H Input Tokens
+             * @description Subset of cache_write_input_tokens written with a one-hour lifetime.
+             * @default 0
+             */
+            cache_write_1h_input_tokens: number;
+            /**
+             * Cache Write Input Tokens
+             * @description Total input tokens written to the provider cache, including one-hour writes.
+             * @default 0
+             */
+            cache_write_input_tokens: number;
+            /**
+             * Cached Input Tokens
+             * @description Input tokens read from the provider cache.
+             * @default 0
+             */
+            cached_input_tokens: number;
+            /**
+             * Call Id
+             * @description A stable provider response ID or another ID unique to this call.
+             */
+            call_id: string;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Provider */
+            provider: string;
+            /**
+             * Started At
+             * @description Time the provider call started, including its UTC offset.
+             */
+            started_at?: string | null;
+        };
+        /** JudgeUsageReport */
+        JudgeUsageReport: {
+            /**
+             * Calls
+             * @description Usage for every call made by the evaluator task.
+             */
+            calls: components["schemas"]["JudgeCallUsage"][];
+        };
         /** LoopDetail */
         LoopDetail: {
             /** Agent Id */
@@ -802,7 +1063,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, whose cost is not included in the spend (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -980,7 +1241,7 @@ export interface components {
             hypothesis?: string | null;
             /**
              * Improvement Over Control
-             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.75 when neither this nor target is given.
              */
             improvement_over_control?: string | null;
             /**
@@ -1085,7 +1346,7 @@ export interface components {
             updated_at: string;
             /**
              * Warnings
-             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, counted as $0 (sc-699).
+             * @description Warnings to show the person. The Loop continues. Two kinds: (1) each live worker outside this Loop that can take its tasks (sc-578), none when the Loop has ended, when the executor is not `fargate`, or when the worker list could not be read; (2) each evaluator whose Judge cost is unknown at Preflight or in a collected Run, whose cost is not included in the spend (sc-699).
              */
             warnings?: string[];
             winner: components["schemas"]["WinningChange"] | null;
@@ -1128,6 +1389,53 @@ export interface components {
              */
             state: "none" | "starting" | "alive" | "start_failed";
         };
+        /** ModelCatalog */
+        ModelCatalog: {
+            /**
+             * Agent Version Id
+             * Format: uuid
+             */
+            agent_version_id: string;
+            /** Checked At */
+            checked_at?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+            /** Message */
+            message?: string | null;
+            /** Models */
+            models?: components["schemas"]["CatalogModel"][];
+            /** Provider */
+            provider?: "openai" | null;
+            /** Reason */
+            reason?: ("ambiguous_binding" | "unsupported_provider" | "binding_unreadable" | "credential_restricted" | "provider_unavailable") | ("not_checked" | "run_spec_changed" | "binding_changed" | "binding_verification_unavailable" | "expired" | "no_compatible_models") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "empty" | "missing" | "stale" | "unavailable";
+        };
+        /** ModelCatalogAttempt */
+        ModelCatalogAttempt: {
+            /** Attempt Number */
+            attempt_number: number;
+            /**
+             * Can Publish Models
+             * @description Whether this reservation can accept a discovered result.
+             */
+            can_publish_models: boolean;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /** Run Spec Fingerprint */
+            run_spec_fingerprint: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+        };
         /** NeedsChange */
         NeedsChange: {
             /** Allowed Changes */
@@ -1136,12 +1444,18 @@ export interface components {
             allowed_models: string[];
             /** Base Experiment */
             base_experiment: number;
+            /**
+             * Eligible Bases
+             * @description Eligible Experiments and their exact prompts when included. Verdicts are in experiments[].runs.
+             */
+            eligible_bases: components["schemas"]["ProposalBase"][];
             /** Experiment */
             experiment: number;
             /** Failed Cases */
             failed_cases: components["schemas"]["FailedChangeSample"][];
             /** Idle Deadline */
             idle_deadline: string | null;
+            latest_run?: components["schemas"]["ProposalRunEvidence"] | null;
             /**
              * Mean
              * @description Mean pass^k over the base Experiment's first n complete Runs, before target-comparison rounding.
@@ -1151,23 +1465,63 @@ export interface components {
             model: string | null;
             /**
              * Overrides Tried
-             * @description Previously tried edits. System prompts are capped at 1,200 characters.
+             * @description Previously tried edits in Experiment order, starting at Experiment 1. Full status caps prompt previews at 1,200 characters. Compact status marks an omitted prompt with system_prompt_omitted.
              */
-            overrides_tried: {
-                [key: string]: string;
-            }[];
+            overrides_tried: components["schemas"]["TriedOverride"][];
             /** Passing Cases */
             passing_cases: components["schemas"]["ChangeSample"][];
             /** Sessions */
             sessions: components["schemas"]["SessionScore"][];
             /**
              * System Prompt
-             * @description The exact system prompt of the base Experiment, without a preview limit.
+             * @description The exact system prompt of the recommended base when included.
              */
             system_prompt: string | null;
+            /**
+             * System Prompt Omitted
+             * @default false
+             */
+            system_prompt_omitted: boolean;
+        };
+        /** ProposalBase */
+        ProposalBase: {
+            /** Experiment Number */
+            experiment_number: number;
+            /** Model */
+            model: string | null;
+            /** System Prompt */
+            system_prompt: string | null;
+            /**
+             * System Prompt From Experiment
+             * @description Experiment whose identical prompt is included elsewhere in this status reply.
+             */
+            system_prompt_from_experiment?: number | null;
+            /**
+             * System Prompt Omitted
+             * @default false
+             */
+            system_prompt_omitted: boolean;
+        };
+        /** ProposalRunEvidence */
+        ProposalRunEvidence: {
+            evidence_page: components["schemas"]["EvidencePage"];
+            /** Experiment Number */
+            experiment_number: number;
+            /** Failed Cases */
+            failed_cases: components["schemas"]["ReplayEvidence"][];
+            /** Run Id */
+            run_id: string;
+            /** Run Number */
+            run_number: number;
+            /** Sessions */
+            sessions: components["schemas"]["RunSession"][];
         };
         /** ProposeExperiment */
         ProposeExperiment: {
+            /** Base Experiment */
+            base_experiment?: number | null;
+            /** Base Rationale */
+            base_rationale?: string | null;
             /** Change */
             change: string;
             /** Control Model */
@@ -1206,6 +1560,27 @@ export interface components {
             evaluator: string;
             /** Reason */
             reason: string;
+        };
+        /** ReplayChunk */
+        ReplayChunk: {
+            /** Next Offset */
+            next_offset: number | null;
+            /** Offset */
+            offset: number;
+            /** Replay Id */
+            replay_id: string;
+            /**
+             * Revision
+             * @description Pass this revision with every continuation offset.
+             */
+            revision: string;
+            /**
+             * Text
+             * @description Concatenate chunks in offset order to reconstruct the Replay JSON.
+             */
+            text: string;
+            /** Total Characters */
+            total_characters: number;
         };
         /** ReplayEvidence */
         ReplayEvidence: {
@@ -1274,14 +1649,28 @@ export interface components {
             estimated_cost_usd: string;
             /** Evidence */
             evidence: components["schemas"]["ReplayEvidence"][] | null;
+            evidence_page?: components["schemas"]["EvidencePage"] | null;
             /** Experiment Number */
             experiment_number: number;
-            /** Failed Cases */
+            /**
+             * Failed Cases
+             * @description Failed Replays in an unpaged response. In paged responses the Replay rows are in evidence.
+             */
             failed_cases: components["schemas"]["ReplayEvidence"][];
+            /**
+             * Failed Count
+             * @description Total failed Replays in the Run, across all pages.
+             */
+            failed_count: number;
             /** Loop Id */
             loop_id: string;
             /** Number */
             number: number;
+            /**
+             * Oversized Replay Id
+             * @description Replay at this page's offset that must be read through the Replay chunk route.
+             */
+            oversized_replay_id?: string | null;
             result: components["schemas"]["RunResult"] | null;
             /** Run Id */
             run_id: string | null;
@@ -1344,6 +1733,12 @@ export interface components {
              * @default 0
              */
             judge_estimate_usd: string;
+            /**
+             * Judge Recorded Usd
+             * @description Judge cost priced from reported usage for this Run.
+             * @default 0
+             */
+            judge_recorded_usd: string;
             /**
              * Kitaru Cost Usd
              * @description Known model-call costs supplied by Kitaru.
@@ -1457,6 +1852,12 @@ export interface components {
              * @default 0
              */
             judge_estimate_usd: string;
+            /**
+             * Judge Recorded Usd
+             * @description Judge cost priced from reported usage across collected Runs.
+             * @default 0
+             */
+            judge_recorded_usd: string;
             /** Recorded Usd */
             recorded_usd: string;
             /**
@@ -1506,7 +1907,7 @@ export interface components {
             hypothesis?: string | null;
             /**
              * Improvement Over Control
-             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.5 when neither this nor target is given.
+             * @description Share of the Control Experiment's shortfall from a mean pass^k of 1.0 that the Target asks an Experiment to remove. 0.75 when neither this nor target is given.
              */
             improvement_over_control?: number | string | null;
             /**
@@ -1600,6 +2001,15 @@ export interface components {
             tools?: {
                 [key: string]: components["schemas"]["ReplayPolicy"];
             };
+        };
+        /** TriedOverride */
+        TriedOverride: {
+            /** Model */
+            model?: string;
+            /** System Prompt */
+            system_prompt?: string;
+            /** System Prompt Omitted */
+            system_prompt_omitted?: boolean;
         };
         /** WinningChange */
         WinningChange: {
@@ -1695,6 +2105,298 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    read_model_catalog_evalve_v1_agent_versions__agent_version_id__model_catalog_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    begin_model_catalog_discovery_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalogAttempt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    publish_model_catalog_result_evalve_v1_agent_versions__agent_version_id__model_catalog_attempts__request_id__result_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_version_id: string;
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoveryResult"] | components["schemas"]["DiscoveryUnavailable"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    report_judge_usage_evalve_v1_evaluator_tasks__task_id__usage_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JudgeUsageReport"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1902,6 +2604,7 @@ export interface operations {
         parameters: {
             query?: {
                 benchmark?: ("single_run" | "full_loop" | "observe") | null;
+                compact?: boolean;
             };
             header?: never;
             path: {
@@ -2185,9 +2888,72 @@ export interface operations {
             };
         };
     };
-    run_evidence_evalve_v1_loops__loop_id__experiments__experiment__runs__run__get: {
+    experiment_prompt_evalve_v1_loops__loop_id__experiments__experiment__prompt_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                loop_id: string;
+                experiment: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalBase"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    run_evidence_evalve_v1_loops__loop_id__experiments__experiment__runs__run__get: {
+        parameters: {
+            query?: {
+                offset?: number | null;
+                page_size?: number | null;
+                replays?: "all" | "failed";
+            };
             header?: never;
             path: {
                 loop_id: string;
@@ -2218,6 +2984,79 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    replay_chunk_evalve_v1_loops__loop_id__experiments__experiment__runs__run__replays__replay_id__chunk_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                revision?: string | null;
+            };
+            header?: never;
+            path: {
+                loop_id: string;
+                experiment: number;
+                run: number;
+                replay_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayChunk"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

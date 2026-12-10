@@ -141,7 +141,7 @@ describe("the Final results of a backend Loop", () => {
     expect(results.rounding).toEqual(["Met the target after rounding to 86% for the target check."]);
   });
 
-  const best = { experiment: 2, experiment_id: "exp-2", override: {}, change: "", mean: "0.6400", runs: 5, control_mean: "0.5100", control_runs: 5 };
+  const best = { experiment: 2, experiment_id: "exp-2", override: {}, change: "", mean: "0.6400", runs: 5, control_mean: "0.5100", control_runs: 5, system_prompt_omitted: false };
 
   it("names the best Experiment after the limit on Experiments, and does not call it a winner", () => {
     const r = loopEnd(loop({ outcome: "max_experiments", best_experiment: best, experiments: [experiment(0), experiment(1), experiment(2, { worse_sessions: ["s1", "s2"] })] }), sessionName)!;

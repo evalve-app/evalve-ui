@@ -135,15 +135,19 @@ export function ownerLabel(ownerAccountId: string, viewerAccountId: string | nul
 }
 
 // The spend of a Loop. A Loop stored before the Judge cost estimate has no judge fields.
-type LoopSpend = Omit<LoopListItem["spend"], "judge_estimate_usd"> & { judge_estimate_usd?: string };
+type LoopSpend = Omit<LoopListItem["spend"], "judge_estimate_usd" | "judge_recorded_usd"> & {
+  judge_estimate_usd?: string;
+  judge_recorded_usd?: string;
+};
 
 export function spendText(spend: LoopSpend): string {
   return `${formatCost(spend.accounted_usd)} of ${formatCost(spend.budget_usd)}`;
 }
 
-// The tooltip of the spend: the Judge cost estimate in the accounted spend.
+// The Judge costs included in the accounted spend.
 export function spendTooltip(spend: LoopSpend): string | null {
   const parts: string[] = [];
+  if (Number(spend.judge_recorded_usd) > 0) parts.push(`Includes ${formatCost(spend.judge_recorded_usd)} metered Judge cost`);
   if (Number(spend.judge_estimate_usd) > 0) parts.push(`Includes ${formatCost(spend.judge_estimate_usd)} Judge cost estimate`);
   const unknown = spend.judge_cost_unknown?.length ?? 0;
   if (unknown > 0) parts.push(`Judge cost unknown for ${unknown} ${unknown === 1 ? "evaluator" : "evaluators"}`);
