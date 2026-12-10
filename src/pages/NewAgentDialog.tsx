@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
+import { newAgentPrompt } from "../lib/handoffPrompts";
 import { HandoffPromptDialog } from "./HandoffPromptDialog";
 
 // Agents are registered from the repo they live in, not from this page
@@ -12,12 +13,7 @@ export function NewAgentDialog({ open, onClose }: { open: boolean; onClose: () =
     enabled: open,
   });
 
-  const server = info.data?.server_url ?? "your Kitaru server";
-  const prompt =
-    "Use the `kitaru-investigation` skill to connect the agent in this repository to Kitaru and get it ready for investigation. " +
-    "Inspect the repository and the configured Kitaru environment first. Reuse any existing agent registration or sessions, " +
-    "and choose the smallest supported path to bring in relevant traces. If an export, provider access, or another prerequisite " +
-    `is missing, ask me for the single smallest thing you need. Kitaru server: ${server}.`;
+  const prompt = newAgentPrompt(info.data?.server_url ?? undefined);
 
   return (
     <HandoffPromptDialog
