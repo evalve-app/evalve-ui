@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerChange, investigationRows, type InvestigationInput } from "./investigations";
+import { answerChange, investigationRows, nextInvestigationStatus, type InvestigationInput } from "./investigations";
 
 const investigation = (name: string, updated: string, over: Partial<InvestigationInput> = {}): InvestigationInput => ({ id: name, name, description: null, status: "pending", total_sessions: 0, completed_sessions: 0, updated, ...over });
 
@@ -46,5 +46,22 @@ describe("answerChange", () => {
 
   it("does nothing when only spaces around the saved text changed", () => {
     expect(answerChange("loops twice", " loops twice ")).toBe("none");
+  });
+});
+
+describe("nextInvestigationStatus", () => {
+  it("starts the investigation at the first verdict", () => {
+    expect(nextInvestigationStatus("pending", 3, 1)).toBe("in_progress");
+    expect(nextInvestigationStatus("in_progress", 3, 2)).toBeNull();
+  });
+
+  it("completes the investigation when every session has a verdict", () => {
+    expect(nextInvestigationStatus("in_progress", 3, 3)).toBe("completed");
+    expect(nextInvestigationStatus("pending", 1, 1)).toBe("completed");
+  });
+
+  it("keeps a completed investigation completed, and an empty one as it is", () => {
+    expect(nextInvestigationStatus("completed", 3, 2)).toBeNull();
+    expect(nextInvestigationStatus("pending", 0, 0)).toBeNull();
   });
 });

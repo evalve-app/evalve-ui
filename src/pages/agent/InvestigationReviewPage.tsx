@@ -2,18 +2,18 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Copy, MessageSquarePlus } from "lucide-react";
-import { createAnswer, createNote, deleteAnnotation, getCurrentAccount, updateAnnotation, getInvestigation, getSession, listInvestigationSessions, listReviewAnnotations, listSessionNodes, type Agent, type Annotation, type InvestigationReviewSession } from "../../api/client";
+import { createAnswer, createNote, deleteAnnotation, getCurrentAccount, setInvestigationStatus, setSessionVerdict, type InvestigationVerdict, updateAnnotation, getInvestigation, getSession, listInvestigationSessions, listReviewAnnotations, listSessionNodes, type Agent, type Annotation, type InvestigationReviewSession } from "../../api/client";
 import { Alert, Badge, Button } from "../../design-system/components";
 import { formatDateTime, formatDuration, formatRelative } from "../../lib/format";
 import { resumeInvestigationPrompt } from "../../lib/handoffPrompts";
-import { answerChange, type AnswerChange } from "../../lib/investigations";
+import { answerChange, nextInvestigationStatus, type AnswerChange } from "../../lib/investigations";
 import { buildSteps, pretty, stepSummary, stepTitle } from "../../lib/sessionNodes";
 
 import { Payload, StepRow, TimeBar } from "../SessionPage";
 
 const verdicts = ["acceptable", "problematic", "uncertain"] as const;
 type Note = { id: string; value: string; created: string; nodeId: string | null; mine: boolean };
-type Draft = { verdict?: string; note?: string };
+type Draft = { verdict?: InvestigationVerdict; note?: string };
 type NoteFilter = "all" | "session" | "nodes";
 
 export function InvestigationReviewPage() {
@@ -33,6 +33,21 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
   const [position, setPosition] = useState(0);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const sessions = worklist.data ?? [];
+  const queryClient = useQueryClient();
+  // Saves a verdict, then moves the investigation to in progress or completed.
+  const saveVerdict = useMutation({
+    mutationFn: async ({ row, verdict }: { row: InvestigationReviewSession; verdict: InvestigationVerdict }) => {
+      await setSessionVerdict(investigationId, row.session_id, verdict);
+      const current = investigation.data?.status;
+      const reviewed = sessions.filter((s) => (s.id === row.id ? verdict : drafts[s.id]?.verdict ?? s.verdict)).length;
+      const status = current ? nextInvestigationStatus(current, sessions.length, reviewed) : null;
+      if (status) await setInvestigationStatus(investigationId, status);
+    },
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["investigation-worklist", investigationId] }),
+      queryClient.invalidateQueries({ queryKey: ["investigation", investigationId] }),
+    ]),
+  });
   const item = sessions[position];
   const back = `/agents/${agentId}/investigations`;
   const base = `${back}/${investigationId}`;
@@ -60,16 +75,23 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
         {stage ? <><Link to={base}>{metadata.name}</Link><ChevronRight size={14} aria-hidden /><span>{stage === "summary" ? "Summary" : "Review"}</span></> : <span aria-current="page">{metadata.name}</span>}
       </nav>
       {stage === "summary" ? (
-        <ReviewSummary agentId={agentId} investigationId={investigationId} name={metadata.name} sessions={sessions} drafts={drafts} back={back} />
+        <ReviewSummary agentId={agentId} investigationId={investigationId} name={metadata.name} sessions={sessions} back={back} />
       ) : stage === "review" && item ? (
         <div className="review-workspace">
           <ReviewSession key={item.id} item={item} draft={drafts[item.id] ?? {}}
             position={position} total={sessions.length} onDone={() => navigate(`${base}/summary`)}
             onEdit={(update) => setDrafts((prev) => ({ ...prev, [item.id]: { ...prev[item.id], ...update } }))}
+            onVerdict={(verdict) => {
+              setDrafts((prev) => ({ ...prev, [item.id]: { ...prev[item.id], verdict } }));
+              saveVerdict.mutate({ row: item, verdict });
+            }}
+            verdictStatus={saveVerdict.isPending ? "Saving…" : saveVerdict.isError ? `Not saved: ${saveVerdict.error.message}` : ""}
             previous={<Button variant="outline" icon={ChevronLeft} disabled={position === 0} onClick={() => setPosition(position - 1)}>Prev</Button>}
             next={<>
               <Button variant="ghost" onClick={() => position + 1 < sessions.length ? setPosition(position + 1) : navigate(`${base}/summary`)}>Skip</Button>
-              <Button icon={ChevronRight} onClick={() => position + 1 < sessions.length ? setPosition(position + 1) : navigate(`${base}/summary`)}>{position + 1 < sessions.length ? "Next" : "Finish review"}</Button>
+              <Button icon={ChevronRight} disabled={!(drafts[item.id]?.verdict ?? item.verdict) || saveVerdict.isPending}
+                title={(drafts[item.id]?.verdict ?? item.verdict) ? undefined : "Pick a verdict to continue"}
+                onClick={() => position + 1 < sessions.length ? setPosition(position + 1) : navigate(`${base}/summary`)}>{position + 1 < sessions.length ? "Next" : "Finish review"}</Button>
             </>} />
         </div>
       ) : (
@@ -93,8 +115,8 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
   );
 }
 
-function ReviewSummary({ agentId, investigationId, name, sessions, drafts, back }: {
-  agentId: string; investigationId: string; name: string; sessions: InvestigationReviewSession[]; drafts: Record<string, Draft>; back: string;
+function ReviewSummary({ agentId, investigationId, name, sessions, back }: {
+  agentId: string; investigationId: string; name: string; sessions: InvestigationReviewSession[]; back: string;
 }) {
   const [copyStatus, setCopyStatus] = useState("");
   const saved = useQuery({
@@ -118,7 +140,6 @@ function ReviewSummary({ agentId, investigationId, name, sessions, drafts, back 
       <h2>{reviewed} of {sessions.length} sessions reviewed{notes === undefined ? "" : ` · ${notes} notes written`}</h2>
       {saved.isError && <Alert variant="destructive" title="Could not load saved notes">{saved.error.message}</Alert>}
       <div className="review-meta">{verdicts.map((v, i) => <Badge variant="outline" key={v}>{v[0].toUpperCase() + v.slice(1)} {counts[i]}</Badge>)}</div>
-      {Object.keys(drafts).length > 0 && <p className="muted">Your local drafts are excluded from this saved summary.</p>}
       <div className="review-summary-prompt">
         <h3 className="section-title">Back to the terminal</h3>
         <p className="muted">Copy this prompt into your coding agent to continue from the saved review.</p>
@@ -133,8 +154,9 @@ function ReviewSummary({ agentId, investigationId, name, sessions, drafts, back 
   );
 }
 
-function ReviewSession({ item, draft, onEdit, position, total, onDone, previous, next }: {
+function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, position, total, onDone, previous, next }: {
   item: InvestigationReviewSession; draft: Draft; onEdit: (update: Draft) => void;
+  onVerdict: (verdict: InvestigationVerdict) => void; verdictStatus: string;
   position: number; total: number; onDone: () => void; previous: ReactNode; next: ReactNode;
 }) {
   const id = item.session_id;
@@ -170,6 +192,19 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["review-annotations", id] }),
   });
   const [annotating, setAnnotating] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const change = useMutation({
+    mutationFn: async ({ noteId, text }: { noteId: string; text: string | null }) => {
+      if (text === null) await deleteAnnotation(noteId);
+      else await updateAnnotation(noteId, text);
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["review-annotations", id] });
+      setEditing(null);
+      setDeleting(null);
+    },
+  });
   const [stepNote, setStepNote] = useState("");
   function saveNote() {
     const value = draft.note?.trim();
@@ -195,7 +230,7 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
           {detail && <Link className="inline-link mono" to={`/sessions/${id}`} target="_blank" rel="noreferrer">#{detail.number}</Link>}
         </div>
         <div className="toolbar-right">
-          <span className="muted">Answers and notes are saved. Verdicts stay on this page.</span>
+          <span className="muted">Answers, notes and verdicts are saved.</span>
           <Button variant="outline" onClick={onDone}>I’m done</Button>
         </div>
       </div>
@@ -283,7 +318,32 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
                     <li key={note.id}>
                       {note.nodeId && <span className="mono review-note-target">{noteTarget(note.nodeId)}</span>}
                       <span className="muted review-note-meta">{note.mine ? "You" : "Teammate"}, <time dateTime={note.created}>{formatDateTime(note.created)}</time></span>
-                      <p className="review-note">{note.value}</p>
+                      {editing?.id === note.id ? (
+                        <>
+                          <textarea className="ev-input textarea" rows={3} autoFocus aria-label="Edit note"
+                            value={editing.text} onChange={(e) => setEditing({ id: note.id, text: e.target.value })} />
+                          <div className="review-annotate-actions">
+                            <Button disabled={!editing.text.trim() || editing.text.trim() === note.value || change.isPending}
+                              onClick={() => change.mutate({ noteId: note.id, text: editing.text.trim() })}>{change.isPending ? "Saving…" : "Save"}</Button>
+                            <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="review-note">{note.value}</p>
+                      )}
+                      {note.mine && editing?.id !== note.id && (deleting === note.id ? (
+                        <div className="review-annotate-actions">
+                          <span className="muted review-note-meta">Delete this note?</span>
+                          <Button variant="destructive" size="sm" disabled={change.isPending} onClick={() => change.mutate({ noteId: note.id, text: null })}>{change.isPending ? "Deleting…" : "Delete"}</Button>
+                          <Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>Cancel</Button>
+                        </div>
+                      ) : (
+                        <div className="review-note-actions">
+                          <Button variant="link" size="sm" onClick={() => { change.reset(); setDeleting(null); setEditing({ id: note.id, text: note.value }); }}>Edit</Button>
+                          <Button variant="link" size="sm" onClick={() => { change.reset(); setEditing(null); setDeleting(note.id); }}>Delete</Button>
+                        </div>
+                      ))}
+                      {change.isError && (editing?.id === note.id || deleting === note.id) && <p className="review-note-error" role="alert">{change.error.message}</p>}
                     </li>
                   ))}
                 </ul>
@@ -310,11 +370,14 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
               <label key={verdict} className="review-verdict-option">
                 <input type="radio" name="session-verdict" value={verdict}
                   checked={(draft.verdict ?? item.verdict) === verdict}
-                  onChange={() => onEdit({ verdict })} />
+                  onChange={() => onVerdict(verdict)} />
                 <span>{verdict[0].toUpperCase() + verdict.slice(1)}</span>
               </label>
             ))}
           </div>
+          <span className={verdictStatus.startsWith("Not saved") ? "review-note-error" : "muted review-note-meta"} role="status">
+            {verdictStatus || (draft.verdict ?? item.verdict ? "" : "Pick a verdict to continue")}
+          </span>
         </fieldset>
         <div className="toolbar-right">{next}</div>
       </nav>

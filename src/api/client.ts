@@ -387,13 +387,28 @@ export type Annotation = components["schemas"]["AnnotationResponse"];
 export async function updateAnnotation(annotationId: string, value: string) {
   return unwrap(api.PATCH("/api/v1/annotations/{annotation_id}", {
     params: { path: { annotation_id: annotationId } }, body: { value },
-  }), "the answer");
+  }), "the annotation");
 }
 
 export async function deleteAnnotation(annotationId: string) {
   const { error, response } = await api.DELETE("/api/v1/annotations/{annotation_id}", { params: { path: { annotation_id: annotationId } } });
   if (response.status === 401) throw new UnauthorizedError("Not signed in.");
-  if (!response.ok) throw new Error(errorDetail(error) ?? `Could not delete the answer (${response.status}).`);
+  if (!response.ok) throw new Error(errorDetail(error) ?? `Could not delete the annotation (${response.status}).`);
+}
+
+export type InvestigationVerdict = components["schemas"]["InvestigationSessionVerdict"];
+export type InvestigationStatus = components["schemas"]["InvestigationStatus"];
+
+export async function setSessionVerdict(investigationId: string, sessionId: string, verdict: InvestigationVerdict | null) {
+  return unwrap(api.PATCH("/api/v1/investigations/{investigation_id}/sessions/{session_id}", {
+    params: { path: { investigation_id: investigationId, session_id: sessionId } }, body: { verdict },
+  }), "the verdict");
+}
+
+export async function setInvestigationStatus(investigationId: string, status: InvestigationStatus) {
+  return unwrap(api.PATCH("/api/v1/investigations/{investigation_id}", {
+    params: { path: { investigation_id: investigationId } }, body: { status },
+  }), "the investigation");
 }
 
 // ---- Session detail -------------------------------------------------------
