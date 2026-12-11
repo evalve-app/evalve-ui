@@ -332,10 +332,16 @@ export async function listInvestigations(agentId: string) {
 
 export type InvestigationReviewSession = components["schemas"]["InvestigationSessionResponse"];
 
+// null when no investigation has this id.
 export async function getInvestigation(investigationId: string) {
-  return unwrap(api.GET("/api/v1/investigations/{investigation_id}", {
+  const { data, error, response } = await api.GET("/api/v1/investigations/{investigation_id}", {
     params: { path: { investigation_id: investigationId } },
-  }), "the investigation");
+  });
+  if (response.status === 401) throw new UnauthorizedError("Not signed in.");
+  // 422 is an id that is not a valid id, which no investigation can have.
+  if (response.status === 404 || response.status === 422) return null;
+  if (!data) throw new Error(errorDetail(error) ?? `Could not load the investigation (${response.status}).`);
+  return data;
 }
 
 export async function listInvestigationSessions(investigationId: string) {

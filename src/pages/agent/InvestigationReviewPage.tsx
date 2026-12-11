@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Copy, StickyNote } from "lucide-react";
 import { getInvestigation, getSession, listInvestigationSessions, listReviewAnnotations, listSessionNodes, type Agent, type InvestigationReviewSession } from "../../api/client";
 import { Alert, Badge, Button } from "../../design-system/components";
 import { formatDateTime, formatDuration, formatRelative } from "../../lib/format";
+import { resumeInvestigationPrompt } from "../../lib/handoffPrompts";
 import { buildSteps, pretty, stepSummary, stepTitle } from "../../lib/sessionNodes";
 
 import { Payload, StepRow, TimeBar } from "../SessionPage";
@@ -35,11 +36,16 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
   const error = investigation.error ?? worklist.error;
 
   if (error) return <Alert variant="destructive" title="Could not load investigation">{error.message}</Alert>;
+  if (investigation.data === null) {
+    return <Alert variant="destructive" title="Investigation not found">This agent has no investigation with this id. <Link to={back}>Back to investigations</Link></Alert>;
+  }
   if (!investigation.data) return <p className="muted" role="status">Loading investigation…</p>;
   if (investigation.data.agent_id !== agentId) {
     return <Alert variant="destructive" title="Investigation belongs to a different agent"><Link to={back}>Back to investigations</Link></Alert>;
   }
   if (worklist.isPending) return <p className="muted" role="status">Loading sessions…</p>;
+  // An unknown stage, or /review with no session to show, goes to the landing page.
+  if (stage && stage !== "summary" && !(stage === "review" && item)) return <Navigate to={base} replace />;
   const metadata = investigation.data;
   const questionCount = sessions.reduce((count, row) => count + row.questions.length, 0);
   const hasProgress = metadata.status !== "pending" || Object.keys(drafts).length > 0;
@@ -95,7 +101,7 @@ function ReviewSummary({ agentId, investigationId, name, sessions, drafts, back 
   const reviewed = sessions.filter((row) => row.verdict).length;
   const notes = saved.data?.flat().filter((note) => !note.investigation_session_id).length;
   const counts = verdicts.map((verdict) => sessions.filter((row) => row.verdict === verdict).length);
-  const prompt = `Use the evalve-investigation skill to resume investigation "${name}" (ID ${investigationId}) for agent ID ${agentId}. Re-read the saved answers and verdicts, then help me choose the next investigation or cohort step. Evalve dashboard origin: ${window.location.origin}.`;
+  const prompt = resumeInvestigationPrompt(agentId, { id: investigationId, name }, window.location.origin);
   async function copyPrompt() {
     try {
       await navigator.clipboard.writeText(prompt);

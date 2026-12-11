@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newAgentPrompt, newCohortPrompt, newEvaluatorPrompt, newInvestigationPrompt } from "./handoffPrompts";
+import { newAgentPrompt, newCohortPrompt, newEvaluatorPrompt, newInvestigationPrompt, resumeInvestigationPrompt } from "./handoffPrompts";
 
 // The expected texts are what Kitaru's own dialogs show for this agent.
 const agent = { id: "01a1c6ab-3988-7679-8226-a2875d668231", name: "support-desk-demo" };
@@ -47,5 +47,15 @@ describe("newAgentPrompt", () => {
     expect(prompt).toContain("Evalve dashboard origin: https://dashboard.example.test.");
     expect(prompt.match(/https?:\/\/[^\s]+/g)).toEqual(["https://dashboard.example.test."]);
     expect(prompt).not.toContain("Kitaru server:");
+  });
+});
+
+describe("resumeInvestigationPrompt", () => {
+  it("invokes the Evalve skill to resume the named investigation", () => {
+    expect(resumeInvestigationPrompt(agent.id, { id: "inv-1", name: "Refund loops" }, origin)).toBe(
+      'Use the `evalve-investigation` skill to resume investigation "Refund loops" (ID inv-1) for agent ID 01a1c6ab-3988-7679-8226-a2875d668231. ' +
+        "Re-read the saved answers and verdicts, then help me choose the next investigation or cohort step. " +
+        "Evalve dashboard origin: https://dashboard.example.test.",
+    );
   });
 });

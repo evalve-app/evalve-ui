@@ -59,3 +59,10 @@ export function newEvaluatorPrompt(dashboardOrigin: string): HandoffPrompt {
       originContext(dashboardOrigin),
   };
 }
+
+// The summary page of an investigation hands the review back to the coding agent.
+export function resumeInvestigationPrompt(agentId: string, investigation: { id: string; name: string }, dashboardOrigin: string): string {
+  return `Use the \`evalve-investigation\` skill to resume investigation "${investigation.name}" (ID ${investigation.id}) for agent ID ${agentId}. ` +
+    "Re-read the saved answers and verdicts, then help me choose the next investigation or cohort step. " +
+    originContext(dashboardOrigin);
+}
