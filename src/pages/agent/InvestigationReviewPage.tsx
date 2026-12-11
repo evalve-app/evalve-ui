@@ -43,6 +43,8 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
       const status = current ? nextInvestigationStatus(current, sessions.length, reviewed) : null;
       if (status) await setInvestigationStatus(investigationId, status);
     },
+    // A failed save shows the saved verdict again, not the one that was not saved.
+    onError: (_error, { row }) => setDrafts((prev) => ({ ...prev, [row.id]: { ...prev[row.id], verdict: undefined } })),
     onSettled: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: ["investigation-worklist", investigationId] }),
       queryClient.invalidateQueries({ queryKey: ["investigation", investigationId] }),
@@ -86,6 +88,7 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
               saveVerdict.mutate({ row: item, verdict });
             }}
             verdictStatus={saveVerdict.isPending ? "Saving…" : saveVerdict.isError ? `Not saved: ${saveVerdict.error.message}` : ""}
+            verdictSaving={saveVerdict.isPending}
             previous={<Button variant="outline" icon={ChevronLeft} disabled={position === 0} onClick={() => setPosition(position - 1)}>Prev</Button>}
             next={<>
               <Button variant="ghost" onClick={() => position + 1 < sessions.length ? setPosition(position + 1) : navigate(`${base}/summary`)}>Skip</Button>
@@ -154,9 +157,9 @@ function ReviewSummary({ agentId, investigationId, name, sessions, back }: {
   );
 }
 
-function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, position, total, onDone, previous, next }: {
+function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, verdictSaving, position, total, onDone, previous, next }: {
   item: InvestigationReviewSession; draft: Draft; onEdit: (update: Draft) => void;
-  onVerdict: (verdict: InvestigationVerdict) => void; verdictStatus: string;
+  onVerdict: (verdict: InvestigationVerdict) => void; verdictStatus: string; verdictSaving: boolean;
   position: number; total: number; onDone: () => void; previous: ReactNode; next: ReactNode;
 }) {
   const id = item.session_id;
@@ -363,7 +366,7 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, position
       </section>
       <nav className="toolbar review-navigation review-footer" aria-label="Investigation sessions">
         {previous}
-        <fieldset className="review-verdict">
+        <fieldset className="review-verdict" disabled={verdictSaving}>
           <legend className="section-title">Session verdict</legend>
           <div className="review-options">
             {verdicts.map((verdict) => (
