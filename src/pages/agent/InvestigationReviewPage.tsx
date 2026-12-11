@@ -211,6 +211,8 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, verdictS
     },
   });
   const [stepNote, setStepNote] = useState("");
+  // The note boxes are locked while a save runs, so clearing them on success
+  // never drops text typed after Save note.
   function saveNote() {
     const value = draft.note?.trim();
     if (!value) return;
@@ -271,7 +273,7 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, verdictS
                     <div className="review-annotate-card">
                       <span className="mono review-note-target">{noteTarget(step.node.id)}</span>
                       <textarea className="ev-input textarea" rows={3} autoFocus placeholder="What should the team know about this?"
-                        aria-label={`Note on ${noteTarget(step.node.id)}`} value={stepNote} onChange={(e) => setStepNote(e.target.value)} />
+                        aria-label={`Note on ${noteTarget(step.node.id)}`} disabled={save.isPending} value={stepNote} onChange={(e) => setStepNote(e.target.value)} />
                       {save.isError && <p className="review-note-error" role="alert">{save.error.message}</p>}
                       <div className="review-annotate-actions">
                         <Button disabled={!stepNote.trim() || save.isPending} onClick={() => saveStepNote(step.node.id)}>{save.isPending ? "Saving…" : "Save note"}</Button>
@@ -304,7 +306,7 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, verdictS
             ) : (
               <>
                 <textarea className="ev-input textarea" rows={3} placeholder="What went wrong, or what went right?"
-                  aria-label={selected ? `Note on ${stepTitle(selected)}` : "Note on this session"}
+                  aria-label={selected ? `Note on ${stepTitle(selected)}` : "Note on this session"} disabled={save.isPending}
                   value={draft.note ?? ""} onChange={(e) => onEdit({ note: e.target.value })} />
                 {save.isError && !annotating && <p className="review-note-error" role="alert">{save.error.message}</p>}
                 <div><Button disabled={!draft.note?.trim() || save.isPending} onClick={saveNote}>{save.isPending && !annotating ? "Saving…" : "Save note"}</Button></div>
@@ -325,7 +327,7 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, verdictS
                       <span className="muted review-note-meta">{note.mine ? "You" : "Teammate"}, <time dateTime={note.created}>{formatDateTime(note.created)}</time></span>
                       {editing?.id === note.id ? (
                         <>
-                          <textarea className="ev-input textarea" rows={3} autoFocus aria-label="Edit note"
+                          <textarea className="ev-input textarea" rows={3} autoFocus aria-label="Edit note" disabled={change.isPending}
                             value={editing.text} onChange={(e) => setEditing({ id: note.id, text: e.target.value })} />
                           <div className="review-annotate-actions">
                             <Button disabled={!editing.text.trim() || editing.text.trim() === note.value || change.isPending}
