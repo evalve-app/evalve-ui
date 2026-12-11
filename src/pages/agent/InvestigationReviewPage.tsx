@@ -39,7 +39,9 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
     mutationFn: async ({ row, verdict }: { row: InvestigationReviewSession; verdict: InvestigationVerdict }) => {
       await setSessionVerdict(investigationId, row.session_id, verdict);
       const current = investigation.data?.status;
-      const reviewed = sessions.filter((s) => (s.id === row.id ? verdict : drafts[s.id]?.verdict ?? s.verdict)).length;
+      // Count only verdicts the server has: this one, just saved, and the saved
+      // verdict of each other session. Unsaved drafts do not count.
+      const reviewed = sessions.filter((s) => (s.id === row.id ? verdict : s.verdict)).length;
       const status = current ? nextInvestigationStatus(current, sessions.length, reviewed) : null;
       if (status) await setInvestigationStatus(investigationId, status);
     },
