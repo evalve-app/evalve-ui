@@ -8,12 +8,12 @@ type AgentRef = { id: string; name: string };
 
 const agentRef = (agent: AgentRef) => `agent "${agent.name}" (id ${agent.id})`;
 
-export function newAgentPrompt(server = "your Kitaru server"): string {
+export function newAgentPrompt(dashboardOrigin: string): string {
   return "Use the `evalve-investigation` skill to connect the agent in this repository to Kitaru and get it ready for investigation. " +
     "Inspect the repository and the configured Kitaru environment first. Reuse any existing agent registration or sessions, " +
     "and choose the smallest supported path to bring in relevant traces. If an export, provider access, or another prerequisite " +
     "is missing, ask me for the single smallest thing you need. Once sessions are usable, show me the next useful investigation step. " +
-    `Kitaru server: ${server}.`;
+    `Evalve dashboard origin: ${dashboardOrigin}.`;
 }
 
 export function newCohortPrompt(agent: AgentRef): HandoffPrompt {

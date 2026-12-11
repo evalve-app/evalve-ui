@@ -36,15 +36,13 @@ describe("newEvaluatorPrompt", () => {
 });
 
 describe("newAgentPrompt", () => {
-  it("invokes the Evalve skill with the configured Kitaru server", () => {
-    const prompt = newAgentPrompt("https://kitaru.example.test");
+  it("invokes the Evalve skill with the Evalve dashboard origin", () => {
+    const prompt = newAgentPrompt("https://dashboard.example.test");
     expect(prompt).toMatch(/^Use the `evalve-investigation` skill to connect the agent in this repository to Kitaru/);
     expect(prompt).toContain("Reuse any existing agent registration or sessions");
     expect(prompt).toContain("Once sessions are usable, show me the next useful investigation step.");
-    expect(prompt).toContain("Kitaru server: https://kitaru.example.test.");
-  });
-
-  it("uses the configured Kitaru environment when server info is unavailable", () => {
-    expect(newAgentPrompt()).toContain("Kitaru server: your Kitaru server.");
+    expect(prompt).toContain("Evalve dashboard origin: https://dashboard.example.test.");
+    expect(prompt.match(/https?:\/\/[^\s]+/g)).toEqual(["https://dashboard.example.test."]);
+    expect(prompt).not.toContain("Kitaru server:");
   });
 });
