@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { investigationRows, type InvestigationInput } from "./investigations";
+import { answerChange, investigationRows, type InvestigationInput } from "./investigations";
 
 const investigation = (name: string, updated: string, over: Partial<InvestigationInput> = {}): InvestigationInput => ({ id: name, name, description: null, status: "pending", total_sessions: 0, completed_sessions: 0, updated, ...over });
 
@@ -30,5 +30,21 @@ describe("investigationRows", () => {
       investigation("c", "2026-11-01T10:00:00Z", { status: "completed" }),
     ]);
     expect(rows.map((r) => r.statusLabel)).toEqual(["Pending", "In progress", "Completed"]);
+  });
+});
+
+describe("answerChange", () => {
+  it("creates the first answer and skips an empty one", () => {
+    expect(answerChange(null, " refund loops twice ")).toBe("create");
+    expect(answerChange(null, "   ")).toBe("none");
+  });
+
+  it("replaces a changed answer and deletes an emptied one", () => {
+    expect(answerChange("loops twice", "loops three times")).toBe("update");
+    expect(answerChange("loops twice", "")).toBe("delete");
+  });
+
+  it("does nothing when only spaces around the saved text changed", () => {
+    expect(answerChange("loops twice", " loops twice ")).toBe("none");
   });
 });

@@ -47,3 +47,15 @@ export function investigationRows(investigations: InvestigationInput[]): Investi
       updated: i.updated,
     }));
 }
+
+// What to do with an answer when its field loses focus, the way Kitaru's
+// review page decides: nothing when the trimmed text is the saved text,
+// create the first answer, replace a saved answer, or delete it when emptied.
+export type AnswerChange = "none" | "create" | "update" | "delete";
+
+export function answerChange(savedText: string | null, typed: string): AnswerChange {
+  const text = typed.trim();
+  if (savedText === null) return text ? "create" : "none";
+  if (text === savedText) return "none";
+  return text ? "update" : "delete";
+}

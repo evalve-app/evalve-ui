@@ -1,17 +1,20 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useOutletContext, useParams } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Copy, StickyNote } from "lucide-react";
-import { getInvestigation, getSession, listInvestigationSessions, listReviewAnnotations, listSessionNodes, type Agent, type InvestigationReviewSession } from "../../api/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Copy, MessageSquarePlus } from "lucide-react";
+import { createAnswer, createNote, deleteAnnotation, getCurrentAccount, updateAnnotation, getInvestigation, getSession, listInvestigationSessions, listReviewAnnotations, listSessionNodes, type Agent, type Annotation, type InvestigationReviewSession } from "../../api/client";
 import { Alert, Badge, Button } from "../../design-system/components";
 import { formatDateTime, formatDuration, formatRelative } from "../../lib/format";
 import { resumeInvestigationPrompt } from "../../lib/handoffPrompts";
+import { answerChange, type AnswerChange } from "../../lib/investigations";
 import { buildSteps, pretty, stepSummary, stepTitle } from "../../lib/sessionNodes";
 
 import { Payload, StepRow, TimeBar } from "../SessionPage";
 
 const verdicts = ["acceptable", "problematic", "uncertain"] as const;
-type Draft = { answers?: Record<string, string>; verdict?: string; note?: string };
+type Note = { id: string; value: string; created: string; nodeId: string | null; mine: boolean };
+type Draft = { verdict?: string; note?: string };
+type NoteFilter = "all" | "session" | "nodes";
 
 export function InvestigationReviewPage() {
   const { agentId = "", investigationId = "", stage } = useParams();
@@ -138,12 +141,14 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
   const session = useQuery({ queryKey: ["session", id], queryFn: () => getSession(id) });
   const nodes = useQuery({ queryKey: ["review-nodes", id], queryFn: () => listSessionNodes(id) });
   const notes = useQuery({ queryKey: ["review-annotations", id], queryFn: () => listReviewAnnotations(id) });
+  const me = useQuery({ queryKey: ["me"], queryFn: getCurrentAccount });
   const annotations = notes.data ?? [];
   const evidenceError = session.error ?? nodes.error;
   const steps = buildSteps(nodes.data ?? []);
   const [mode, setMode] = useState<"thread" | "timeline">("thread");
   const [panel, setPanel] = useState<"details" | "notes">("details");
   const [filter, setFilter] = useState("");
+  const [noteFilter, setNoteFilter] = useState<NoteFilter>("all");
   const [selectedId, setSelectedId] = useState("");
   const selectedStep = steps.find(({ node }) => node.id === selectedId);
   const selected = selectedStep?.node;
@@ -154,6 +159,33 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
     setSelectedId(steps.find((step) => step.index === index)?.node.id ?? "");
     setPanel("details");
   }
+  // Saved notes: the annotations that answer no question, newest first.
+  const sessionNotes: Note[] = annotations.filter((a) => !a.investigation_session_id).map((a) => ({
+    id: a.id, value: pretty(a.value), created: a.created, nodeId: a.selector?.node_id ?? null, mine: a.owner_id === me.data?.id,
+  })).sort((a, b) => b.created.localeCompare(a.created));
+  const shownNotes = sessionNotes.filter((note) => noteFilter === "all" || (noteFilter === "nodes") === (note.nodeId !== null));
+  const queryClient = useQueryClient();
+  const save = useMutation({
+    mutationFn: ({ value, nodeId }: { value: string; nodeId: string | null }) => createNote(id, value, nodeId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["review-annotations", id] }),
+  });
+  const [annotating, setAnnotating] = useState<string | null>(null);
+  const [stepNote, setStepNote] = useState("");
+  function saveNote() {
+    const value = draft.note?.trim();
+    if (!value) return;
+    save.mutate({ value, nodeId: selectedId || null }, { onSuccess: () => onEdit({ note: "" }) });
+  }
+  function saveStepNote(nodeId: string) {
+    const value = stepNote.trim();
+    if (!value) return;
+    save.mutate({ value, nodeId }, { onSuccess: () => { setStepNote(""); setAnnotating(null); } });
+  }
+  function noteTarget(nodeId: string | null) {
+    if (!nodeId) return null;
+    const step = steps.find(({ node }) => node.id === nodeId);
+    return step ? `node ${step.index}, ${step.node.name}` : "node";
+  }
   const visible = steps.filter((step) => `${stepTitle(step.node)} ${stepSummary(step)}`.toLowerCase().includes(filter.trim().toLowerCase()));
   return (
     <>
@@ -163,7 +195,7 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
           {detail && <Link className="inline-link mono" to={`/sessions/${id}`} target="_blank" rel="noreferrer">#{detail.number}</Link>}
         </div>
         <div className="toolbar-right">
-          <span className="muted">Preview only. Changes stay on this page.</span>
+          <span className="muted">Answers and notes are saved. Verdicts stay on this page.</span>
           <Button variant="outline" onClick={onDone}>I’m done</Button>
         </div>
       </div>
@@ -189,49 +221,84 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
           {visible.length > 0 && (
             <ol className="node-list review-node-list">
               {(mode === "thread" ? visible : [...visible].sort((a, b) => (a.node.started_at ?? "").localeCompare(b.node.started_at ?? "") || a.index - b.index)).map((step) => (
-                <li key={step.node.id} style={{ marginInlineStart: mode === "thread" ? `${Math.min(step.depth, 5) * 1.5}rem` : undefined }}>
-                  <StepRow step={step} active={selectedId === step.node.id} onSelect={() => selectStep(step.index)} />
+                <li key={step.node.id} className="review-step" style={{ marginInlineStart: mode === "thread" ? `${Math.min(step.depth, 5) * 1.5}rem` : undefined }}>
+                  <StepRow step={step} active={selectedId === step.node.id || annotating === step.node.id} onSelect={() => selectStep(step.index)} />
+                  <button type="button" className="review-annotate" aria-expanded={annotating === step.node.id}
+                    onClick={() => { setAnnotating(annotating === step.node.id ? null : step.node.id); setStepNote(""); save.reset(); }}>
+                    <MessageSquarePlus size={12} aria-hidden /> Annotate
+                  </button>
+                  {annotating === step.node.id && (
+                    <div className="review-annotate-card">
+                      <span className="mono review-note-target">{noteTarget(step.node.id)}</span>
+                      <textarea className="ev-input textarea" rows={3} autoFocus placeholder="What should the team know about this?"
+                        aria-label={`Note on ${noteTarget(step.node.id)}`} value={stepNote} onChange={(e) => setStepNote(e.target.value)} />
+                      {save.isError && <p className="review-note-error" role="alert">{save.error.message}</p>}
+                      <div className="review-annotate-actions">
+                        <Button disabled={!stepNote.trim() || save.isPending} onClick={() => saveStepNote(step.node.id)}>{save.isPending ? "Saving…" : "Save note"}</Button>
+                        <Button variant="ghost" onClick={() => setAnnotating(null)}>Cancel</Button>
+                      </div>
+                    </div>
+                  )}
                 </li>
               ))}
             </ol>
           )}
         </section>
         <aside className="review-inspector" aria-label="Trace inspector">
-          <h3 className="section-title">{selected ? stepTitle(selected) : "This session"}</h3>
-          <div className="review-inspector-tabs">
-            <Button variant="ghost" aria-pressed={panel === "details"} onClick={() => setPanel("details")}>Details</Button>
-            <Button variant="ghost" aria-pressed={panel === "notes"} onClick={() => setPanel("notes")}>Notes</Button>
+          <div className="review-inspector-head">
+            <h3 className="section-title">{selected ? stepTitle(selected) : "This session"}</h3>
+            <div className="review-inspector-tabs" role="tablist">
+              <Button variant="ghost" role="tab" aria-selected={panel === "details"} aria-pressed={panel === "details"} onClick={() => setPanel("details")}>Details</Button>
+              <Button variant="ghost" role="tab" aria-selected={panel === "notes"} aria-pressed={panel === "notes"} onClick={() => setPanel("notes")}>
+                Notes <Badge variant="outline">{sessionNotes.length}</Badge>
+              </Button>
+            </div>
           </div>
-          {panel === "details" ? (
-            <>
-              {selected && <Button variant="outline" onClick={() => setSelectedId("")}>Whole session</Button>}
-              <Evidence label="Asked" value={selected ? selected.inputs : session.data?.inputs} />
-              <Evidence label="Returned" value={selected ? selected.outputs : session.data?.outputs} />
-            </>
-          ) : (
-            <>
-              {annotations.filter((a) => !a.investigation_session_id).map((a) => <p className="review-note" key={a.id}>{pretty(a.value)}</p>)}
-              <label className="review-field">
-                <span><StickyNote size={16} aria-hidden /> Annotate session</span>
-                <textarea className="ev-input textarea" rows={3} aria-label="Session note" placeholder="Add a separate trace note"
+          <div className="review-inspector-body">
+            {panel === "details" ? (
+              <>
+                {selected && <Button variant="outline" onClick={() => setSelectedId("")}>Whole session</Button>}
+                <Evidence label="Asked" value={selected ? selected.inputs : session.data?.inputs} />
+                <Evidence label="Returned" value={selected ? selected.outputs : session.data?.outputs} />
+              </>
+            ) : (
+              <>
+                <textarea className="ev-input textarea" rows={3} placeholder="What went wrong, or what went right?"
+                  aria-label={selected ? `Note on ${stepTitle(selected)}` : "Note on this session"}
                   value={draft.note ?? ""} onChange={(e) => onEdit({ note: e.target.value })} />
-              </label>
-            </>
-          )}
+                {save.isError && !annotating && <p className="review-note-error" role="alert">{save.error.message}</p>}
+                <div><Button disabled={!draft.note?.trim() || save.isPending} onClick={saveNote}>{save.isPending && !annotating ? "Saving…" : "Save note"}</Button></div>
+                <hr className="review-divider" />
+                <div className="review-note-filter" role="group" aria-label="Show notes">
+                  {(["all", "session", "nodes"] as const).map((value) => (
+                    <Button key={value} variant={noteFilter === value ? "secondary" : "outline"} aria-pressed={noteFilter === value} onClick={() => setNoteFilter(value)}>
+                      {value === "all" ? "All" : value === "session" ? "Session" : "Nodes"}
+                    </Button>
+                  ))}
+                </div>
+                {notes.isError && <Alert variant="destructive" title="Could not load notes">{notes.error.message}</Alert>}
+                {notes.isSuccess && shownNotes.length === 0 && <p className="muted">No notes yet.</p>}
+                <ul className="review-note-list">
+                  {shownNotes.map((note) => (
+                    <li key={note.id}>
+                      {note.nodeId && <span className="mono review-note-target">{noteTarget(note.nodeId)}</span>}
+                      <span className="muted review-note-meta">{note.mine ? "You" : "Teammate"}, <time dateTime={note.created}>{formatDateTime(note.created)}</time></span>
+                      <p className="review-note">{note.value}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         </aside>
       </div>
       <section className="review-form" aria-label="Review questions">
         {notes.isError && <Alert variant="destructive" title="Could not load saved answers and notes">{notes.error.message}</Alert>}
         {item.questions.map((question) => {
           const saved = annotations.find((a) => a.investigation_session_id === item.id && a.question_key === question.key);
-          return (
-            <label className="review-field" key={question.key}>
-              <span>{question.question}</span>
-              <textarea className="ev-input textarea" rows={3} placeholder="Your answer"
-                value={draft.answers?.[question.key] ?? (saved ? pretty(saved.value) : "")}
-                onChange={(e) => onEdit({ answers: { ...draft.answers, [question.key]: e.target.value } })} />
-            </label>
-          );
+          // Wait for the saved answers, so the field starts from them.
+          if (!notes.isSuccess) return null;
+          return <AnswerField key={question.key} item={item} question={question} saved={saved} />;
         })}
       </section>
       <nav className="toolbar review-navigation review-footer" aria-label="Investigation sessions">
@@ -252,6 +319,49 @@ function ReviewSession({ item, draft, onEdit, position, total, onDone, previous,
         <div className="toolbar-right">{next}</div>
       </nav>
     </>
+  );
+}
+
+// Saves an answer the way Kitaru's review page does: when the field loses focus
+// (Ctrl or Cmd+Enter and Esc also leave it), and when the session changes.
+// An edit replaces the saved answer; an emptied field deletes it.
+function AnswerField({ item, question, saved }: { item: InvestigationReviewSession; question: InvestigationReviewSession["questions"][number]; saved?: Annotation }) {
+  const queryClient = useQueryClient();
+  const savedText = saved ? pretty(saved.value) : "";
+  const [value, setValue] = useState(savedText);
+  const save = useMutation({
+    mutationFn: async ({ change, text }: { change: AnswerChange; text: string }) => {
+      if (change === "create") return createAnswer(item.id, question.key, text, question.highlights?.[0]?.selector ?? null);
+      if (change === "update" && saved) return updateAnnotation(saved.id, text);
+      if (change === "delete" && saved) return deleteAnnotation(saved.id);
+    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["review-annotations", item.session_id] }),
+      queryClient.invalidateQueries({ queryKey: ["investigation-summary-annotations", item.investigation_id] }),
+    ]),
+  });
+  function commit() {
+    const change = answerChange(saved ? savedText : null, value);
+    if (change !== "none") save.mutate({ change, text: value.trim() });
+  }
+  const commitRef = useRef(commit);
+  useEffect(() => { commitRef.current = commit; });
+  useEffect(() => () => commitRef.current(), []);
+  function leaveOnKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.key === "Enter" && (e.metaKey || e.ctrlKey)) || e.key === "Escape") {
+      e.preventDefault();
+      e.currentTarget.blur();
+    }
+  }
+  return (
+    <label className="review-field">
+      <span>{question.question}</span>
+      <textarea className="ev-input textarea" rows={3} placeholder="Your answer" disabled={save.isPending}
+        value={value} onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={leaveOnKey} />
+      <span className={save.isError ? "review-note-error" : "muted review-note-meta"} role="status">
+        {save.isPending ? "Saving…" : save.isError ? `Not saved: ${save.error.message}` : save.isSuccess ? "Saved" : ""}
+      </span>
+    </label>
   );
 }
 

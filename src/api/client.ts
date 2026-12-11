@@ -365,6 +365,37 @@ export async function listReviewAnnotations(sessionId: string) {
   return page.items;
 }
 
+// Saves a manual note on a session, or on one of its steps. A manual note
+// belongs to the session, not to an investigation.
+export async function createNote(sessionId: string, value: string, nodeId: string | null) {
+  return unwrap(api.POST("/api/v1/annotations", {
+    body: { session_id: sessionId, value, selector: nodeId ? { node_id: nodeId } : null },
+  }), "the note");
+}
+
+// An answer to one question of an investigation session. It is deleted with
+// its investigation.
+export async function createAnswer(investigationSessionId: string, questionKey: string, value: string, selector: AnnotationSelector | null) {
+  return unwrap(api.POST("/api/v1/annotations", {
+    body: { investigation_session_id: investigationSessionId, question_key: questionKey, value, selector },
+  }), "the answer");
+}
+
+export type AnnotationSelector = components["schemas"]["AnnotationSelector"];
+export type Annotation = components["schemas"]["AnnotationResponse"];
+
+export async function updateAnnotation(annotationId: string, value: string) {
+  return unwrap(api.PATCH("/api/v1/annotations/{annotation_id}", {
+    params: { path: { annotation_id: annotationId } }, body: { value },
+  }), "the answer");
+}
+
+export async function deleteAnnotation(annotationId: string) {
+  const { error, response } = await api.DELETE("/api/v1/annotations/{annotation_id}", { params: { path: { annotation_id: annotationId } } });
+  if (response.status === 401) throw new UnauthorizedError("Not signed in.");
+  if (!response.ok) throw new Error(errorDetail(error) ?? `Could not delete the answer (${response.status}).`);
+}
+
 // ---- Session detail -------------------------------------------------------
 
 export type SessionDetail = components["schemas"]["SessionDetailResponse"];
