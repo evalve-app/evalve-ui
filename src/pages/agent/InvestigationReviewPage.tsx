@@ -413,12 +413,19 @@ function AnswerField({ item, question, saved }: { item: InvestigationReviewSessi
       queryClient.invalidateQueries({ queryKey: ["investigation-summary-annotations", item.investigation_id] }),
     ]),
   });
+  // The text being saved now. Blur and leaving the session both commit, so a
+  // second commit of the same text waits for the first instead of saving twice.
+  const saving = useRef<string | null>(null);
   function commit() {
-    if (edit === null) return;
+    if (edit === null || saving.current === edit) return;
     const change = answerChange(saved ? savedText : null, edit);
-    // Runs after the saved answers reload, so the field then shows the saved text.
-    if (change === "none") setEdit(null);
-    else save.mutate({ change, text: edit.trim() }, { onSuccess: () => setEdit(null) });
+    if (change === "none") return setEdit(null);
+    saving.current = edit;
+    save.mutate({ change, text: edit.trim() }, {
+      // Runs after the saved answers reload, so the field then shows the saved text.
+      onSuccess: () => setEdit(null),
+      onSettled: () => { saving.current = null; },
+    });
   }
   const commitRef = useRef(commit);
   useEffect(() => { commitRef.current = commit; });
