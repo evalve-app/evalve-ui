@@ -13,7 +13,7 @@ const result = (over: Partial<Result> = {}): Result => ({
   run_id: "run", run_status: "completed", outcome: "complete", passed: 2, failed: 1, unscored: 0, missing_session_ids: [], recorded_cost_usd: "0.4", cost_usd: "0.4", kitaru_cost_usd: "0.4", repriced_cost_usd: "0.4", judge_recorded_usd: "0", judge_estimate_usd: "0", cost_incomplete: false, run_error: null, sessions: [],
   ...over,
 });
-const run = (number: number, r: Result | null = result()): Run => ({ number, run_id: r ? `run-${number}` : null, result: r, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z" });
+const run = (number: number, r: Result | null = result()): Run => ({ number, run_id: r ? `run-${number}` : null, result: r, provisional: null, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z" });
 const complete = (count: number, from = 1) => Array.from({ length: count }, (_, i) => run(from + i));
 const session = (id: string, over: Partial<Session> = {}): Session => ({
   session_id: id, counts: true, group: "consistent_pass", pass_k: "1.0000", passes: N, runs: N, cost_usd: "0.3", cost_runs: N, control_cost_usd: "0.3", control_cost_runs: N,
@@ -241,7 +241,13 @@ describe("the visible session color legend", () => {
       { state: "fail", label: "Fail" },
       { state: "not-counted", label: "Not counted" },
       { state: "unscored", label: "No score" },
+      { state: "pending", label: "Pending" },
     ]);
+  });
+
+  it('has "Pending" as its last entry, also for a Loop that is not running', () => {
+    const last = (status: LoopDetail["status"]) => section(loop([experiment(0)], { status })).squareLegend.at(-1);
+    expect([last("running"), last("completed")]).toEqual([{ state: "pending", label: "Pending" }, { state: "pending", label: "Pending" }]);
   });
 });
 
@@ -268,7 +274,7 @@ describe("the Run rows of an Experiment", () => {
     expect(details).toEqual(["1 session has no score", "2 sessions have no score", null]);
   });
 
-  it("shows a Run with no result yet as Running", () => {
+  it("shows a Run with no result of a Loop that is not running as Running", () => {
     expect(runsOf([run(1, null)])[0]).toMatchObject({ runId: null, text: "Running", detail: null });
   });
 
@@ -506,9 +512,158 @@ describe("the evaluator squares of a Run", () => {
     expect(columns(sessions)[0].squares[0].label).toBe("refund-1 · policy: No score");
   });
 
-  it("has columns with no squares for a Run with no result yet", () => {
-    const l = twoEvaluators(loop([experiment(1, { runs: [run(1, null)] })]));
-    expect(section(l).rows[0].runs[0].evaluators.map((c) => [c.name, c.squares])).toEqual([["policy", []], ["tone", []]]);
+  // A Loop can end while a Run is open. That Run is never collected, so its squares would stay pending for good.
+  it("has columns with no squares for a Run with no result of a Loop that is not running", () => {
+    const l = twoEvaluators(loop([experiment(1, { sessions: [session("s1"), session("s2")], runs: [run(1, null)] })], { status: "cancelled" }));
+    const r = section(l).rows[0].runs[0];
+    expect([r.text, r.evaluators.map((c) => [c.name, c.squares])]).toEqual(["Running", [["policy", []], ["tone", []]]]);
+  });
+
+  // The backend sends null there. The page does not rely on that.
+  it("shows no Provisional results for a Run with no result of a Loop that is not running", () => {
+    const provisional = [{ session_id: "s1", result: "pass" as const, evaluations: { "policy@1": evaluation(true), "tone@2": evaluation(true) } }];
+    const l = twoEvaluators(loop([experiment(1, { sessions: [session("s1"), session("s2")], runs: [{ ...run(1, null), provisional }] })], { status: "cancelled" }));
+    const r = section(l).rows[0].runs[0];
+    expect([r.text, r.evaluators.map((c) => [c.name, c.squares])]).toEqual(["Running", [["policy", []], ["tone", []]]]);
+  });
+
+  // The open Run (see "Open Run" in GLOSSARY.md). The cohort order of the
+  // Experiment differs from the case order s1, s2, s3.
+  describe("the open Run of a running Loop", () => {
+    type Provisional = NonNullable<Run["provisional"]>;
+    const cohort = [session("s2"), session("s3"), session("s1")];
+    const passes = { "policy@1": evaluation(true), "tone@2": evaluation(true) };
+    const openLoop = (r: Run, over: Partial<LoopDetail> = {}, sessions = cohort) =>
+      twoEvaluators(loop([experiment(1, { state: "running", mean: null, sessions, runs: [r] })], { status: "running", outcome: null, ...over }));
+    const openRun = (provisional: Provisional | null): Run => ({ ...run(1, null), provisional });
+    const shown = (l: LoopDetail) => {
+      const r = section(l).rows[0].runs[0];
+      return { text: r.text, squares: r.evaluators.map((c) => [c.name, c.squares.map((sq) => [sq.sessionId, sq.state])]) };
+    };
+
+    // `provisional` is null before the first read of the open Run. A backend
+    // before Provisional results sends no `provisional` field.
+    it("shows each session as pending when the backend gives no Provisional results", () => {
+      const older = openRun(null) as Partial<Run>;
+      delete older.provisional;
+      const pending = {
+        text: "Running",
+        squares: [
+          ["policy", [["s1", "pending"], ["s2", "pending"], ["s3", "pending"]]],
+          ["tone", [["s1", "pending"], ["s2", "pending"], ["s3", "pending"]]],
+        ],
+      };
+      expect(shown(openLoop(openRun(null)))).toEqual(pending);
+      expect(shown(openLoop(older as Run))).toEqual(pending);
+    });
+
+    it("counts no scored session when the Provisional results are empty", () => {
+      expect(shown(openLoop(openRun([])))).toEqual({
+        text: "Running, 0 of 3 sessions scored",
+        squares: [
+          ["policy", [["s1", "pending"], ["s2", "pending"], ["s3", "pending"]]],
+          ["tone", [["s1", "pending"], ["s2", "pending"], ["s3", "pending"]]],
+        ],
+      });
+    });
+
+    it("fills the square of each session that has a Provisional result, and leaves the others pending", () => {
+      const provisional: Provisional = [
+        { session_id: "s3", result: "not_counted", evaluations: { "policy@1": evaluation(true, { counts: false }), "tone@2": evaluation(null, { n_a: true, counts: false }) } },
+        { session_id: "s1", result: "fail", evaluations: { "policy@1": evaluation(true), "tone@2": evaluation(false) } },
+      ];
+      expect(shown(openLoop(openRun(provisional)))).toEqual({
+        text: "Running, 2 of 3 sessions scored",
+        squares: [
+          ["policy", [["s1", "pass"], ["s2", "pending"], ["s3", "not-counted"]]],
+          ["tone", [["s1", "fail"], ["s2", "pending"], ["s3", "not-counted"]]],
+        ],
+      });
+    });
+
+    it("has no pending square when each session has a Provisional result", () => {
+      const provisional: Provisional = [
+        { session_id: "s2", result: "pass", evaluations: passes },
+        { session_id: "s3", result: "fail", evaluations: { "policy@1": evaluation(false), "tone@2": evaluation(null, { n_a: true }) } },
+        { session_id: "s1", result: "pass", evaluations: passes },
+      ];
+      expect(shown(openLoop(openRun(provisional)))).toEqual({
+        text: "Running, 3 of 3 sessions scored",
+        squares: [
+          ["policy", [["s1", "pass"], ["s2", "pass"], ["s3", "fail"]]],
+          ["tone", [["s1", "pass"], ["s2", "pass"], ["s3", "fail"]]],
+        ],
+      });
+    });
+
+    // The backend leaves a session with no score out of the Provisional results. The page shows one that it gets.
+    it("hatches the square of a Provisional result with no score, and counts it", () => {
+      const provisional: Provisional = [{ session_id: "s2", result: "unscored", evaluations: {} }];
+      expect(shown(openLoop(openRun(provisional)))).toEqual({
+        text: "Running, 1 of 3 sessions scored",
+        squares: [
+          ["policy", [["s1", "pending"], ["s2", "unscored"], ["s3", "pending"]]],
+          ["tone", [["s1", "pending"], ["s2", "unscored"], ["s3", "pending"]]],
+        ],
+      });
+    });
+
+    it("writes one session in the singular", () => {
+      expect(shown(openLoop(openRun([]), {}, [session("s1")])).text).toBe("Running, 0 of 1 session scored");
+    });
+
+    // The backend saves the row of a Run before it sends the Run to Kitaru (ADR 0014 of `evalve-deploy`, point 2).
+    it("shows the same squares before and after the Run gets its Kitaru run", () => {
+      const started = { ...openRun([]), run_id: "run-1" };
+      expect(shown(openLoop(started))).toEqual(shown(openLoop(openRun([]))));
+    });
+
+    // No square moves when the backend collects the Run.
+    it("puts the squares in case order, in the order of the squares of the collected Run", () => {
+      const ids = ["s2", "s3", "s1"];
+      const order = (r: Run) => section(openLoop(r)).rows[0].runs[0].evaluators.map((c) => c.squares.map((sq) => sq.sessionId));
+      const open = order(openRun(ids.map((id) => ({ session_id: id, result: "pass", evaluations: passes }))));
+      const collected = order(run(1, result({ sessions: ids.map((id) => runSession(id, passes)) })));
+      expect(open).toEqual([["s1", "s2", "s3"], ["s1", "s2", "s3"]]);
+      expect(collected).toEqual(open);
+    });
+
+    it("names a pending square by its case and its evaluator, and gives no square of the open Run a link", () => {
+      const provisional: Provisional = [{ session_id: "s1", result: "pass", evaluations: passes }];
+      const squares = section(openLoop(openRun(provisional))).rows[0].runs[0].evaluators[0].squares;
+      expect(squares.map((sq) => [sq.label, sq.resultSessionId])).toEqual([
+        ["refund-1 · policy: Pass", null],
+        ["refund-2 · policy: Pending", null],
+        ["refund-3 · policy: Pending", null],
+      ]);
+    });
+
+    // The text counts each entry: the page does not filter the Provisional results.
+    it("gives no square to a Provisional result whose session is not in the Experiment", () => {
+      const provisional: Provisional = [{ session_id: "s9", result: "pass", evaluations: passes }];
+      expect(shown(openLoop(openRun(provisional), {}, [session("s1")]))).toEqual({
+        text: "Running, 1 of 1 session scored",
+        squares: [["policy", [["s1", "pending"]]], ["tone", [["s1", "pending"]]]],
+      });
+    });
+
+    it("has no squares in the column of an evaluator removed after the Control Experiment", () => {
+      const control = experiment(0, { removed_evaluators: [{ evaluator: "tone@2", reason: "It applies to no session." }] });
+      const l = loop([control, experiment(1, { state: "running", mean: null, sessions: cohort, runs: [openRun([])] })], { status: "running", outcome: null });
+      expect(section(l).rows[1].runs[0].evaluators.map((c) => [c.name, c.removed, c.squares.map((sq) => sq.state)])).toEqual([
+        ["policy", null, ["pending", "pending", "pending"]],
+        ["tone", "Removed after the Control Experiment", []],
+      ]);
+    });
+
+    // The Experiment has three sessions, and the result of the Run has two.
+    it("takes the squares of a collected Run from its result, as for a Loop that is not running", () => {
+      const sessions = [runSession("s2", { "policy@1": evaluation(false), "tone@2": evaluation(true) }, { result: "fail" }), runSession("s1", passes)];
+      const collected = run(1, result({ sessions }));
+      const expected = { text: "2 of 3 sessions passed", squares: [["policy", [["s1", "pass"], ["s2", "fail"]]], ["tone", [["s1", "pass"], ["s2", "pass"]]]] };
+      expect(shown(openLoop(collected))).toEqual(expected);
+      expect(shown(openLoop(collected, { status: "completed", outcome: "max_experiments" }))).toEqual(expected);
+    });
   });
 
   // The removed evaluator leaves the Loop settings when the Loop goes on to a change.
@@ -529,7 +684,7 @@ describe("the evaluator squares of a Run", () => {
       baseline_session_id: baseline, result_session_id: resultSession, case: baseline, cost_usd: "0.1", counts: true, error: null, evaluations: {}, passed: true, replay_id: `replay-${baseline}`, replay_status: "completed", reply: null, result_status: "completed",
     });
     const detail = (experimentNumber: number, number: number, evidence: Evidence[] | null): RunDetail => ({
-      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_count: 0, failed_cases: [], result: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
+      loop_id: "loop-657", experiment_number: experimentNumber, number, evidence, failed_count: 0, failed_cases: [], result: null, provisional: null, run_id: `run-${number}`, agent_version_id: "av", cohort_version_id: "cv", collected_at: null, estimated_cost_usd: "0.4", submit_started_at: "2026-12-03T10:00:00Z",
     });
     const sessions = [runSession("s1", { "policy@1": evaluation(true) }), runSession("s2", { "policy@1": evaluation(false) }, { result: "fail" })];
     const l = loop([experiment(0, { runs: [run(1, result({ sessions }))] }), experiment(1, { runs: [run(1, result({ sessions })), run(2, result({ sessions }))] })]);

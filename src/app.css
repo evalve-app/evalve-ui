@@ -528,6 +528,8 @@ a.rs-square:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
 .rs-run .rs-square.not-counted { background: var(--tint-foreground-20); }
 /* A session that the Run could not score. */
 .rs-square.unscored { background: repeating-linear-gradient(135deg, var(--text-muted-foreground) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 0 1px var(--text-muted-foreground); }
+/* A session of the open Run with no Provisional result yet: empty, with an outline that has 3:1 contrast on the grey row of a Run. */
+.rs-square.pending { background: transparent; box-shadow: inset 0 0 0 1px var(--text-muted-foreground); }
 /* The detail of an Experiment of a backend Loop (ExperimentDetailPanel.tsx), in a row below the Experiment. */
 .rs-toggles { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--spacing-1); }
 .rs-detail { display: flex; flex-direction: column; gap: var(--spacing-4); max-width: 960px; }

@@ -62,6 +62,10 @@ _Avoid_: attempt, green Run, red Run (for a backend Loop)
 The condition of a Run that cannot be scored, because an evaluation is missing after an error. A Run of a Skill Loop is also incomplete when it did not finish.
 _Avoid_: failed Run, red Run
 
+**Open Run**:
+The Run of a running Loop that has no result. A Loop has at most one.
+_Avoid_: Run in flight, current Run, active Run
+
 **Verdict**:
 The pass or fail that an evaluation gives.
 _Avoid_: score, result (for the pass or fail)
@@ -73,6 +77,10 @@ _Avoid_: empty verdict, skipped
 **Applies (an evaluator to a session)**:
 An evaluator applies to a session when it gave a verdict for that session in every Run of the Control Experiment. Only a verdict of an evaluator that applies counts; a result that does not count is shown in grey.
 _Avoid_: removed session, excluded session
+
+**Provisional result**:
+The result of one session in a Run that is not collected. It can change, and it decides nothing.
+_Avoid_: partial result, streamed result
 
 **Consistent pass**:
 A session that passed in every Run of an Experiment.
