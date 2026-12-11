@@ -391,7 +391,10 @@ function ReviewSession({ item, draft, onEdit, onVerdict, verdictStatus, position
 function AnswerField({ item, question, saved }: { item: InvestigationReviewSession; question: InvestigationReviewSession["questions"][number]; saved?: Annotation }) {
   const queryClient = useQueryClient();
   const savedText = saved ? pretty(saved.value) : "";
-  const [value, setValue] = useState(savedText);
+  // The reviewer's own text, null until they type. An untouched field shows the
+  // latest saved answer, so a newer answer from another tab is never written over.
+  const [edit, setEdit] = useState<string | null>(null);
+  const value = edit ?? savedText;
   const save = useMutation({
     mutationFn: async ({ change, text }: { change: AnswerChange; text: string }) => {
       if (change === "create") return createAnswer(item.id, question.key, text, question.highlights?.[0]?.selector ?? null);
@@ -404,8 +407,11 @@ function AnswerField({ item, question, saved }: { item: InvestigationReviewSessi
     ]),
   });
   function commit() {
-    const change = answerChange(saved ? savedText : null, value);
-    if (change !== "none") save.mutate({ change, text: value.trim() });
+    if (edit === null) return;
+    const change = answerChange(saved ? savedText : null, edit);
+    // Runs after the saved answers reload, so the field then shows the saved text.
+    if (change === "none") setEdit(null);
+    else save.mutate({ change, text: edit.trim() }, { onSuccess: () => setEdit(null) });
   }
   const commitRef = useRef(commit);
   useEffect(() => { commitRef.current = commit; });
@@ -420,7 +426,7 @@ function AnswerField({ item, question, saved }: { item: InvestigationReviewSessi
     <label className="review-field">
       <span>{question.question}</span>
       <textarea className="ev-input textarea" rows={3} placeholder="Your answer" disabled={save.isPending}
-        value={value} onChange={(e) => setValue(e.target.value)} onBlur={commit} onKeyDown={leaveOnKey} />
+        value={value} onChange={(e) => setEdit(e.target.value)} onBlur={commit} onKeyDown={leaveOnKey} />
       <span className={save.isError ? "review-note-error" : "muted review-note-meta"} role="status">
         {save.isPending ? "Saving…" : save.isError ? `Not saved: ${save.error.message}` : save.isSuccess ? "Saved" : ""}
       </span>
