@@ -17,6 +17,11 @@ type Experiment = LoopDetail["experiments"][number];
 type Session = Experiment["sessions"][number];
 type Run = Experiment["runs"][number];
 type RunSession = NonNullable<Run["result"]>["sessions"][number];
+// The result of one session in a Run, as a square reads it: from the result of
+// a collected Run, or a Provisional result of the open Run.
+type SessionResult = Pick<RunSession, "session_id" | "result" | "evaluations">;
+// A session that gets a square in a Run. `result` is null while it is pending.
+type SquareSession = { id: string; result: SessionResult | null };
 
 export type ExperimentsInput = {
   loop: LoopDetail;
@@ -34,11 +39,13 @@ export type SessionSquareState = "pass" | "inconsistent" | "fail" | "not-counted
 // One session of the cohort in one Experiment. `label` names the case and its group.
 export type SessionSquare = { sessionId: string; state: SessionSquareState; label: string };
 
-// What the square of one session and one evaluator in a Run shows.
-export type RunSquareState = "pass" | "fail" | "not-counted" | "unscored";
+// What the square of one session and one evaluator in a Run shows. "pending"
+// (an empty outline): the open Run has no Provisional result for the session yet.
+export type RunSquareState = "pass" | "fail" | "not-counted" | "unscored" | "pending";
 
 // One session of the cohort in one Run, for one evaluator. `resultSessionId` is
-// the session of its replay, for the link; null until the evidence of the Run loads.
+// the session of its replay, for the link; null until the evidence of the Run
+// loads, and for each square of the open Run, which has no evidence.
 export type RunSquare = { sessionId: string; state: RunSquareState; label: string; resultSessionId: string | null };
 
 // The column of one gating evaluator in a Run row.
@@ -54,7 +61,9 @@ export type RunRow = {
   number: number;
   name: string; // "Run #1"
   runId: string | null; // the Kitaru run; null until the Run starts
-  text: string; // "17 of 20 sessions passed", "Incomplete", or "Running" while the Run has no result
+  // "17 of 20 sessions passed", "Incomplete", or while the Run has no result:
+  // "Running", or "Running, 4 of 20 sessions scored" with Provisional results.
+  text: string;
   detail: string | null; // why a Run is incomplete
   confirmation: boolean; // Runs n+1 to 2n: after the first n complete Runs
   evaluators: EvaluatorColumn[]; // one for each gating evaluator
@@ -197,17 +206,20 @@ const sessionId = (s: { session_id: string }) => s.session_id;
 
 const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
-// The square of one session and one evaluator in a Run. A session that the Run
-// could not score is hatched in each column, as it made the Run incomplete.
-// Else only an evaluation that counts colours it, and then only a pass is
-// green: an N/A of an evaluator that applies counts as a fail (see "Applies" in GLOSSARY.md).
-function runSquare(s: RunSession, column: { ref: string; name: string }, links: Map<string, string | null>, ctx: Context): RunSquare {
-  const [state, text] = runSquareState(s, s.evaluations[column.ref]);
-  return { sessionId: s.session_id, state, label: `${ctx.caseName(s.session_id)} · ${column.name}: ${text}`, resultSessionId: links.get(s.session_id) ?? null };
+// The square of one session and one evaluator in a Run. A session of the open
+// Run with no Provisional result yet is pending. A session that the Run could
+// not score is hatched in each column, as it made the Run incomplete. Else only
+// an evaluation that counts colours it, and then only a pass is green: an N/A
+// of an evaluator that applies counts as a fail (see "Applies" in GLOSSARY.md).
+function runSquare(s: SquareSession, column: { ref: string; name: string }, links: Map<string, string | null>, ctx: Context): RunSquare {
+  const [state, text] = runSquareState(s.result, column.ref);
+  return { sessionId: s.id, state, label: `${ctx.caseName(s.id)} · ${column.name}: ${text}`, resultSessionId: links.get(s.id) ?? null };
 }
 
-function runSquareState(s: RunSession, evaluation: RunSession["evaluations"][string] | undefined): [RunSquareState, string] {
+function runSquareState(s: SessionResult | null, ref: string): [RunSquareState, string] {
+  if (!s) return ["pending", "Pending"];
   if (s.result === "unscored") return ["unscored", "No score"];
+  const evaluation: SessionResult["evaluations"][string] | undefined = s.evaluations[ref];
   if (!evaluation?.counts) return ["not-counted", "Not counted"];
   if (evaluation.passed === true) return ["pass", "Pass"];
   return ["fail", evaluation.n_a ? "N/A, which counts as a fail" : "Fail"];
@@ -221,12 +233,24 @@ const SQUARE_LEGEND: ExperimentsView["squareLegend"] = [
   { state: "fail", label: "Fail" },
   { state: "not-counted", label: "Not counted" },
   { state: "unscored", label: "No score" },
+  { state: "pending", label: "Pending" },
 ];
+
+// The sessions that get a square in one Run of Experiment `e`, in case order.
+// A Run with a result: the sessions of its result. The open Run: each session
+// of the Experiment, with its Provisional result when it has one. A Run with
+// no result of a Loop that is not running is never collected, so it gets no squares.
+function squareSessions(e: Experiment, r: Run, ctx: Context): SquareSession[] {
+  if (r.result) return inCaseOrder(r.result.sessions, ctx, sessionId).map((s) => ({ id: s.session_id, result: s }));
+  if (ctx.loop.status !== "running") return [];
+  const provisional = new Map((r.provisional ?? []).map((p) => [p.session_id, p]));
+  return inCaseOrder(e.sessions, ctx, sessionId).map((s) => ({ id: s.session_id, result: provisional.get(s.session_id) ?? null }));
+}
 
 // The column of each gating evaluator in one Run of Experiment `e`. An
 // evaluator removed after the Control Experiment did not run in a later Experiment.
 function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[] {
-  const sessions = inCaseOrder(r.result?.sessions ?? [], ctx, sessionId);
+  const sessions = squareSessions(e, r, ctx);
   const links = ctx.resultSessions(e.number, r.number);
   return ctx.evaluators.map((ref) => {
     const column = { ref, name: ref.split("@")[0] };
@@ -235,11 +259,18 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
   });
 }
 
+// The text of a Run with no result. With Provisional results, it counts each
+// session that has one, also a session that does not count.
+function runningText(e: Experiment, r: Run): string {
+  const provisional = r.provisional ?? null; // an older backend sends no field
+  return provisional ? `Running, ${provisional.length} of ${sessionCount(e.sessions.length)} scored` : "Running";
+}
+
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
 function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
   const common = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
   const res = r.result;
-  if (!res) return { ...common, text: "Running", detail: null };
+  if (!res) return { ...common, text: runningText(e, r), detail: null };
   if (res.outcome === "complete") return { ...common, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
   const detail = res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null);
   return { ...common, text: "Incomplete", detail };
