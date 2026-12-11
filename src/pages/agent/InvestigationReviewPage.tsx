@@ -39,10 +39,11 @@ function Review({ agentId, investigationId, stage }: { agentId: string; investig
     mutationFn: async ({ row, verdict }: { row: InvestigationReviewSession; verdict: InvestigationVerdict }) => {
       await setSessionVerdict(investigationId, row.session_id, verdict);
       const current = investigation.data?.status;
-      // Count only verdicts the server has: this one, just saved, and the saved
-      // verdict of each other session. Unsaved drafts do not count.
-      const reviewed = sessions.filter((s) => (s.id === row.id ? verdict : s.verdict)).length;
-      const status = current ? nextInvestigationStatus(current, sessions.length, reviewed) : null;
+      // Count from the server, not this page: another reviewer may have saved a
+      // verdict since it loaded. Unsaved drafts do not count.
+      const latest = await listInvestigationSessions(investigationId);
+      const reviewed = latest.filter((s) => s.verdict).length;
+      const status = current ? nextInvestigationStatus(current, latest.length, reviewed) : null;
       if (status) await setInvestigationStatus(investigationId, status);
     },
     // A failed save shows the saved verdict again, not the one that was not saved.
