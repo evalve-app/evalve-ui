@@ -236,13 +236,17 @@ const SQUARE_LEGEND: ExperimentsView["squareLegend"] = [
   { state: "pending", label: "Pending" },
 ];
 
+// The open Run: the Run of a running Loop that has no result (see "Open Run" in
+// GLOSSARY.md). A Run with no result of a Loop that is not running is never collected.
+const isOpenRun = (r: Run, ctx: Pick<Context, "loop">) => !r.result && ctx.loop.status === "running";
+
 // The sessions that get a square in one Run of Experiment `e`, in case order.
 // A Run with a result: the sessions of its result. The open Run: each session
-// of the Experiment, with its Provisional result when it has one. A Run with
-// no result of a Loop that is not running is never collected, so it gets no squares.
+// of the Experiment, with its Provisional result when it has one. Each other
+// Run with no result gets no squares.
 function squareSessions(e: Experiment, r: Run, ctx: Context): SquareSession[] {
   if (r.result) return inCaseOrder(r.result.sessions, ctx, sessionId).map((s) => ({ id: s.session_id, result: s }));
-  if (ctx.loop.status !== "running") return [];
+  if (!isOpenRun(r, ctx)) return [];
   const provisional = new Map((r.provisional ?? []).map((p) => [p.session_id, p]));
   return inCaseOrder(e.sessions, ctx, sessionId).map((s) => ({ id: s.session_id, result: provisional.get(s.session_id) ?? null }));
 }
@@ -259,10 +263,10 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
   });
 }
 
-// The text of a Run with no result. With Provisional results, it counts each
-// session that has one, also a session that does not count.
-function runningText(e: Experiment, r: Run): string {
-  const provisional = r.provisional ?? null; // an older backend sends no field
+// The text of a Run with no result. For the open Run with Provisional results,
+// it counts each session that has one, also a session that does not count.
+function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string {
+  const provisional = isOpenRun(r, ctx) ? (r.provisional ?? null) : null; // an older backend sends no field
   return provisional ? `Running, ${provisional.length} of ${sessionCount(e.sessions.length)} scored` : "Running";
 }
 
@@ -270,7 +274,7 @@ function runningText(e: Experiment, r: Run): string {
 function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
   const common = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
   const res = r.result;
-  if (!res) return { ...common, text: runningText(e, r), detail: null };
+  if (!res) return { ...common, text: runningText(e, r, ctx), detail: null };
   if (res.outcome === "complete") return { ...common, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
   const detail = res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null);
   return { ...common, text: "Incomplete", detail };

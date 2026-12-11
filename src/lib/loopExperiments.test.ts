@@ -519,6 +519,14 @@ describe("the evaluator squares of a Run", () => {
     expect([r.text, r.evaluators.map((c) => [c.name, c.squares])]).toEqual(["Running", [["policy", []], ["tone", []]]]);
   });
 
+  // The backend sends null there. The page does not rely on that.
+  it("shows no Provisional results for a Run with no result of a Loop that is not running", () => {
+    const provisional = [{ session_id: "s1", result: "pass" as const, evaluations: { "policy@1": evaluation(true), "tone@2": evaluation(true) } }];
+    const l = twoEvaluators(loop([experiment(1, { sessions: [session("s1"), session("s2")], runs: [{ ...run(1, null), provisional }] })], { status: "cancelled" }));
+    const r = section(l).rows[0].runs[0];
+    expect([r.text, r.evaluators.map((c) => [c.name, c.squares])]).toEqual(["Running", [["policy", []], ["tone", []]]]);
+  });
+
   // The open Run (see "Open Run" in GLOSSARY.md). The cohort order of the
   // Experiment differs from the case order s1, s2, s3.
   describe("the open Run of a running Loop", () => {
