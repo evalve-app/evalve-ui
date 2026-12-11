@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in with your Kitaru account. The dev server forwards `/api` to the team Kitaru server (`https://34-196-198-190.sslip.io`). To point at another server, copy `.env.example` to `.env`.
+Open http://localhost:5173 and sign in with your Kitaru account. The dev server forwards `/api` to the Kitaru server in `KITARU_URL`: copy `.env.example` to `.env.local` and set it first.
 
 Useful checks: `npm test` (Vitest unit tests, and Testing Library tests for design-system components), `npm run typecheck` and `npm run build`.
 
@@ -27,7 +27,7 @@ Useful checks: `npm test` (Vitest unit tests, and Testing Library tests for desi
 
 Alyssa owns it. All you need is `npm run dev`.
 
-A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it only updates when Alyssa redeploys, so it is usually behind the code. Check your work on localhost, not there. Leave `scripts/deploy-dashboard.sh` and `scripts/remote-install.sh` alone.
+`evalve up` installs a deployed copy at `https://dashboard.<hostname>`, from the evalve-ui release pinned in evalve-deploy (ADR 0007). It changes only when a new release is tagged and pinned, so it is usually behind the code. Check your work on localhost, not there. Leave `scripts/deploy-dashboard.sh` and `scripts/remote-install.sh` alone.
 
 ## What's built
 
@@ -38,7 +38,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 | Agents | `/agents` | Card grid and search. "New agent" gives a handoff prompt for a coding agent; it does not create anything |
 | Sessions | `/agents/:id/sessions` | Server search, version filter, evaluator columns, load more. "New cohort" gives a handoff prompt; it does not create anything |
 | Session detail | `/sessions/:id` | Steps on the left, detail on the right. A replay links back to its recorded session, experiment and loop |
-| Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. A row opens nothing. "New investigation" gives a handoff prompt; it does not create anything |
+| Investigations | `/agents/:id/investigations` | Read-only list: status, how many sessions have a verdict, last change. "New investigation" gives a handoff prompt; it does not create anything. A row opens the investigation at `/agents/:id/investigations/:investigationId`: the landing page, then `/review` (one session at a time, starting at session 1, with its steps, questions, saved answers and notes) and `/summary` (verdict counts and a "resume investigation" handoff prompt). Answers, notes and verdicts are saved to Kitaru: an answer saves when its box loses focus, a note from the "Annotate" button on a step or from the Notes tab, and a verdict when it is picked. Next waits for a verdict; Skip does not. A verdict moves the investigation to in progress, and to completed when every session has one. Your own notes can be edited or deleted. An unknown or deleted id shows "Investigation not found", and an unknown stage goes to the landing page |
 | Cohorts | `/agents/:id/cohorts` | Read-only list: newest version, session count, last change. A row opens the cohort page at `/cohorts/:cohortId?version=N`, which lists the sessions in one cohort version. "New cohort" gives a handoff prompt; it does not create anything |
 | Experiments | `/agents/:id/experiments` | List, plus run results at `/experiments/:experimentId`. For the names of backend Loops in the labels, the list calls `GET /evalve/v1/loops` |
 | Loop | `/agents/:id/loop` | List, New Loop form (compatible model IDs for the selected agent version, Rigor, a Target relative to the Control Experiment, optional overrides, Experiment limit, workload preview and draft PR opt-in), the Loop page (setup, Experiments, Final results and linked Experiment evidence, the Run selected for the next Experiment and Judge spend; a Skill Loop has Results, Final results and Agent diff), compare Experiments. On the page of a running backend Loop, the Loop owner gets "Cancel Loop", which asks one time. Not tested yet with a real cancel. The header of a running Loop on Fargate shows the message of the backend while its Loop task starts or did not start, and "N of M Replays claimed" for the open Run (from the Kitaru jobs of the Run). See below |
@@ -51,7 +51,7 @@ A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it on
 
 **CLI login page:** `/devices/verify` is built. Alyssa needs it before the app can replace the Kitaru UI, so tell her. It is not tested yet with a real `kitaru login`.
 
-The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, and "Create key" and "Revoke" on the Settings page.
+The app is almost read-only. The only calls that change anything are sign in, sign out, "Approve device" on the CLI login page, "Run again" on an experiment, "Cancel Loop" on the Loop page, saving answers, notes and verdicts, and editing or deleting a note on the investigation review page, and "Create key" and "Revoke" on the Settings page.
 
 ### New Loop form (sc-684, sc-710, sc-714)
 

@@ -330,6 +330,87 @@ export async function listInvestigations(agentId: string) {
   return page.items;
 }
 
+export type InvestigationReviewSession = components["schemas"]["InvestigationSessionResponse"];
+
+// null when no investigation has this id.
+export async function getInvestigation(investigationId: string) {
+  const { data, error, response } = await api.GET("/api/v1/investigations/{investigation_id}", {
+    params: { path: { investigation_id: investigationId } },
+  });
+  if (response.status === 401) throw new UnauthorizedError("Not signed in.");
+  // 422 is an id that is not a valid id, which no investigation can have.
+  if (response.status === 404 || response.status === 422) return null;
+  if (!data) throw new Error(errorDetail(error) ?? `Could not load the investigation (${response.status}).`);
+  return data;
+}
+
+export async function listInvestigationSessions(investigationId: string) {
+  const sessions: InvestigationReviewSession[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await unwrap(api.GET("/api/v1/investigations/{investigation_id}/sessions", {
+      params: { path: { investigation_id: investigationId }, query: { size: 100, cursor } },
+    }), "the investigation worklist");
+    sessions.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return sessions.sort((a, b) => a.position - b.position);
+}
+
+export async function listReviewAnnotations(sessionId: string) {
+  const filter: Filter = { field: "session_id", op: "eq", value: sessionId };
+  const page = await unwrap(api.GET("/api/v1/annotations", {
+    params: { query: { filter: filter as never, size: 100 } },
+  }), "the saved answers and notes");
+  return page.items;
+}
+
+// Saves a manual note on a session, or on one of its steps. A manual note
+// belongs to the session, not to an investigation.
+export async function createNote(sessionId: string, value: string, nodeId: string | null) {
+  return unwrap(api.POST("/api/v1/annotations", {
+    body: { session_id: sessionId, value, selector: nodeId ? { node_id: nodeId } : null },
+  }), "the note");
+}
+
+// An answer to one question of an investigation session. It is deleted with
+// its investigation.
+export async function createAnswer(investigationSessionId: string, questionKey: string, value: string, selector: AnnotationSelector | null) {
+  return unwrap(api.POST("/api/v1/annotations", {
+    body: { investigation_session_id: investigationSessionId, question_key: questionKey, value, selector },
+  }), "the answer");
+}
+
+export type AnnotationSelector = components["schemas"]["AnnotationSelector"];
+export type Annotation = components["schemas"]["AnnotationResponse"];
+
+export async function updateAnnotation(annotationId: string, value: string) {
+  return unwrap(api.PATCH("/api/v1/annotations/{annotation_id}", {
+    params: { path: { annotation_id: annotationId } }, body: { value },
+  }), "the annotation");
+}
+
+export async function deleteAnnotation(annotationId: string) {
+  const { error, response } = await api.DELETE("/api/v1/annotations/{annotation_id}", { params: { path: { annotation_id: annotationId } } });
+  if (response.status === 401) throw new UnauthorizedError("Not signed in.");
+  if (!response.ok) throw new Error(errorDetail(error) ?? `Could not delete the annotation (${response.status}).`);
+}
+
+export type InvestigationVerdict = components["schemas"]["InvestigationSessionVerdict"];
+export type InvestigationStatus = components["schemas"]["InvestigationStatus"];
+
+export async function setSessionVerdict(investigationId: string, sessionId: string, verdict: InvestigationVerdict | null) {
+  return unwrap(api.PATCH("/api/v1/investigations/{investigation_id}/sessions/{session_id}", {
+    params: { path: { investigation_id: investigationId, session_id: sessionId } }, body: { verdict },
+  }), "the verdict");
+}
+
+export async function setInvestigationStatus(investigationId: string, status: InvestigationStatus) {
+  return unwrap(api.PATCH("/api/v1/investigations/{investigation_id}", {
+    params: { path: { investigation_id: investigationId } }, body: { status },
+  }), "the investigation");
+}
+
 // ---- Session detail -------------------------------------------------------
 
 export type SessionDetail = components["schemas"]["SessionDetailResponse"];

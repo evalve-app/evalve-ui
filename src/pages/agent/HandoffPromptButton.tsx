@@ -9,7 +9,7 @@ import { HandoffPromptDialog } from "../HandoffPromptDialog";
 // The "New ..." button of an agent tab. It opens a dialog with a handoff
 // prompt for this agent. The agent comes from AgentLayout, and the button is
 // disabled until it is loaded.
-export function HandoffPromptButton({ label, handoff }: { label: string; handoff: (agent: Agent) => HandoffPrompt }) {
+export function HandoffPromptButton({ label, handoff }: { label: string; handoff: (agent: Agent, dashboardOrigin: string) => HandoffPrompt }) {
   const agent = useOutletContext<Agent | undefined>();
   const [open, setOpen] = useState(false);
   return (
@@ -17,7 +17,7 @@ export function HandoffPromptButton({ label, handoff }: { label: string; handoff
       <Button icon={Plus} onClick={() => setOpen(true)} disabled={!agent}>
         {label}
       </Button>
-      {agent ? <HandoffPromptDialog open={open} onClose={() => setOpen(false)} {...handoff(agent)} /> : null}
+      {agent ? <HandoffPromptDialog open={open} onClose={() => setOpen(false)} {...handoff(agent, window.location.origin)} /> : null}
     </>
   );
 }

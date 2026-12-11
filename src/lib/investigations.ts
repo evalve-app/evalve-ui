@@ -47,3 +47,26 @@ export function investigationRows(investigations: InvestigationInput[]): Investi
       updated: i.updated,
     }));
 }
+
+// What to do with an answer when its field loses focus, the way Kitaru's
+// review page decides: nothing when the trimmed text is the saved text,
+// create the first answer, replace a saved answer, or delete it when emptied.
+export type AnswerChange = "none" | "create" | "update" | "delete";
+
+export function answerChange(savedText: string | null, typed: string): AnswerChange {
+  const text = typed.trim();
+  if (savedText === null) return text ? "create" : "none";
+  if (text === savedText) return "none";
+  return text ? "update" : "delete";
+}
+
+// The status an investigation moves to after a verdict, the way Kitaru's
+// review page decides: completed when every session has a verdict, in
+// progress after the first verdict, and never back from completed.
+// null when the status stays.
+export function nextInvestigationStatus(current: InvestigationInput["status"], total: number, reviewed: number): InvestigationInput["status"] | null {
+  if (current === "completed") return null;
+  if (total > 0 && reviewed >= total) return "completed";
+  if (reviewed > 0 && current === "pending") return "in_progress";
+  return null;
+}

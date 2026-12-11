@@ -16,7 +16,7 @@ Open work, in the order we planned it. The order follows what the Friday demo cl
 ## Evaluators, Investigations, Workers, Jobs
 
 - Evaluator detail page with its versions. A row in the Evaluators list opens nothing today.
-- Investigation page with its sessions and their verdicts.
+- ~~Investigation page with its sessions and their verdicts.~~ Done in sc-762: `/agents/:id/investigations/:investigationId`, with review and summary stages.
 - A count for each verdict (acceptable, problematic, uncertain) in the Investigations list. The list already shows how many sessions have a verdict ("Reviewed"), from `completed_sessions` and `total_sessions`. The split by verdict is not in the list response. It needs `GET /investigations/{id}/sessions` for each investigation.
 - ~~Workers list.~~ Done in #31.
 - ~~Jobs list.~~ Done in #33.
