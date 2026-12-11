@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and sign in with your Kitaru account. The dev server forwards `/api` to the team Kitaru server (`https://34-196-198-190.sslip.io`). To point at another server, copy `.env.example` to `.env`.
+Open http://localhost:5173 and sign in with your Kitaru account. The dev server forwards `/api` to the Kitaru server in `KITARU_URL`: copy `.env.example` to `.env.local` and set it first.
 
 Useful checks: `npm test` (Vitest unit tests, and Testing Library tests for design-system components), `npm run typecheck` and `npm run build`.
 
@@ -27,7 +27,7 @@ Useful checks: `npm test` (Vitest unit tests, and Testing Library tests for desi
 
 Alyssa owns it. All you need is `npm run dev`.
 
-A deployed copy exists at `https://dashboard.34-196-198-190.sslip.io`, but it only updates when Alyssa redeploys, so it is usually behind the code. Check your work on localhost, not there. Leave `scripts/deploy-dashboard.sh` and `scripts/remote-install.sh` alone.
+`evalve up` installs a deployed copy at `https://dashboard.<hostname>`, from the evalve-ui release pinned in evalve-deploy (ADR 0007). It changes only when a new release is tagged and pinned, so it is usually behind the code. Check your work on localhost, not there. Leave `scripts/deploy-dashboard.sh` and `scripts/remote-install.sh` alone.
 
 ## What's built
 
