@@ -126,7 +126,7 @@ export function EvaluatorsPage() {
         </div>
       ) : null}
 
-      <HandoffPromptDialog open={newOpen} onClose={() => setNewOpen(false)} {...newEvaluatorPrompt()} />
+      <HandoffPromptDialog open={newOpen} onClose={() => setNewOpen(false)} {...newEvaluatorPrompt(window.location.origin)} />
     </section>
   );
 }

@@ -330,6 +330,35 @@ export async function listInvestigations(agentId: string) {
   return page.items;
 }
 
+export type InvestigationReviewSession = components["schemas"]["InvestigationSessionResponse"];
+
+export async function getInvestigation(investigationId: string) {
+  return unwrap(api.GET("/api/v1/investigations/{investigation_id}", {
+    params: { path: { investigation_id: investigationId } },
+  }), "the investigation");
+}
+
+export async function listInvestigationSessions(investigationId: string) {
+  const sessions: InvestigationReviewSession[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await unwrap(api.GET("/api/v1/investigations/{investigation_id}/sessions", {
+      params: { path: { investigation_id: investigationId }, query: { size: 100, cursor } },
+    }), "the investigation worklist");
+    sessions.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor);
+  return sessions.sort((a, b) => a.position - b.position);
+}
+
+export async function listReviewAnnotations(sessionId: string) {
+  const filter: Filter = { field: "session_id", op: "eq", value: sessionId };
+  const page = await unwrap(api.GET("/api/v1/annotations", {
+    params: { query: { filter: filter as never, size: 100 } },
+  }), "the saved answers and notes");
+  return page.items;
+}
+
 // ---- Session detail -------------------------------------------------------
 
 export type SessionDetail = components["schemas"]["SessionDetailResponse"];

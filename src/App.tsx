@@ -18,6 +18,7 @@ import { SessionPage } from "./pages/SessionPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AgentLayout } from "./pages/agent/AgentLayout";
 import { SessionsTab } from "./pages/agent/SessionsTab";
+import { InvestigationReviewPage } from "./pages/agent/InvestigationReviewPage";
 import { InvestigationsTab } from "./pages/agent/InvestigationsTab";
 import { CohortPage } from "./pages/agent/CohortPage";
 import { CohortsTab } from "./pages/agent/CohortsTab";
@@ -57,6 +58,7 @@ function AppRoutes() {
           <Route index element={<Navigate to="sessions" replace />} />
           <Route path="sessions" element={<SessionsTab />} />
           <Route path="investigations" element={<InvestigationsTab />} />
+          <Route path="investigations/:investigationId/:stage?" element={<InvestigationReviewPage />} />
           <Route path="cohorts" element={<CohortsTab />} />
           <Route path="cohorts/:cohortId" element={<CohortPage />} />
           <Route path="experiments" element={<ExperimentsTab />} />

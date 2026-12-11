@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { listInvestigations } from "../../api/client";
@@ -9,8 +9,7 @@ import { newInvestigationPrompt } from "../../lib/handoffPrompts";
 import { investigationRows } from "../../lib/investigations";
 import { HandoffPromptButton } from "./HandoffPromptButton";
 
-// Investigations for one agent, the one that changed last first. Read-only: a
-// row opens nothing.
+// Investigations for one agent, most recently updated first.
 export function InvestigationsTab() {
   const { agentId = "" } = useParams();
   const investigations = useQuery({ queryKey: ["investigations", agentId], queryFn: () => listInvestigations(agentId) });
@@ -66,7 +65,7 @@ export function InvestigationsTab() {
                   ))
                 : rows.map((r) => (
                     <tr key={r.id}>
-                      <td className="mono">{r.name}</td>
+                      <td className="mono"><Link className="inline-link" to={r.id}>{r.name}</Link></td>
                       <td className="shrink">
                         <span className="cohort-desc muted" title={r.description ?? undefined}>
                           {r.description || "—"}

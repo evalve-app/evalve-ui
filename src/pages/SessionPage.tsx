@@ -219,7 +219,7 @@ function Fact({ label, value, title }: { label: string; value: string; title?: s
 }
 
 // Where the time went: one block per top-level step, placed by when it ran.
-function TimeBar({ steps, start, end, selected, onSelect }: { steps: Step[]; start?: string | null; end?: string | null; selected: number | null; onSelect: (index: number) => void }) {
+export function TimeBar({ steps, start, end, selected, onSelect }: { steps: Step[]; start?: string | null; end?: string | null; selected: number | null; onSelect: (index: number) => void }) {
   const t0 = start ? Date.parse(start) : NaN;
   const t1 = end ? Date.parse(end) : NaN;
   const top = steps.filter((st) => st.depth === 0 && st.node.started_at && st.node.ended_at);
@@ -262,7 +262,7 @@ function StepState({ status }: { status: SessionNode["status"] }) {
   return <Check size={14} className="node-state ok" aria-label="Completed" />;
 }
 
-function StepRow({ step, active, onSelect }: { step: Step; active: boolean; onSelect: () => void }) {
+export function StepRow({ step, active, onSelect }: { step: Step; active: boolean; onSelect: () => void }) {
   const { node } = step;
   const summary = stepSummary(step);
   return (
@@ -310,7 +310,7 @@ function CopyButton({ text }: { text: string }) {
 
 // Text is shown as text, a flat object as a list of fields, and anything
 // nested as formatted JSON.
-function Payload({ value }: { value: unknown }) {
+export function Payload({ value }: { value: unknown }) {
   if (value == null || value === "") return <p className="muted">Nothing recorded.</p>;
   if (typeof value === "string") {
     const parsed = pretty(value);
