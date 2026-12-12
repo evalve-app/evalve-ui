@@ -1,5 +1,5 @@
 import { getRunAggregates, listEvaluationsOfSessions, listRunReplays } from "../api/client";
-import { aggregatesCut, completeAggregates, sessionsToLoad } from "./runAggregates";
+import { aggregatesCut, completeAggregates, mergeByEvaluator, sessionsToLoad } from "./runAggregates";
 
 // The results of one run, with the values of each replay.
 // API: GET /api/v1/ui/experiment-runs/{run_id}/evaluation-aggregates. That
@@ -8,11 +8,13 @@ import { aggregatesCut, completeAggregates, sessionsToLoad } from "./runAggregat
 // GET /api/v1/evaluations?filter={session_id in} for the replays it left out.
 // Limit: RUN_REPLAY_LIMIT replays of a run (see listRunReplays). A run with
 // more has results for that many, and replayLimitNote says so on the page.
+// The result has one aggregate for each evaluator version and result name
+// (see mergeByEvaluator).
 export async function loadRunAggregates(runId: string) {
   const aggregates = await getRunAggregates(runId);
-  if (!aggregatesCut(aggregates)) return aggregates;
+  if (!aggregatesCut(aggregates)) return mergeByEvaluator(aggregates);
   const replays = await listRunReplays(runId);
-  return completeAggregates(aggregates, replays, await listEvaluationsOfSessions(sessionsToLoad(aggregates, replays)));
+  return mergeByEvaluator(completeAggregates(aggregates, replays, await listEvaluationsOfSessions(sessionsToLoad(aggregates, replays))));
 }
 
 // The query for the results of one run. Every caller uses it, so they share

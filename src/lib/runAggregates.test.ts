@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate, Replay, SessionEvaluation } from "../api/client";
-import { aggregatesCut, casesListed, completeAggregates, sessionsToLoad } from "./runAggregates";
+import { aggregatesCut, casesListed, completeAggregates, mergeByEvaluator, sessionsToLoad } from "./runAggregates";
 
 const stats = (count: number, passRate: number | null = null) => ({ count, pass_rate: passRate });
 const value = (passed: boolean) => ({ score: passed ? 1 : 0, value: passed ? "pass" : "fail", passed, min_score: null, max_score: null, target_score: null });
@@ -115,5 +115,82 @@ describe("completeAggregates", () => {
     const stray = { replay_id: "p9", baseline: null, result: value(true) };
     const [done] = completeAggregates([aggregate({ result: stats(2), replays: [stray] as EvalAggregate["replays"] })], [replay(1)], [evaluation("r1", true)]);
     expect(done.replays.map((r) => r.replay_id)).toEqual(["p9", "p1"]);
+  });
+});
+
+describe("mergeByEvaluator", () => {
+  type Entry = EvalAggregate["replays"][number];
+  const unscored = { score: null, value: "unscored", passed: null, min_score: null, max_score: null, target_score: null };
+  const entry = (id: string, result: Entry["result"] = null, baseline: Entry["baseline"] = null): Entry => ({ replay_id: id, baseline, result });
+  // The two groups that Kitaru gives an evaluator that returns a verdict for some sessions and "unscored" for others.
+  const verdicts = (replays: Entry[], over: Partial<EvalAggregate> = {}) => aggregate({ data_type: "categorical", result: stats(2, 0.5), replays, ...over });
+  const unscoredGroup = (replays: Entry[], over: Partial<EvalAggregate> = {}) => aggregate({ data_type: "str", result: stats(2), replays, ...over });
+
+  it("merges the two groups of one evaluator into one, with one entry for each replay", () => {
+    const merged = mergeByEvaluator([
+      unscoredGroup([entry("p1"), entry("p2", unscored), entry("p3"), entry("p4", unscored)]),
+      verdicts([entry("p1", value(true)), entry("p2"), entry("p3", value(false)), entry("p4")]),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].data_type).toBe("categorical");
+    expect(merged[0].replays).toEqual([entry("p1", value(true)), entry("p2", unscored), entry("p3", value(false)), entry("p4", unscored)]);
+  });
+
+  it("keeps two evaluators that give the same result name apart", () => {
+    const full = verdicts([entry("p1", value(true))], { name: "targeted_fix_scope", evaluator_name: "studybot-targeted-fix-scope", evaluator_version_id: "full-v2" });
+    const mini = verdicts([entry("p1", value(false))], { name: "targeted_fix_scope", evaluator_name: "studybot-targeted-fix-scope-mini", evaluator_version_id: "mini-v1" });
+    expect(mergeByEvaluator([full, mini])).toEqual([full, mini]);
+  });
+
+  it("keeps two result names of one evaluator version apart", () => {
+    const scope = verdicts([entry("p1", value(true))], { name: "scope_handling" });
+    const tone = verdicts([entry("p1", value(false))], { name: "tone" });
+    expect(mergeByEvaluator([scope, tone])).toEqual([scope, tone]);
+  });
+
+  it("gives a replay that is empty in each group an empty entry", () => {
+    const [merged] = mergeByEvaluator([verdicts([entry("p1", value(true)), entry("p2")]), unscoredGroup([entry("p1"), entry("p2")])]);
+    expect(merged.replays[1]).toEqual(entry("p2"));
+  });
+
+  it("takes the entry with a verdict when two groups both have one for a replay", () => {
+    expect(mergeByEvaluator([unscoredGroup([entry("p1", unscored)]), verdicts([entry("p1", value(false))])])[0].replays).toEqual([entry("p1", value(false))]);
+    expect(mergeByEvaluator([verdicts([entry("p1", value(false))]), unscoredGroup([entry("p1", unscored)])])[0].replays).toEqual([entry("p1", value(false))]);
+  });
+
+  it("merges the values of the recorded sessions the same way", () => {
+    const [merged] = mergeByEvaluator([verdicts([entry("p1", value(true), value(false)), entry("p2", unscored)]), unscoredGroup([entry("p1"), entry("p2", null, unscored)])]);
+    expect(merged.replays).toEqual([entry("p1", value(true), value(false)), entry("p2", unscored, unscored)]);
+  });
+
+  it("groups by result name when the groups have no evaluator version", () => {
+    const merged = mergeByEvaluator([
+      verdicts([entry("p1", value(true)), entry("p2")], { evaluator_version_id: null }),
+      unscoredGroup([entry("p1"), entry("p2", unscored)], { evaluator_version_id: null }),
+      verdicts([entry("p1", value(true))], { name: "tone", evaluator_version_id: null }),
+    ]);
+    expect(merged.map((a) => [a.name, a.replays.length])).toEqual([["scope_handling", 2], ["tone", 1]]);
+  });
+
+  it("sums the counts and keeps the other stats of the group with verdicts", () => {
+    const [merged] = mergeByEvaluator([unscoredGroup([entry("p1")], { baseline: stats(1) }), verdicts([entry("p1", value(true))], { baseline: stats(3, 1) })]);
+    expect(merged.result).toEqual(stats(4, 0.5));
+    expect(merged.baseline).toEqual(stats(4, 1));
+  });
+
+  it("returns an evaluator with one group as it is", () => {
+    const only = verdicts([entry("p1", value(true)), entry("p2", value(false))]);
+    expect(mergeByEvaluator([only])[0]).toBe(only);
+  });
+
+  // completeAggregates finds a session's evaluation by session, version and
+  // name, with no data type, so it copies it into both groups of the evaluator.
+  it("gives one entry for a replay that completeAggregates copied into both groups", () => {
+    const listed = [entry("p2", value(false))];
+    const groups = [verdicts(listed, { result: stats(2) }), unscoredGroup([entry("p2")], { result: stats(1) })];
+    const completed = completeAggregates(groups, [replay(1), replay(2)], [evaluation("r1", true)]);
+    const merged = mergeByEvaluator(completed);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].replays).toEqual([entry("p1", value(true)), entry("p2", value(false))]);
   });
 });

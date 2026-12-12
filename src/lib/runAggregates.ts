@@ -73,3 +73,44 @@ export function completeAggregates(aggregates: EvalAggregate[], replays: Replay[
     return { ...agg, replays: [...(agg.replays ?? []).filter((r) => !inRun.has(r.replay_id)), ...list] };
   });
 }
+
+const hasVerdict = (v: Value | null | undefined) => v?.passed != null;
+
+// Of two entries for one replay: the one with a value, or the one with a
+// verdict when both have a value.
+const pick = (a: Value | null | undefined, b: Value | null | undefined): Value | null => (!a ? (b ?? null) : !b || hasVerdict(a) || !hasVerdict(b) ? a : b);
+
+// True when a group has a pass or fail in its entries.
+const holdsVerdicts = (a: EvalAggregate) => !!a.replays?.some((r) => hasVerdict(r.result) || hasVerdict(r.baseline));
+
+// One aggregate for each evaluator version and result name (result name alone
+// when there is no version), in the order the server gave them.
+// Kitaru groups by data type too, so an evaluator that gives a verdict
+// (categorical) for some sessions and "unscored" (str) for others has two
+// groups. Each lists every replay, and a session has a value in one group at
+// most. The merge keeps, for each replay, the entry with a value: an empty
+// entry when no group has one, the entry with a verdict when two do. That
+// also removes the copy that completeAggregates makes in both groups, since
+// its key has no data type. The merged aggregate has the data type and stats
+// of the group with verdicts, and the counts of all groups. An evaluator with
+// one group stays as it is.
+export function mergeByEvaluator(aggregates: EvalAggregate[]): EvalAggregate[] {
+  const groups = new Map<string, EvalAggregate[]>();
+  for (const a of aggregates) {
+    const key = `${a.evaluator_version_id ?? ""}|${a.name}`;
+    groups.set(key, [...(groups.get(key) ?? []), a]);
+  }
+  return [...groups.values()].map((group) => {
+    if (group.length === 1) return group[0];
+    const main = group.find(holdsVerdicts) ?? group[0];
+    const byReplay = new Map<string, ReplayValues>();
+    for (const a of group) {
+      for (const r of a.replays ?? []) {
+        const seen = byReplay.get(r.replay_id);
+        byReplay.set(r.replay_id, seen ? { ...seen, result: pick(seen.result, r.result), baseline: pick(seen.baseline, r.baseline) } : r);
+      }
+    }
+    const summed = (side: "result" | "baseline") => ({ ...main[side], count: group.reduce((n, a) => n + (a[side]?.count ?? 0), 0) });
+    return { ...main, result: summed("result"), baseline: summed("baseline"), replays: [...byReplay.values()] };
+  });
+}
