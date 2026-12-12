@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronDown, Play, RefreshCw } from "lucide-react";
 import {
   getExperiment,
@@ -42,11 +42,6 @@ export function ExperimentPage() {
 
   const runNumber = Number(params.get("run")) || runs.data?.[0]?.number;
   const run = runs.data?.find((r) => r.number === runNumber) ?? runs.data?.[0];
-
-  // Pass counts for every run in the list. The selected run shares its entry.
-  const runAggs = useQueries({
-    queries: (runs.data ?? []).map((r) => ({ ...runAggregatesQuery(r), enabled: r.status !== "running" })),
-  });
 
   const rerun = useMutation({
     mutationFn: () => startExperimentRun(experimentId, run!.cohort_version_id, run!.agent_version_id),
@@ -106,9 +101,8 @@ export function ExperimentPage() {
           <div className="run-list-head">
             Runs <span className="count-chip">{runs.data?.length ?? 0}</span>
           </div>
-          {runs.data?.map((r, i) => {
-            const agg = runAggs[i]?.data?.[0];
-            const c = agg ? passCounts(agg) : null;
+          {/* A run shows no score: the score of each evaluator is on its card. */}
+          {runs.data?.map((r) => {
             const active = r.id === run?.id;
             return (
               <button
@@ -120,13 +114,7 @@ export function ExperimentPage() {
               >
                 <span className="run-item-top">
                   <span className="run-item-name">Run #{r.number}</span>
-                  {c ? (
-                    <span className={c.passed === c.total ? "mono run-item-score perfect" : "mono run-item-score"}>
-                      {c.passed}/{c.total}
-                    </span>
-                  ) : r.status === "running" ? (
-                    <span className="muted small">Running</span>
-                  ) : null}
+                  {r.status === "running" ? <span className="muted small">Running</span> : null}
                 </span>
                 <span className="run-item-meta" title={formatRelative(r.created)}>{formatTime(r.created)}</span>
               </button>
