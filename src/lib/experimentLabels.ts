@@ -23,7 +23,7 @@ const BACKEND_NAME = /^evalve-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 
 // The Loop of an experiment and its number in the Loop, from its name. Null
 // for an experiment that is not of a Loop.
-function loopExperiment(name: string): { loopId: string | null; slug: string; lap: number } | null {
+export function loopExperiment(name: string): { loopId: string | null; slug: string; lap: number } | null {
   const backend = name.match(BACKEND_NAME);
   if (backend) return { loopId: backend[1], slug: backend[1], lap: Number(backend[2]) };
   const round = parseRoundName(name);
