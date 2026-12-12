@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { baselineNote, CASE_STATE_LABEL, caseState, hasBaseline, passCounts } from "./experiments";
+import { baselineNote, cardHeading, CASE_STATE_LABEL, caseState, hasBaseline, passCounts, scoreText, sortCards } from "./experiments";
 
 const value = (passed: boolean) => ({ passed });
 const aggregate = (over: Partial<EvalAggregate>): EvalAggregate =>
@@ -49,6 +49,54 @@ describe("caseState", () => {
     const states = [value(true), value(false), { passed: null, value: "unscored" }, null, undefined].map(caseState);
     expect(states).toEqual(["pass", "fail", "not-counted", "no-score", "no-score"]);
     expect(states.map((s) => CASE_STATE_LABEL[s])).toEqual(["Pass", "Fail", "Not counted", "No score", "No score"]);
+  });
+});
+
+describe("cardHeading", () => {
+  it("names the evaluator, with the result name and the version below it", () => {
+    const agg = aggregate({ name: "targeted_fix_scope", evaluator_name: "studybot-targeted-fix-scope-mini", evaluator_version: 1 });
+    expect(cardHeading(agg)).toEqual({ title: "studybot-targeted-fix-scope-mini", sub: "targeted_fix_scope · v1" });
+  });
+
+  it("gives the version as ? when the server does not say it", () => {
+    expect(cardHeading(aggregate({ evaluator_name: "scope-handling", evaluator_version: null })).sub).toBe("scope_handling · v?");
+  });
+
+  it("names the result when there is no evaluator name, as before", () => {
+    expect(cardHeading(aggregate({ evaluator_name: null }))).toEqual({ title: "scope_handling", sub: "Evaluator" });
+  });
+});
+
+describe("scoreText", () => {
+  const counts = (passed: number, failed: number) => ({ passed, scored: passed + failed });
+
+  it("gives the passed cases over the scored ones, and the share that passed", () => {
+    expect(scoreText(counts(2, 2))).toEqual({ value: "2/4", detail: "50% passed" });
+    expect(scoreText(counts(2, 0))).toEqual({ value: "2/2", detail: "100% passed" });
+    expect(scoreText(counts(1, 2))).toEqual({ value: "1/3", detail: "33% passed" });
+  });
+
+  it("says that no session was scored, with no percentage, when no case has a verdict", () => {
+    expect(scoreText(counts(0, 0))).toEqual({ value: "0/0", detail: "No scored sessions" });
+  });
+});
+
+describe("sortCards", () => {
+  it("orders the cards by evaluator name, then result name, then version", () => {
+    const cards = [
+      aggregate({ name: "tone", evaluator_name: "b-eval", evaluator_version: 1 }),
+      aggregate({ name: "x", evaluator_name: null }),
+      aggregate({ name: "scope", evaluator_name: "b-eval", evaluator_version: 2 }),
+      aggregate({ name: "scope", evaluator_name: "b-eval", evaluator_version: 1 }),
+      aggregate({ name: "scope", evaluator_name: "a-eval", evaluator_version: 1 }),
+    ];
+    expect(sortCards(cards).map((a) => `${a.evaluator_name ?? a.name}/${a.name}/${a.evaluator_version ?? ""}`)).toEqual(["a-eval/scope/1", "b-eval/scope/1", "b-eval/scope/2", "b-eval/tone/1", "x/x/"]);
+  });
+
+  it("does not change the list it gets", () => {
+    const cards = [aggregate({ evaluator_name: "b" }), aggregate({ evaluator_name: "a" })];
+    sortCards(cards);
+    expect(cards.map((a) => a.evaluator_name)).toEqual(["b", "a"]);
   });
 });
 

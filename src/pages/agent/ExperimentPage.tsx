@@ -16,7 +16,8 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
-import { baselineNote, CASE_STATE_LABEL, caseName, caseState, changedFields, passCounts, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
 import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
@@ -228,7 +229,9 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <p>{REPLAY_LIMIT_TITLE}</p>
         </Alert>
       ) : null}
-      {aggregates.data?.map((agg) => <ResultCard key={agg.name} aggregate={agg} cases={cases} />)}
+      {sortCards(aggregates.data ?? []).map((agg) => (
+        <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} />
+      ))}
       {aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">
           {aggregates.error.message}
@@ -256,7 +259,10 @@ function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: st
 }
 
 function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map<string, CaseRef> }) {
-  const { total, passed: resultPassed, baselinePassed } = passCounts(aggregate);
+  const counts = passCounts(aggregate);
+  const { total, passed: resultPassed, baselinePassed } = counts;
+  const score = scoreText(counts);
+  const heading = cardHeading(aggregate);
   const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
   // A run with no scores for the recorded sessions has nothing to compare
   // with: the card shows this run alone, and the note in the place of the changes.
@@ -284,8 +290,8 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
     <div className="panel">
       <div className="panel-head">
         <div>
-          <div className="panel-title mono">{aggregate.name}</div>
-          <div className="panel-sub">{aggregate.evaluator_name ? `${aggregate.evaluator_name} v${aggregate.evaluator_version ?? "?"}` : "Evaluator"}</div>
+          <div className="panel-title mono">{heading.title}</div>
+          <div className="panel-sub">{heading.sub}</div>
         </div>
       </div>
 
@@ -306,10 +312,8 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
         ) : null}
         <div className="score">
           <span className="score-label">This run</span>
-          <span className="score-value mono">
-            {resultPassed}/{total}
-          </span>
-          <span className="score-pct">{total ? Math.round((resultPassed / total) * 100) : 0}% passed</span>
+          <span className="score-value mono">{score.value}</span>
+          <span className="score-pct">{score.detail}</span>
         </div>
         {compared ? <Delta points={delta} /> : null}
       </div>
@@ -336,21 +340,25 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
 
       {compared ? (
         <div className="change-summary">
-          <ChangeGroup tone="success" label="Fixed" items={fixed.map((r) => r.name)} empty="None" />
-          <ChangeGroup tone="destructive" label="Regressed" items={regressed.map((r) => r.name)} empty="None" />
-          <ChangeGroup tone="muted" label="Still failing" items={stillFailing.map((r) => r.name)} empty="None" />
+          <ChangeGroup tone="success" label="Fixed" items={fixed} empty="None" />
+          <ChangeGroup tone="destructive" label="Regressed" items={regressed} empty="None" />
+          <ChangeGroup tone="muted" label="Still failing" items={stillFailing} empty="None" />
         </div>
       ) : (
         <div className="change-summary">
           <p className="change-note">{note}</p>
-          <ChangeGroup tone="destructive" label="Failed" items={rows.filter((r) => !r.after).map((r) => r.name)} empty="None" />
+          <ChangeGroup tone="destructive" label="Failed" items={rows.filter((r) => r.state === "fail")} empty="None" />
+          {counts.notCounted ? <ChangeGroup tone="muted" label="Not counted" items={rows.filter((r) => r.state === "not-counted")} empty="None" /> : null}
+          {counts.noScore ? <ChangeGroup tone="muted" label="No score" items={rows.filter((r) => r.state === "no-score")} empty="None" /> : null}
         </div>
       )}
     </div>
   );
 }
 
-function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destructive" | "muted"; label: string; items: string[]; empty: string }) {
+// The cases of one group, each a chip with its name. A chip is keyed by its
+// replay id: several cases can show the same name ("…" while the cases load).
+function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destructive" | "muted"; label: string; items: { id: string; name: string }[]; empty: string }) {
   return (
     <div className={`change-group ${tone}`}>
       <span className="change-group-label">
@@ -358,7 +366,15 @@ function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destruc
         {label} <span className="mono">{items.length}</span>
       </span>
       <span className="change-group-items">
-        {items.length ? items.map((n) => <span key={n} className="case-chip mono">{n}</span>) : <span className="muted">{empty}</span>}
+        {items.length ? (
+          items.map((r) => (
+            <span key={r.id} className="case-chip mono">
+              {r.name}
+            </span>
+          ))
+        ) : (
+          <span className="muted">{empty}</span>
+        )}
       </span>
     </div>
   );

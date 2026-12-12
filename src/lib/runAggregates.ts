@@ -74,6 +74,10 @@ export function completeAggregates(aggregates: EvalAggregate[], replays: Replay[
   });
 }
 
+// The key of one evaluator version and result name: the groups that
+// mergeByEvaluator merges, and the result card of the run page.
+export const evaluatorKey = (a: Pick<EvalAggregate, "evaluator_version_id" | "name">) => `${a.evaluator_version_id ?? ""}|${a.name}`;
+
 const hasVerdict = (v: Value | null | undefined) => v?.passed != null;
 
 // Of two entries for one replay: the one with a value, or the one with a
@@ -97,7 +101,7 @@ const holdsVerdicts = (a: EvalAggregate) => !!a.replays?.some((r) => hasVerdict(
 export function mergeByEvaluator(aggregates: EvalAggregate[]): EvalAggregate[] {
   const groups = new Map<string, EvalAggregate[]>();
   for (const a of aggregates) {
-    const key = `${a.evaluator_version_id ?? ""}|${a.name}`;
+    const key = evaluatorKey(a);
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
   return [...groups.values()].map((group) => {

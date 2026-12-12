@@ -47,6 +47,27 @@ export function passCounts(agg: EvalAggregate) {
   return counts;
 }
 
+// The head of a result card: the evaluator name, with the result name and
+// the version below it. With no evaluator name, the result name.
+export function cardHeading(agg: EvalAggregate): { title: string; sub: string } {
+  if (!agg.evaluator_name) return { title: agg.name, sub: "Evaluator" };
+  return { title: agg.evaluator_name, sub: `${agg.name} · v${agg.evaluator_version ?? "?"}` };
+}
+
+// The score of a card: the passed cases over the cases with a verdict.
+// With no verdict, "0/0" and no percentage.
+export function scoreText({ passed, scored }: { passed: number; scored: number }): { value: string; detail: string } {
+  return { value: `${passed}/${scored}`, detail: scored ? `${Math.round((passed / scored) * 100)}% passed` : "No scored sessions" };
+}
+
+// The result cards in alphabetical order of evaluator name (the result name
+// when there is none), then of result name, then by version.
+export function sortCards(aggregates: EvalAggregate[]): EvalAggregate[] {
+  return [...aggregates].sort(
+    (a, b) => (a.evaluator_name ?? a.name).localeCompare(b.evaluator_name ?? b.name) || a.name.localeCompare(b.name) || (a.evaluator_version ?? 0) - (b.evaluator_version ?? 0),
+  );
+}
+
 // True when the run has scores for the recorded sessions, which the
 // "Baseline" row shows. A Run that a Loop starts has none.
 export function hasBaseline(agg: EvalAggregate): boolean {

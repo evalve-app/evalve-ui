@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate, Replay, SessionEvaluation } from "../api/client";
-import { aggregatesCut, casesListed, completeAggregates, mergeByEvaluator, sessionsToLoad } from "./runAggregates";
+import { aggregatesCut, casesListed, completeAggregates, evaluatorKey, mergeByEvaluator, sessionsToLoad } from "./runAggregates";
 
 const stats = (count: number, passRate: number | null = null) => ({ count, pass_rate: passRate });
 const value = (passed: boolean) => ({ score: passed ? 1 : 0, value: passed ? "pass" : "fail", passed, min_score: null, max_score: null, target_score: null });
@@ -192,5 +192,13 @@ describe("mergeByEvaluator", () => {
     const merged = mergeByEvaluator(completed);
     expect(merged).toHaveLength(1);
     expect(merged[0].replays).toEqual([entry("p1", value(true)), entry("p2", value(false))]);
+  });
+});
+
+describe("evaluatorKey", () => {
+  it("is the same for the groups that mergeByEvaluator merges, and differs for the cards it keeps apart", () => {
+    expect(evaluatorKey(aggregate({ data_type: "categorical" }))).toBe(evaluatorKey(aggregate({ data_type: "str" })));
+    const keys = [aggregate({}), aggregate({ evaluator_version_id: "v2" }), aggregate({ name: "tone" }), aggregate({ evaluator_version_id: null })].map(evaluatorKey);
+    expect(new Set(keys).size).toBe(4);
   });
 });
