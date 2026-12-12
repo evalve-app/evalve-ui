@@ -82,6 +82,9 @@ export function ExperimentPage() {
               onClick={() => {
                 experiment.refetch();
                 runs.refetch();
+                // The session results of an experiment that belongs to a Loop come from the Loop.
+                const ofLoop = exp ? backendLoopOf(exp.name) : null;
+                if (ofLoop) void queryClient.invalidateQueries({ queryKey: loopQuery(ofLoop.loopId).queryKey });
               }}
             >
               Refresh
@@ -235,9 +238,10 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         <Alert variant="destructive" title="Could not load the session results of this run">
           {loop.error.message}
         </Alert>
-      ) : ofLoop && !loopRun?.result ? (
+      ) : ofLoop && (!loopRun?.result || !replays.data) ? (
         // The Loop counts a run when the backend collects it, a few seconds after it ends.
-        loop.data && loop.data.status !== "running" && !running ? (
+        // The squares also wait for the replays, which match each replay to its session.
+        loop.data && !loopRun?.result && loop.data.status !== "running" && !running ? (
           <p className="muted">The Loop has no session results for this run.</p>
         ) : (
           <div className="skeleton-block" />
