@@ -7,28 +7,40 @@ const aggregate = (over: Partial<EvalAggregate>): EvalAggregate =>
   ({ name: "scope_handling", data_type: "categorical", baseline: { count: 0 }, result: { count: 0 }, replays: [], ...over }) as EvalAggregate;
 
 describe("passCounts", () => {
-  it("counts the replays of the list", () => {
+  const notCounted = { passed: null, value: "unscored" };
+  const results = (...list: (boolean | typeof notCounted | null)[]) =>
+    list.map((r, i) => ({ replay_id: `p${i + 1}`, baseline: null, result: typeof r === "boolean" ? value(r) : r })) as EvalAggregate["replays"];
+
+  it("counts the cases of an evaluator that gives a verdict for each session as before", () => {
     const replays = [
       { replay_id: "p1", baseline: value(false), result: value(true) },
       { replay_id: "p2", baseline: value(true), result: value(true) },
       { replay_id: "p3", baseline: value(false), result: value(false) },
     ] as EvalAggregate["replays"];
-    expect(passCounts(aggregate({ baseline: { count: 3, pass_rate: 1 / 3 }, result: { count: 3, pass_rate: 2 / 3 }, replays }))).toEqual({ total: 3, resultPassed: 2, baselinePassed: 1 });
+    expect(passCounts(aggregate({ replays }))).toEqual({ total: 3, scored: 3, passed: 2, failed: 1, notCounted: 0, noScore: 0, baselinePassed: 1 });
   });
 
-  it("uses the totals of the server when the list has fewer replays than the run", () => {
-    const replays = [{ replay_id: "p103", baseline: value(true), result: value(true) }] as EvalAggregate["replays"];
-    const agg = aggregate({ baseline: { count: 103, pass_rate: 97 / 103 }, result: { count: 103, pass_rate: 98 / 103 }, replays });
-    expect(passCounts(agg)).toEqual({ total: 103, resultPassed: 98, baselinePassed: 97 });
+  // studybot-targeted-fix-scope-mini v1 in run #2 of experiment 01a2671c.
+  it("counts a result with no verdict as not counted, out of the score", () => {
+    const replays = results(true, true, false, false, notCounted, notCounted, notCounted, notCounted, notCounted, notCounted);
+    expect(passCounts(aggregate({ replays }))).toEqual({ total: 10, scored: 4, passed: 2, failed: 2, notCounted: 6, noScore: 0, baselinePassed: 0 });
   });
 
-  it("gives no passed recorded session for a cut list with no scores for them", () => {
-    const agg = aggregate({ result: { count: 103, pass_rate: 1 }, replays: [{ replay_id: "p103", result: value(true) }] as EvalAggregate["replays"] });
-    expect(passCounts(agg)).toEqual({ total: 103, resultPassed: 103, baselinePassed: 0 });
+  it("scores nothing when no case has a verdict", () => {
+    expect(passCounts(aggregate({ replays: results(notCounted, notCounted) }))).toEqual({ total: 2, scored: 0, passed: 0, failed: 0, notCounted: 2, noScore: 0, baselinePassed: 0 });
+  });
+
+  it("counts a case with no evaluation as no score, not as a fail", () => {
+    expect(passCounts(aggregate({ replays: results(true, false, notCounted, null) }))).toEqual({ total: 4, scored: 2, passed: 1, failed: 1, notCounted: 1, noScore: 1, baselinePassed: 0 });
+  });
+
+  it("counts the list, not the totals of the server", () => {
+    const agg = aggregate({ result: { count: 103, pass_rate: 1 }, replays: results(true, false) });
+    expect(passCounts(agg)).toEqual({ total: 2, scored: 2, passed: 1, failed: 1, notCounted: 0, noScore: 0, baselinePassed: 0 });
   });
 
   it("gives zero for an aggregate with no replay", () => {
-    expect(passCounts(aggregate({}))).toEqual({ total: 0, resultPassed: 0, baselinePassed: 0 });
+    expect(passCounts(aggregate({}))).toEqual({ total: 0, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0, baselinePassed: 0 });
   });
 });
 

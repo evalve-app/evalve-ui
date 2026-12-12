@@ -120,8 +120,8 @@ export function ExperimentPage() {
                 <span className="run-item-top">
                   <span className="run-item-name">Run #{r.number}</span>
                   {c ? (
-                    <span className={c.resultPassed === c.total ? "mono run-item-score perfect" : "mono run-item-score"}>
-                      {c.resultPassed}/{c.total}
+                    <span className={c.passed === c.total ? "mono run-item-score perfect" : "mono run-item-score"}>
+                      {c.passed}/{c.total}
                     </span>
                   ) : r.status === "running" ? (
                     <span className="muted small">Running</span>
@@ -255,7 +255,7 @@ function GridCell({ passed, sessionId, title }: { passed: boolean; sessionId: st
 }
 
 function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map<string, CaseRef> }) {
-  const { total, resultPassed, baselinePassed } = passCounts(aggregate);
+  const { total, passed: resultPassed, baselinePassed } = passCounts(aggregate);
   const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
   // A run with no scores for the recorded sessions has nothing to compare
   // with: the card shows this run alone, and the note in the place of the changes.

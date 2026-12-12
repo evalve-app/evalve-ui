@@ -4,7 +4,7 @@ import { hasBaseline, passCounts } from "../../lib/experiments";
 // "19/20" with a thin bar and the change from baseline in percentage points.
 // A run with no scores for the recorded sessions shows no change.
 export function PassRate({ aggregate, compact }: { aggregate: EvalAggregate; compact?: boolean }) {
-  const { total, resultPassed, baselinePassed } = passCounts(aggregate);
+  const { total, passed: resultPassed, baselinePassed } = passCounts(aggregate);
   if (total === 0) return <span className="muted">No sessions</span>;
   const pct = Math.round((resultPassed / total) * 100);
   const delta = Math.round(((resultPassed - baselinePassed) / total) * 100);

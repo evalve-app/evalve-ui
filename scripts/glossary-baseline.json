@@ -24,10 +24,7 @@
     "pass rate": 6
   },
   "src/lib/experiments.test.ts": {
-    "pass rate": 7
-  },
-  "src/lib/experiments.ts": {
-    "pass rate": 1
+    "pass rate": 3
   },
   "src/lib/loopExperiments.test.ts": {
     "baseline session": 1,

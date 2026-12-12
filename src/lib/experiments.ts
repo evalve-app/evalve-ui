@@ -16,20 +16,25 @@ export function changedFields(override: Experiment["override"] | null | undefine
     .map(([key, value]) => ({ key, label: OVERRIDE_LABELS[key] ?? key, value }));
 }
 
-// Passed and total counts for one evaluator, for the baseline and the run.
-// They come from the list of replays. The server lists only the 50 most
-// recent replays of a run, so for a run with more, when the list was not
-// completed (see runAggregates.ts), they come from the totals of the server.
+// The counts of one evaluator's cases in a run, from its list of replays
+// (complete after loadRunAggregates). Each case is in one state:
+//   passed / failed: the result has a verdict (passed is true or false);
+//   notCounted: the evaluator gave a result with no verdict, such as "unscored";
+//   noScore: the session has no evaluation of this evaluator version.
+// `scored` is passed + failed, the cases that the score counts.
+// `baselinePassed` counts the recorded sessions that passed.
 export function passCounts(agg: EvalAggregate) {
   const replays = agg.replays ?? [];
-  const total = agg.result?.count ?? 0;
-  if (replays.length < total) {
-    const passed = (stats: EvalAggregate["result"] | undefined) => Math.round((stats?.pass_rate ?? 0) * (stats?.count ?? 0));
-    return { total, resultPassed: passed(agg.result), baselinePassed: passed(agg.baseline) };
+  const counts = { total: replays.length, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0, baselinePassed: 0 };
+  for (const r of replays) {
+    if (r.result == null) counts.noScore++;
+    else if (r.result.passed == null) counts.notCounted++;
+    else if (r.result.passed) counts.passed++;
+    else counts.failed++;
+    if (r.baseline?.passed) counts.baselinePassed++;
   }
-  const resultPassed = replays.filter((r) => r.result?.passed).length;
-  const baselinePassed = replays.filter((r) => r.baseline?.passed).length;
-  return { total: replays.length, resultPassed, baselinePassed };
+  counts.scored = counts.passed + counts.failed;
+  return counts;
 }
 
 // True when the run has scores for the recorded sessions, which the

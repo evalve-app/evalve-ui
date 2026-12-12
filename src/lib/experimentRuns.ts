@@ -58,7 +58,7 @@ export function runOverview(aggregates: EvalAggregate[]): RunOverview {
   // the results, not on a name, because an evaluator can have no name.
   const required = aggregates.filter((a) => (a.replays ?? []).some((r) => r.result?.passed != null));
   const failing = required
-    .map((a) => ({ name: evaluatorName(a), failed: passCounts(a).total - passCounts(a).resultPassed }))
+    .map((a) => ({ name: evaluatorName(a), failed: passCounts(a).total - passCounts(a).passed }))
     .filter((e) => e.failed > 0)
     .sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name));
   const more = failing.length - NAMED;
@@ -122,7 +122,7 @@ export function replayLimitNote(listed: number, replaysOfRun: number | null | un
   const total = replaysOfRun ?? 0;
   return total > RUN_REPLAY_LIMIT && total > listed ? `Results for ${listed.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} cases` : null;
 }
-export const REPLAY_LIMIT_TITLE = `The dashboard loads ${RUN_REPLAY_LIMIT} replays of a run at most. The cases that passed every evaluator are counted on those. The count of each evaluator is of the whole run.`;
+export const REPLAY_LIMIT_TITLE = `The dashboard loads ${RUN_REPLAY_LIMIT} replays of a run at most. The cases that passed every evaluator are counted on those. The count of each evaluator is of those replays too.`;
 
 // What shows in the place of a cost when the request for it failed. A
 // failed request is not a run with no cost.
