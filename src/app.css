@@ -277,6 +277,9 @@ h1, h2, p { margin: 0; }
 .cell { width: 22px; height: 20px; border-radius: 3px; }
 .cell.pass { background: var(--result-pass); }
 .cell.fail { background: var(--status-destructive); }
+/* A result with no verdict, and a session with no evaluation: the looks of .rs-square.not-counted and .rs-square.unscored. */
+.cell.not-counted { background: var(--surface-muted); box-shadow: inset 0 0 0 1px var(--result-not-counted-border); }
+.cell.no-score { background: repeating-linear-gradient(135deg, var(--text-muted-foreground) 0 1px, transparent 1px 3px); box-shadow: inset 0 0 0 1px var(--text-muted-foreground); }
 .case-num { color: var(--text-muted-foreground); font: 400 10px/16px var(--font-mono); }
 
 .change-summary { display: flex; flex-direction: column; gap: var(--spacing-2); margin-top: var(--spacing-5); padding-top: var(--spacing-4); border-top: 1px solid var(--border-border); }

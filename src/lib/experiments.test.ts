@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { baselineNote, hasBaseline, passCounts } from "./experiments";
+import { baselineNote, CASE_STATE_LABEL, caseState, hasBaseline, passCounts } from "./experiments";
 
 const value = (passed: boolean) => ({ passed });
 const aggregate = (over: Partial<EvalAggregate>): EvalAggregate =>
@@ -41,6 +41,14 @@ describe("passCounts", () => {
 
   it("gives zero for an aggregate with no replay", () => {
     expect(passCounts(aggregate({}))).toEqual({ total: 0, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0, baselinePassed: 0 });
+  });
+});
+
+describe("caseState", () => {
+  it("gives each case one of four states, with the words of the Loop page", () => {
+    const states = [value(true), value(false), { passed: null, value: "unscored" }, null, undefined].map(caseState);
+    expect(states).toEqual(["pass", "fail", "not-counted", "no-score", "no-score"]);
+    expect(states.map((s) => CASE_STATE_LABEL[s])).toEqual(["Pass", "Fail", "Not counted", "No score", "No score"]);
   });
 });
 

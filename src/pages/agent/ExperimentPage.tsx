@@ -16,7 +16,7 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
-import { baselineNote, caseName, changedFields, passCounts, toolPolicyLabel } from "../../lib/experiments";
+import { baselineNote, CASE_STATE_LABEL, caseName, caseState, changedFields, passCounts, toolPolicyLabel, type CaseState } from "../../lib/experiments";
 import { runStatus } from "../../lib/loopResults";
 import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
@@ -243,10 +243,11 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
 // A case in a run: its name, its recorded session, and the replay's result session.
 type CaseRef = { name: string; order: number; recordedSessionId: string | null; resultSessionId: string | null };
 
-// One cell of the case grid. It opens its session when there is one.
-function GridCell({ passed, sessionId, title }: { passed: boolean; sessionId: string | null; title: string }) {
-  const square = <span className={passed ? "cell pass" : "cell fail"} />;
-  if (!sessionId) return <span className={passed ? "cell pass" : "cell fail"} title={`${title}. No session to open`} />;
+// One cell of the case grid: pass, fail, not counted or no score (see
+// caseState). It opens its session when there is one.
+function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: string | null; title: string }) {
+  const square = <span className={`cell ${state}`} />;
+  if (!sessionId) return <span className={`cell ${state}`} title={`${title}. No session to open`} />;
   return (
     <Link to={`/sessions/${sessionId}`} className="cell-hit" title={title} aria-label={`${title}. Open session`}>
       {square}
@@ -271,6 +272,7 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
       resultSessionId: cases.get(r.replay_id)?.resultSessionId ?? null,
       before: !!r.baseline?.passed,
       after: !!r.result?.passed,
+      state: caseState(r.result),
     }))
     .sort((a, b) => a.order - b.order);
 
@@ -320,11 +322,11 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
         <div className="case-grid-cols">
           {rows.map((r) => {
             const change = !compared ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
-            const after = r.after ? "Pass" : "Fail";
+            const after = CASE_STATE_LABEL[r.state];
             return (
               <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${r.before ? "Pass" : "Fail"} → ${after}` : `${r.name}: ${after}`}>
-                {compared ? <GridCell passed={r.before} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${r.before ? "Pass" : "Fail"}`} /> : null}
-                <GridCell passed={r.after} sessionId={r.resultSessionId} title={`${r.name}, this run: ${after}`} />
+                {compared ? <GridCell state={r.before ? "pass" : "fail"} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${r.before ? "Pass" : "Fail"}`} /> : null}
+                <GridCell state={r.state} sessionId={r.resultSessionId} title={`${r.name}, this run: ${after}`} />
                 <span className="case-num">{r.name.replace(/^\D+-?/, "") || r.name}</span>
               </div>
             );

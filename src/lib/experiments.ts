@@ -16,21 +16,31 @@ export function changedFields(override: Experiment["override"] | null | undefine
     .map(([key, value]) => ({ key, label: OVERRIDE_LABELS[key] ?? key, value }));
 }
 
+// The state of one case of an evaluator in a run, from its result:
+//   pass / fail: the result has a verdict (passed is true or false);
+//   not-counted: the evaluator gave a result with no verdict, such as "unscored";
+//   no-score: the session has no evaluation of this evaluator version.
+export type CaseState = "pass" | "fail" | "not-counted" | "no-score";
+
+// The words of each state, as on the Loop page.
+export const CASE_STATE_LABEL: Record<CaseState, string> = { pass: "Pass", fail: "Fail", "not-counted": "Not counted", "no-score": "No score" };
+
+export function caseState(result: { passed?: boolean | null } | null | undefined): CaseState {
+  if (result == null) return "no-score";
+  if (result.passed == null) return "not-counted";
+  return result.passed ? "pass" : "fail";
+}
+
 // The counts of one evaluator's cases in a run, from its list of replays
-// (complete after loadRunAggregates). Each case is in one state:
-//   passed / failed: the result has a verdict (passed is true or false);
-//   notCounted: the evaluator gave a result with no verdict, such as "unscored";
-//   noScore: the session has no evaluation of this evaluator version.
+// (complete after loadRunAggregates), one count for each state (see caseState).
 // `scored` is passed + failed, the cases that the score counts.
 // `baselinePassed` counts the recorded sessions that passed.
 export function passCounts(agg: EvalAggregate) {
   const replays = agg.replays ?? [];
   const counts = { total: replays.length, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0, baselinePassed: 0 };
+  const key = { pass: "passed", fail: "failed", "not-counted": "notCounted", "no-score": "noScore" } as const;
   for (const r of replays) {
-    if (r.result == null) counts.noScore++;
-    else if (r.result.passed == null) counts.notCounted++;
-    else if (r.result.passed) counts.passed++;
-    else counts.failed++;
+    counts[key[caseState(r.result)]]++;
     if (r.baseline?.passed) counts.baselinePassed++;
   }
   counts.scored = counts.passed + counts.failed;
