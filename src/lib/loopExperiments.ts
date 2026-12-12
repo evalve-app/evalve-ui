@@ -19,7 +19,7 @@ type Run = Experiment["runs"][number];
 type RunSession = NonNullable<Run["result"]>["sessions"][number];
 // The result of one session in a Run, as a square reads it: from the result of
 // a collected Run, or a Provisional result of the open Run.
-type SessionResult = Pick<RunSession, "session_id" | "result" | "evaluations">;
+export type SessionResult = Pick<RunSession, "session_id" | "result" | "evaluations">;
 // A session that gets a square in a Run. `result` is null while it is pending.
 type SquareSession = { id: string; result: SessionResult | null };
 
@@ -216,7 +216,9 @@ function runSquare(s: SquareSession, column: { ref: string; name: string }, link
   return { sessionId: s.id, state, label: `${ctx.caseName(s.id)} · ${column.name}: ${text}`, resultSessionId: links.get(s.id) ?? null };
 }
 
-function runSquareState(s: SessionResult | null, ref: string): [RunSquareState, string] {
+// The state and the words of one square: also the cards of the experiment page
+// for an experiment that belongs to a Loop (loopSquare in loopSessionResults.ts).
+export function runSquareState(s: SessionResult | null, ref: string): [RunSquareState, string] {
   if (!s) return ["pending", "Pending"];
   if (s.result === "unscored") return ["unscored", "No score"];
   const evaluation: SessionResult["evaluations"][string] | undefined = s.evaluations[ref];

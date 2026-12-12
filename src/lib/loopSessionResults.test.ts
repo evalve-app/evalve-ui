@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, loopRunOf } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, loopRunOf, loopSquare } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -43,5 +43,42 @@ describe("loopRunOf", () => {
 
   it("is null when the Loop has no experiment of that number", () => {
     expect(loopRunOf(loop, 5, "kitaru-a")).toBeNull();
+  });
+});
+
+describe("evaluatorRef", () => {
+  it("is the name@version that the session results of a Loop use as the key of an evaluator", () => {
+    expect(evaluatorRef({ evaluator_name: "studybot-targeted-fix-scope", evaluator_version: 2 })).toBe("studybot-targeted-fix-scope@2");
+  });
+
+  it("is null when the card has no evaluator name or version", () => {
+    expect(evaluatorRef({ evaluator_name: null, evaluator_version: 2 })).toBeNull();
+    expect(evaluatorRef({ evaluator_name: "scope", evaluator_version: null })).toBeNull();
+  });
+});
+
+describe("loopSquare", () => {
+  const REF = "scope@2";
+  type Evaluation = { passed: boolean | null; n_a: boolean; counts: boolean };
+  const session = (result: "pass" | "fail" | "not_counted" | "unscored", evaluation?: Evaluation) =>
+    ({ session_id: "s1", result, evaluations: evaluation ? { [REF]: evaluation } : {} }) as Parameters<typeof loopSquare>[0];
+
+  it("gives the square of the Loop tab for each session result", () => {
+    expect(loopSquare(session("pass", { passed: true, n_a: false, counts: true }), REF)).toEqual({ state: "pass", label: "Pass" });
+    expect(loopSquare(session("fail", { passed: false, n_a: false, counts: true }), REF)).toEqual({ state: "fail", label: "Fail" });
+    expect(loopSquare(session("fail", { passed: null, n_a: true, counts: true }), REF)).toEqual({ state: "fail", label: "N/A, which counts as a fail" });
+    expect(loopSquare(session("not_counted", { passed: true, n_a: false, counts: false }), REF)).toEqual({ state: "not-counted", label: "Not counted" });
+  });
+
+  it("gives no score to a session that the run could not score", () => {
+    expect(loopSquare(session("unscored", { passed: true, n_a: false, counts: true }), REF)).toEqual({ state: "no-score", label: "No score" });
+  });
+
+  it("gives no score to a session that the run does not list", () => {
+    expect(loopSquare(undefined, REF)).toEqual({ state: "no-score", label: "No score" });
+  });
+
+  it("does not count an evaluator that has no result for the session, as the Loop tab", () => {
+    expect(loopSquare(session("pass"), REF)).toEqual({ state: "not-counted", label: "Not counted" });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { baselineNote, cardHeading, CASE_STATE_LABEL, caseState, hasBaseline, passCounts, scoreText, sortCards } from "./experiments";
+import { baselineNote, cardHeading, CASE_STATE_LABEL, caseState, countStates, hasBaseline, passCounts, scoreText, sortCards } from "./experiments";
 
 const value = (passed: boolean) => ({ passed });
 const aggregate = (over: Partial<EvalAggregate>): EvalAggregate =>
@@ -49,6 +49,18 @@ describe("caseState", () => {
     const states = [value(true), value(false), { passed: null, value: "unscored" }, null, undefined].map(caseState);
     expect(states).toEqual(["pass", "fail", "not-counted", "no-score", "no-score"]);
     expect(states.map((s) => CASE_STATE_LABEL[s])).toEqual(["Pass", "Fail", "Not counted", "No score", "No score"]);
+  });
+});
+
+describe("countStates", () => {
+  // studybot-targeted-fix-scope-mini v1 in run #4 of evalve-6566fe7d-…-exp-0, as the Loop counts it.
+  it("counts each state of a list of squares, and scores the pass and fail ones", () => {
+    const squares = ["not-counted", "not-counted", "not-counted", "pass", "pass", "not-counted", "not-counted", "fail", "not-counted", "not-counted"] as const;
+    expect(countStates([...squares])).toEqual({ total: 10, scored: 3, passed: 2, failed: 1, notCounted: 7, noScore: 0 });
+  });
+
+  it("gives zero for no square", () => {
+    expect(countStates([])).toEqual({ total: 0, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0 });
   });
 });
 

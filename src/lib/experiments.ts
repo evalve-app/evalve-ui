@@ -31,20 +31,24 @@ export function caseState(result: { passed?: boolean | null } | null | undefined
   return result.passed ? "pass" : "fail";
 }
 
+// The counts of a card's squares, one count for each state. `scored` is
+// passed + failed, the cases that the score counts. Each card counts its
+// squares here, from Kitaru (passCounts) or from the session results of a
+// Loop (loopSessionResults.ts), so its score, counts and squares agree.
+export function countStates(states: CaseState[]) {
+  const counts = { total: states.length, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0 };
+  const key = { pass: "passed", fail: "failed", "not-counted": "notCounted", "no-score": "noScore" } as const;
+  for (const s of states) counts[key[s]]++;
+  counts.scored = counts.passed + counts.failed;
+  return counts;
+}
+
 // The counts of one evaluator's cases in a run, from its list of replays
-// (complete after loadRunAggregates), one count for each state (see caseState).
-// `scored` is passed + failed, the cases that the score counts.
+// (complete after loadRunAggregates), with the states of caseState.
 // `baselinePassed` counts the recorded sessions that passed.
 export function passCounts(agg: EvalAggregate) {
   const replays = agg.replays ?? [];
-  const counts = { total: replays.length, scored: 0, passed: 0, failed: 0, notCounted: 0, noScore: 0, baselinePassed: 0 };
-  const key = { pass: "passed", fail: "failed", "not-counted": "notCounted", "no-score": "noScore" } as const;
-  for (const r of replays) {
-    counts[key[caseState(r.result)]]++;
-    if (r.baseline?.passed) counts.baselinePassed++;
-  }
-  counts.scored = counts.passed + counts.failed;
-  return counts;
+  return { ...countStates(replays.map((r) => caseState(r.result))), baselinePassed: replays.filter((r) => r.baseline?.passed).length };
 }
 
 // The head of a result card: the evaluator name, with the result name and

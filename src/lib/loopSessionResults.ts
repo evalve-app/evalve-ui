@@ -3,8 +3,11 @@
 // Control experiment decides where an evaluator applies), and the Loop tab
 // shows its answer. The cards of the experiment page show the same answer, so
 // the two tabs agree. The functions here are pure.
+import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
 import { loopExperiment } from "./experimentLabels";
+import type { CaseState } from "./experiments";
+import { runSquareState, type SessionResult } from "./loopExperiments";
 
 type LoopRun = LoopDetail["experiments"][number]["runs"][number];
 
@@ -22,4 +25,20 @@ export function backendLoopOf(experimentName: string): { loopId: string; experim
 // itself. Null when the Loop has no such run.
 export function loopRunOf(loop: Pick<LoopDetail, "experiments">, experiment: number, kitaruRunId: string): LoopRun | null {
   return loop.experiments.find((e) => e.number === experiment)?.runs.find((r) => r.run_id === kitaruRunId) ?? null;
+}
+
+// The key of a card's evaluator in the session results of a Loop:
+// "name@version". Null when the card has no evaluator name or version.
+export function evaluatorRef(agg: Pick<EvalAggregate, "evaluator_name" | "evaluator_version">): string | null {
+  return agg.evaluator_name && agg.evaluator_version != null ? `${agg.evaluator_name}@${agg.evaluator_version}` : null;
+}
+
+// The square of one session in a card, from the session results of a Loop
+// run: the square of the Loop tab (runSquareState), so the two tabs agree.
+// The Loop tab calls a session that the run could not score "unscored", and a
+// card "no-score". A session that the run does not list has no score.
+export function loopSquare(session: SessionResult | undefined, ref: string): { state: CaseState; label: string } {
+  if (!session) return { state: "no-score", label: "No score" };
+  const [state, label] = runSquareState(session, ref);
+  return { state: state === "unscored" || state === "pending" ? "no-score" : state, label };
 }
