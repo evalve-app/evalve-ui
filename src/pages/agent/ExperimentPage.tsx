@@ -16,12 +16,14 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
-import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { backendLoopOf, loopCardSquares, loopRunOf } from "../../lib/loopSessionResults";
+import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
 import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
-import { cohortSessionsQuery } from "../../lib/queries";
+import { cohortSessionsQuery, loopQuery } from "../../lib/queries";
 import { runCostQuery } from "../../lib/runCostQuery";
 import { Delta } from "./PassRate";
 
@@ -166,6 +168,18 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
     return m;
   }, [replays.data, baseline.data]);
 
+  // An experiment that belongs to a Loop shows the session results of the
+  // Loop, as the Loop tab does: the Evalve backend decides which results
+  // count. The query and its poll are those of the Loop tab.
+  const ofLoop = backendLoopOf(experiment.name);
+  const loop = useQuery({
+    ...loopQuery(ofLoop?.loopId ?? ""),
+    enabled: !!ofLoop,
+    refetchInterval: (q) => loopDetailPollInterval(q.state.data, false),
+  });
+  const loopRun = ofLoop && loop.data ? loopRunOf(loop.data, ofLoop.experiment, run.id) : null;
+  const squaresOf = (agg: EvalAggregate) => (loopRun?.result ? loopCardSquares(agg, loopRun, (id) => cases.get(id)?.recordedSessionId ?? null) : undefined);
+
   const p = run.progress;
   // For a run with more replays than the dashboard loads.
   const limitNote = !running && aggregates.data ? replayLimitNote(runOverview(aggregates.data).listed, p?.total) : null;
@@ -217,9 +231,20 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <p>{REPLAY_LIMIT_TITLE}</p>
         </Alert>
       ) : null}
-      {sortCards(aggregates.data ?? []).map((agg) => (
-        <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} />
-      ))}
+      {ofLoop && loop.isError ? (
+        <Alert variant="destructive" title="Could not load the session results of this run">
+          {loop.error.message}
+        </Alert>
+      ) : ofLoop && !loopRun?.result ? (
+        // The Loop counts a run when the backend collects it, a few seconds after it ends.
+        loop.data && loop.data.status !== "running" && !running ? (
+          <p className="muted">The Loop has no session results for this run.</p>
+        ) : (
+          <div className="skeleton-block" />
+        )
+      ) : (
+        sortCards(aggregates.data ?? []).map((agg) => <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={squaresOf(agg)} />)
+      )}
       {aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">
           {aggregates.error.message}
@@ -246,12 +271,15 @@ function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: st
   );
 }
 
-function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map<string, CaseRef> }) {
-  const counts = passCounts(aggregate);
-  const { total, passed: resultPassed, baselinePassed } = counts;
-  const score = scoreText(counts);
-  const heading = cardHeading(aggregate);
-  const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
+// One card for each evaluator. `squares`, by replay id, are the squares of an
+// experiment that belongs to a Loop (see loopCardSquares); without them each
+// square shows the result as the evaluator returned it (caseState).
+function ResultCard({ aggregate, cases, squares }: { aggregate: EvalAggregate; cases: Map<string, CaseRef>; squares?: Map<string, { state: CaseState; label: string }> }) {
+  const squareOf = (r: EvalAggregate["replays"][number]) => {
+    if (squares) return squares.get(r.replay_id) ?? { state: "no-score" as const, label: "No score" };
+    const state = caseState(r.result);
+    return { state, label: CASE_STATE_LABEL[state] };
+  };
   // A run with no scores for the recorded sessions has nothing to compare
   // with: the card shows this run alone, and the note in the place of the changes.
   const note = baselineNote(aggregate);
@@ -266,9 +294,15 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
       resultSessionId: cases.get(r.replay_id)?.resultSessionId ?? null,
       before: !!r.baseline?.passed,
       after: !!r.result?.passed,
-      state: caseState(r.result),
+      ...squareOf(r),
     }))
     .sort((a, b) => a.order - b.order);
+
+  const counts = { ...passCounts(aggregate), ...countStates(rows.map((r) => r.state)) };
+  const { total, passed: resultPassed, baselinePassed } = counts;
+  const score = scoreText(counts);
+  const heading = cardHeading(aggregate);
+  const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
 
   const fixed = rows.filter((r) => !r.before && r.after);
   const regressed = rows.filter((r) => r.before && !r.after);
@@ -314,7 +348,7 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
         <div className="case-grid-cols">
           {rows.map((r) => {
             const change = !compared ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
-            const after = CASE_STATE_LABEL[r.state];
+            const after = r.label;
             return (
               <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${r.before ? "Pass" : "Fail"} → ${after}` : `${r.name}: ${after}`}>
                 {compared ? <GridCell state={r.before ? "pass" : "fail"} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${r.before ? "Pass" : "Fail"}`} /> : null}

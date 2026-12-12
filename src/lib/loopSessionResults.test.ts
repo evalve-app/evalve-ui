@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, evaluatorRef, loopRunOf, loopSquare } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -80,5 +81,31 @@ describe("loopSquare", () => {
 
   it("does not count an evaluator that has no result for the session, as the Loop tab", () => {
     expect(loopSquare(session("pass"), REF)).toEqual({ state: "not-counted", label: "Not counted" });
+  });
+});
+
+describe("loopCardSquares", () => {
+  const evaluation = (passed: boolean | null, counts: boolean, n_a = false) => ({ passed, n_a, counts });
+  // Run #4 of evalve-6566fe7d-…-exp-0, three of its sessions: s10, s45 and s49.
+  const sessions = [
+    { session_id: "s10", result: "pass", evaluations: { "full@2": evaluation(true, false), "mini@1": evaluation(true, true) } },
+    { session_id: "s45", result: "fail", evaluations: { "full@2": evaluation(false, true), "mini@1": evaluation(false, true) } },
+    { session_id: "s49", result: "not_counted", evaluations: { "full@2": evaluation(null, false, true), "mini@1": evaluation(false, false) } },
+  ];
+  const run = { result: { sessions } } as unknown as Parameters<typeof loopCardSquares>[1];
+  const card = (name: string, version: number) =>
+    ({ name: "targeted_fix_scope", evaluator_name: name, evaluator_version: version, replays: ["p10", "p45", "p49", "p99"].map((id) => ({ replay_id: id, result: null })) }) as unknown as EvalAggregate;
+  // Replay p99 has a recorded session that the Loop run does not list.
+  const recorded = new Map([["p10", "s10"], ["p45", "s45"], ["p49", "s49"], ["p99", "s99"]]);
+
+  it("gives each replay of a card the square of its session in the Loop run, for the card's evaluator", () => {
+    const full = loopCardSquares(card("full", 2), run, (id) => recorded.get(id) ?? null);
+    expect([...full].map(([id, sq]) => [id, sq.state])).toEqual([["p10", "not-counted"], ["p45", "fail"], ["p49", "not-counted"], ["p99", "no-score"]]);
+    const mini = loopCardSquares(card("mini", 1), run, (id) => recorded.get(id) ?? null);
+    expect([...mini].map(([id, sq]) => [id, sq.state])).toEqual([["p10", "pass"], ["p45", "fail"], ["p49", "not-counted"], ["p99", "no-score"]]);
+  });
+
+  it("gives no score to a replay with no recorded session", () => {
+    expect(loopCardSquares(card("mini", 1), run, () => null).get("p10")).toEqual({ state: "no-score", label: "No score" });
   });
 });

@@ -42,3 +42,21 @@ export function loopSquare(session: SessionResult | undefined, ref: string): { s
   const [state, label] = runSquareState(session, ref);
   return { state: state === "unscored" || state === "pending" ? "no-score" : state, label };
 }
+
+// The squares of one card for a Loop run, by replay id: the square of each
+// replay's recorded session (the session of the cohort that the Loop lists)
+// for the card's evaluator.
+export function loopCardSquares(
+  agg: Pick<EvalAggregate, "evaluator_name" | "evaluator_version" | "replays">,
+  run: Pick<LoopRun, "result">,
+  recordedSessionOf: (replayId: string) => string | null,
+): Map<string, { state: CaseState; label: string }> {
+  const bySession = new Map((run.result?.sessions ?? []).map((s) => [s.session_id, s]));
+  const ref = evaluatorRef(agg) ?? "";
+  return new Map(
+    (agg.replays ?? []).map((r) => {
+      const sessionId = recordedSessionOf(r.replay_id);
+      return [r.replay_id, loopSquare(sessionId ? bySession.get(sessionId) : undefined, ref)];
+    }),
+  );
+}
