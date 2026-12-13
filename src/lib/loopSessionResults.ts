@@ -6,8 +6,9 @@
 import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
 import { loopExperiment } from "./experimentLabels";
+import { countNotes, evaluatorLines, kitaruRunLine, type RunLine } from "./experimentRuns";
 import type { CaseState } from "./experiments";
-import { runSquareState, type SessionResult } from "./loopExperiments";
+import { confirmationRuns, meanCell, runResultText, runSquareState, type SessionResult } from "./loopExperiments";
 
 type LoopRun = LoopDetail["experiments"][number]["runs"][number];
 
@@ -65,4 +66,70 @@ export function loopCardSquares(
     squares.set(r.replay_id, loopSquare(sessionId ? bySession.get(sessionId) : undefined, ref));
   }
   return squares;
+}
+
+// The row of an experiment of a Loop on the Experiments tab: its reliability
+// score as the Loop page shows it ("67%", or "Run 2 of 4" before it has one),
+// and the change from the reliability score of the Control experiment, in
+// percentage points. No change for the Control experiment itself, nor when one
+// of the two has no score. Null when the Loop has no experiment of that number.
+export function experimentReliability(loop: Pick<LoopDetail, "experiments" | "setup">, experiment: number): { cell: string; controlPoints: number | null } | null {
+  const e = loop.experiments.find((x) => x.number === experiment);
+  if (!e) return null;
+  const control = loop.experiments.find((x) => x.number === 0);
+  const controlPoints = experiment !== 0 && e.mean != null && control?.mean != null ? Math.round((Number(e.mean) - Number(control.mean)) * 100) : null;
+  return { cell: meanCell(e, loop.setup.n ?? null), controlPoints };
+}
+
+// The line of a Kitaru run of an experiment of a Loop, from the Loop:
+//   missing: the Loop does not list the run;
+//   waiting: the backend has not collected the run yet;
+//   uncollected: the Loop ended before the backend collected the run, so it
+//     never will;
+//   ready: the text of the Loop page ("2 of 3 sessions passed"), the sessions
+//     that do not count, and for each evaluator of the run the squares of its
+//     card (loopSquare), counted over the sessions of the Loop run.
+// `confirmation` marks a run after the first n complete Runs.
+export function loopRunLine(
+  loop: Pick<LoopDetail, "experiments" | "setup" | "status">,
+  experiment: number,
+  kitaruRunId: string,
+  aggregates: EvalAggregate[],
+): { state: "missing" } | { state: "uncollected" } | { state: "waiting"; confirmation: boolean } | { state: "ready"; line: RunLine } {
+  const e = loop.experiments.find((x) => x.number === experiment);
+  const run = loopRunOf(loop, experiment, kitaruRunId);
+  if (!e || !run) return { state: "missing" };
+  const confirmation = confirmationRuns(e, loop.setup.n ?? null).has(run.number);
+  if (!run.result) return loop.status === "running" ? { state: "waiting", confirmation } : { state: "uncollected" };
+  const sessions = run.result.sessions;
+  const notCounted = sessions.filter((s) => s.result === "not_counted").length;
+  const evaluators = evaluatorLines(aggregates, (agg) => sessions.map((s) => loopSquare(s, evaluatorRef(agg) ?? "").state));
+  return { state: "ready", line: { ...runResultText(run.result), notes: countNotes({ notCounted, noScore: 0 }), confirmation, evaluators } };
+}
+
+// Where the Experiments tab stands with the Loop of an experiment: none (the
+// experiment has no Loop), loading, error, or ready with the Loop and the
+// number of the experiment in it.
+export type TabLoop = { kind: "none" } | { kind: "loading" } | { kind: "error" } | { kind: "ready"; loop: LoopDetail; experiment: number };
+
+// What the Experiments tab shows for one finished Kitaru run:
+//   loading: the results or the Loop load, or the backend has not collected
+//     the run yet ("…");
+//   message: a text in the place of the results;
+//   line: the run line, from the Loop for an experiment of a Loop, else from
+//     the results that Kitaru gives (kitaruRunLine).
+export type TabRunLine = { kind: "loading"; confirmation: boolean } | { kind: "message"; text: string } | { kind: "line"; line: RunLine };
+
+export const LOOP_RESULTS_FAILED = "Could not load the session results of this run";
+
+export function tabRunLine(loop: TabLoop, kitaruRunId: string, aggregates: EvalAggregate[] | undefined): TabRunLine {
+  if (loop.kind === "error") return { kind: "message", text: LOOP_RESULTS_FAILED };
+  if (!aggregates || loop.kind === "loading") return { kind: "loading", confirmation: false };
+  if (loop.kind === "none") return { kind: "line", line: kitaruRunLine(aggregates) };
+  const r = loopRunLine(loop.loop, loop.experiment, kitaruRunId, aggregates);
+  if (r.state === "missing") return { kind: "message", text: "Not a run of this Loop" };
+  // The words of the run page for the same run (ExperimentPage.tsx).
+  if (r.state === "uncollected") return { kind: "message", text: "The Loop has no session results for this run." };
+  if (r.state === "waiting") return { kind: "loading", confirmation: r.confirmation };
+  return { kind: "line", line: r.line };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_RESULTS_FAILED, loopCardSquares, loopRunLine, loopRunOf, loopSquare, tabRunLine, type TabLoop } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -119,5 +119,118 @@ describe("loopCardSquares", () => {
 
   it("gives no score to a replay with no recorded session", () => {
     expect(loopCardSquares(card("mini", 1), run, () => null).get("p10")).toEqual({ state: "no-score", label: "No score" });
+  });
+});
+
+// The Experiments tab: a Loop with n = 2, its Control experiment and one change.
+describe("the Experiments tab, for an experiment of a Loop", () => {
+  type Experiment = LoopDetail["experiments"][number];
+  type Run = Experiment["runs"][number];
+  const evaluation = (passed: boolean | null, counts: boolean, n_a = false) => ({ passed, n_a, counts });
+  // Run #4 of evalve-6566fe7d-…-exp-0, as in loopCardSquares.
+  const sessions = [
+    { session_id: "s10", result: "pass", evaluations: { "full@2": evaluation(true, false), "mini@1": evaluation(true, true) } },
+    { session_id: "s45", result: "fail", evaluations: { "full@2": evaluation(false, true), "mini@1": evaluation(false, true) } },
+    { session_id: "s49", result: "not_counted", evaluations: { "full@2": evaluation(null, false, true), "mini@1": evaluation(false, false) } },
+  ];
+  const result = (outcome: "complete" | "incomplete" = "complete") => ({ outcome, passed: 1, failed: 1, unscored: 0, run_error: null, sessions });
+  const run = (number: number, r: ReturnType<typeof result> | null = result()) => ({ number, run_id: `k${number}`, result: r }) as unknown as Run;
+  const experiment = (number: number, mean: string | null, runs: Run[], state = "complete") => ({ number, mean, state, runs }) as unknown as Experiment;
+  const loopOf = (experiments: Experiment[], n: number | null = 2, status = "running") => ({ loop_id: LOOP_ID, status, setup: { n }, experiments }) as unknown as LoopDetail;
+  const card = (name: string, version: number) =>
+    ({ name: "targeted_fix_scope", evaluator_name: name, evaluator_version: version, evaluator_version_id: `${name}-v${version}`, replays: [] }) as unknown as EvalAggregate;
+  const cards = [card("mini", 1), card("full", 2)];
+
+  describe("experimentReliability", () => {
+    const loop = loopOf([experiment(0, "0.6667", [run(1), run(2)]), experiment(1, "0.7667", [run(1), run(2)]), experiment(2, null, [run(1)], "running"), experiment(3, "0.5", [run(1), run(2)])]);
+
+    it("gives the reliability score as the Loop page, and the points from the Control experiment", () => {
+      expect(experimentReliability(loop, 1)).toEqual({ cell: "77%", controlPoints: 10 });
+      expect(experimentReliability(loop, 3)).toEqual({ cell: "50%", controlPoints: -17 });
+    });
+
+    it("gives the Control experiment its score with no change", () => {
+      expect(experimentReliability(loop, 0)).toEqual({ cell: "67%", controlPoints: null });
+    });
+
+    it("gives the Run it waits for before a score, with no change", () => {
+      expect(experimentReliability(loop, 2)).toEqual({ cell: "Run 2 of 2", controlPoints: null });
+    });
+
+    it("gives no change when the Control experiment has no score", () => {
+      expect(experimentReliability(loopOf([experiment(0, null, []), experiment(1, "0.8", [run(1), run(2)])]), 1)?.controlPoints).toBeNull();
+    });
+
+    it("is null when the Loop has no experiment of that number", () => {
+      expect(experimentReliability(loop, 9)).toBeNull();
+    });
+  });
+
+  describe("loopRunLine", () => {
+    const loop = loopOf([experiment(1, "0.5", [run(1), run(2, result("incomplete")), run(3), run(4), run(5, null)])]);
+
+    it("gives the words of the Loop page and the sessions that do not count", () => {
+      const r = loopRunLine(loop, 1, "k1", cards);
+      expect(r.state === "ready" && [r.line.text, r.line.notes, r.line.confirmation]).toEqual(["1 of 2 sessions passed", ["1 not counted"], false]);
+    });
+
+    it("counts each evaluator with the squares of its card, in the order of the cards", () => {
+      const r = loopRunLine(loop, 1, "k1", cards);
+      expect(r.state === "ready" && r.line.evaluators.map((e) => [e.name, e.counts.passed, e.counts.failed, e.counts.notCounted])).toEqual([
+        ["full", 0, 1, 2],
+        ["mini", 1, 1, 1],
+      ]);
+    });
+
+    it("marks the runs after the first n complete runs as confirmation; an incomplete run does not move the count", () => {
+      expect([1, 2, 3, 4].map((n) => { const r = loopRunLine(loop, 1, `k${n}`, cards); return r.state === "ready" && r.line.confirmation; })).toEqual([false, false, false, true]);
+    });
+
+    it("says Incomplete for an incomplete run, as the Loop page", () => {
+      const r = loopRunLine(loop, 1, "k2", cards);
+      expect(r.state === "ready" && r.line.text).toBe("Incomplete");
+    });
+
+    it("waits for a run that the backend has not collected yet", () => {
+      expect(loopRunLine(loop, 1, "k5", cards)).toEqual({ state: "waiting", confirmation: true });
+    });
+
+    it("never waits for a run of a Loop that ended before the backend collected it", () => {
+      const ended = loopOf([experiment(1, "0.5", [run(1), run(2, null)])], 2, "cancelled");
+      expect(loopRunLine(ended, 1, "k2", cards)).toEqual({ state: "uncollected" });
+      expect(tabRunLine({ kind: "ready", loop: ended, experiment: 1 }, "k2", cards)).toEqual({ kind: "message", text: "The Loop has no session results for this run." });
+    });
+
+    it("is missing for a run that the Loop does not list", () => {
+      expect(loopRunLine(loop, 1, "k9", cards)).toEqual({ state: "missing" });
+      expect(loopRunLine(loop, 7, "k1", cards)).toEqual({ state: "missing" });
+    });
+  });
+
+  describe("tabRunLine", () => {
+    const loop = loopOf([experiment(1, "0.5", [run(1), run(2, null)])]);
+    const ready: TabLoop = { kind: "ready", loop, experiment: 1 };
+
+    it("uses the Loop for an experiment of a Loop", () => {
+      const r = tabRunLine(ready, "k1", cards);
+      expect(r.kind === "line" && r.line.text).toBe("1 of 2 sessions passed");
+    });
+
+    it("uses the results that Kitaru gives for an experiment with no Loop", () => {
+      const kitaru = [{ ...card("mini", 1), replays: [{ replay_id: "p1", result: { passed: true } }, { replay_id: "p2", result: { passed: null } }] }] as unknown as EvalAggregate[];
+      const r = tabRunLine({ kind: "none" }, "k1", kitaru);
+      expect(r.kind === "line" && [r.line.text, r.line.notes]).toEqual(["1 of 1 session passed", ["1 not counted"]]);
+    });
+
+    it("shows … while the results or the Loop load, or the run is not collected yet", () => {
+      expect(tabRunLine(ready, "k1", undefined).kind).toBe("loading");
+      expect(tabRunLine({ kind: "loading" }, "k1", cards).kind).toBe("loading");
+      expect(tabRunLine(ready, "k2", cards)).toEqual({ kind: "loading", confirmation: false });
+    });
+
+    it("says why when the Loop does not load or does not list the run", () => {
+      expect(tabRunLine({ kind: "error" }, "k1", cards)).toEqual({ kind: "message", text: LOOP_RESULTS_FAILED });
+      expect(tabRunLine(ready, "k9", cards)).toEqual({ kind: "message", text: "Not a run of this Loop" });
+    });
   });
 });

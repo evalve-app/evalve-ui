@@ -19,9 +19,9 @@ import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime 
 import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
 import { backendLoopOf, loopCardSquares, loopRunOf } from "../../lib/loopSessionResults";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
-import { evaluatorKey } from "../../lib/runAggregates";
+import { casesListed, evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
-import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
+import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
 import { cohortSessionsQuery, loopQuery } from "../../lib/queries";
 import { runCostQuery } from "../../lib/runCostQuery";
@@ -185,7 +185,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
 
   const p = run.progress;
   // For a run with more replays than the dashboard loads.
-  const limitNote = !running && aggregates.data ? replayLimitNote(runOverview(aggregates.data).listed, p?.total) : null;
+  const limitNote = !running && aggregates.data ? replayLimitNote(casesListed(aggregates.data), p?.total) : null;
 
   return (
     <div className="run-detail-stack">

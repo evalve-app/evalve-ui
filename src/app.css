@@ -186,8 +186,9 @@ h1, h2, p { margin: 0; }
 /* The runs of an experiment, which "Show runs" opens under its row */
 .data-table .exp-runs-row td { padding: var(--spacing-3) var(--spacing-5) var(--spacing-4); background: var(--surface-background); white-space: normal; }
 .exp-runs { display: flex; flex-direction: column; gap: var(--spacing-3); }
-.exp-run { display: grid; grid-template-columns: 72px 120px 110px 76px minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-4); align-items: start; font-size: 13px; line-height: 20px; }
-.exp-run-name { font-weight: 500; }
+.exp-run { display: grid; grid-template-columns: 96px 120px 110px 76px minmax(0, 1fr); gap: var(--spacing-1) var(--spacing-4); align-items: start; font-size: 13px; line-height: 20px; }
+.exp-run-name { display: flex; flex-direction: column; font-weight: 500; }
+.exp-run-name .rs-run-tag { margin-left: 0; }
 .exp-run-results { display: flex; flex-direction: column; gap: var(--spacing-1); min-width: 0; }
 .exp-run-overall { font-weight: 500; }
 .exp-run-evaluators { display: flex; flex-wrap: wrap; gap: var(--spacing-1) var(--spacing-6); }

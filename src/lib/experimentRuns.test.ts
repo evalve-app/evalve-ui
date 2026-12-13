@@ -1,105 +1,107 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { controlDeltaPoints, replayLimitNote, runCost, runOverview, runsByExperiment, runsSpread, totalCost, type RunOverview } from "./experimentRuns";
+import { combinedResults, countNotes, kitaruRunLine, latestRunFailures, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
 
-const value = (passed: boolean | null) => ({ passed });
-// One evaluator's results, one entry for each case. `recorded` gives the
-// result of the recorded session of each case, for a run that scored them.
-const aggregate = (name: string, results: (boolean | null)[], recorded?: boolean[]): EvalAggregate =>
+// A run with no Loop: the results that Kitaru gives. `null` is a case with no
+// evaluation of the evaluator (No score), "nc" one with a result and no
+// verdict (Not counted).
+const agg = (name: string, results: (boolean | null | "nc")[], version = 1): EvalAggregate =>
   ({
-    name: name.replace(/-/g, "_"),
+    name: "targeted_fix_scope",
     evaluator_name: name,
+    evaluator_version: version,
+    evaluator_version_id: `${name}-v${version}`,
     data_type: "categorical",
-    baseline: { count: recorded?.length ?? 0 },
+    baseline: { count: 0 },
     result: { count: results.length },
-    replays: results.map((passed, i) => ({ replay_id: `p${i + 1}`, baseline: recorded ? value(recorded[i]) : null, result: passed == null ? null : value(passed) })),
+    replays: results.map((r, i) => ({ replay_id: `p${i + 1}`, baseline: null, result: r === null ? null : r === "nc" ? { passed: null } : { passed: r } })),
   }) as EvalAggregate;
 
-describe("runOverview", () => {
-  it("counts the cases that passed every evaluator", () => {
-    const overview = runOverview([aggregate("scope-handling", [true, true, false, true]), aggregate("asked-for-less", [true, false, true, true])]);
-    expect(overview).toMatchObject({ cases: 4, passed: 2, rate: 0.5, summary: "2 of 4 cases passed every evaluator · 50%" });
-    expect(overview.evaluators.map((e) => e.name)).toEqual(["scope-handling", "asked-for-less"]);
+describe("combinedResults", () => {
+  it("passes a case with one pass and one Not counted: the other evaluator decides", () => {
+    expect(combinedResults([agg("full", [true]), agg("mini", ["nc"])])).toEqual({ passed: 1, failed: 0, notCounted: 0, noScore: 0 });
   });
 
-  it("does not count a case as passed when an evaluator gave it no result", () => {
-    const overview = runOverview([aggregate("scope-handling", [true, true]), aggregate("asked-for-less", [true, null])]);
-    expect(overview.summary).toBe("1 of 2 cases passed every evaluator · 50%");
+  it("fails a case with one No score and one fail", () => {
+    expect(combinedResults([agg("full", [null]), agg("mini", [false])])).toEqual({ passed: 0, failed: 1, notCounted: 0, noScore: 0 });
   });
 
-  it("says case for one case", () => {
-    expect(runOverview([aggregate("scope-handling", [true])]).summary).toBe("1 of 1 case passed every evaluator · 100%");
+  it("fails a case when one verdict is a fail, also next to a pass", () => {
+    expect(combinedResults([agg("full", [true]), agg("mini", [false])]).failed).toBe(1);
   });
 
-  it("has no result when no evaluator gave a pass/fail result", () => {
-    expect(runOverview([aggregate("scope-handling", [])])).toMatchObject({ cases: 0, rate: null, summary: null, failures: null, deltaPoints: null });
-    expect(runOverview([])).toEqual({ cases: 0, passed: 0, listed: 0, rate: null, summary: null, deltaPoints: null, failures: null, evaluators: [] });
+  it("leaves out a case with no verdict: Not counted when an evaluator gave a result, else No score", () => {
+    expect(combinedResults([agg("full", ["nc", null]), agg("mini", [null, null])])).toEqual({ passed: 0, failed: 0, notCounted: 1, noScore: 1 });
   });
 
-  it("names an evaluator by its evaluation name when the server gives no evaluator name", () => {
-    const agg = { ...aggregate("scope-handling", [true]), evaluator_name: null } as EvalAggregate;
-    expect(runOverview([agg]).evaluators[0].name).toBe("scope_handling");
+  it("counts the run of the bug: 2 pass, 2 fail, 6 not counted with one evaluator", () => {
+    expect(combinedResults([agg("mini", [true, true, false, false, "nc", "nc", "nc", "nc", "nc", "nc"])])).toEqual({ passed: 2, failed: 2, notCounted: 6, noScore: 0 });
+  });
+});
+
+describe("countNotes", () => {
+  it("names each count only above 0", () => {
+    expect(countNotes({ notCounted: 7, noScore: 0 })).toEqual(["7 not counted"]);
+    expect(countNotes({ notCounted: 0, noScore: 1 })).toEqual(["1 no score"]);
+    expect(countNotes({ notCounted: 0, noScore: 0 })).toEqual([]);
+  });
+});
+
+describe("kitaruRunLine", () => {
+  it("gives the words of the Loop page and the notes", () => {
+    const line = kitaruRunLine([agg("mini", [true, true, false, false, "nc", "nc", "nc", "nc", "nc", "nc"])]);
+    expect([line.text, line.notes]).toEqual(["2 of 4 sessions passed", ["6 not counted"]]);
+    expect(kitaruRunLine([agg("mini", [true])]).text).toBe("1 of 1 session passed");
   });
 
-  describe("failures", () => {
-    it("names the evaluators that failed a case, the one with the most failures first", () => {
-      const overview = runOverview([aggregate("asked-for-less", [true, true, true]), aggregate("input-handling", [false, true, true]), aggregate("scope-handling", [false, false, true])]);
-      expect(overview.failures).toBe("Failed: scope-handling 2 · input-handling 1");
-    });
-
-    it("puts evaluators with the same number of failures in name order", () => {
-      const overview = runOverview([aggregate("scope-handling", [false, true]), aggregate("asked-for-less", [true, false])]);
-      expect(overview.failures).toBe("Failed: asked-for-less 1 · scope-handling 1");
-    });
-
-    it("counts a case with no result from the evaluator as a failure of it", () => {
-      expect(runOverview([aggregate("scope-handling", [true, true]), aggregate("asked-for-less", [true, null])]).failures).toBe("Failed: asked-for-less 1");
-    });
-
-    it("names three evaluators and counts the others", () => {
-      const overview = runOverview(["a", "b", "c", "d", "e"].map((name) => aggregate(name, [false])));
-      expect(overview.failures).toBe("Failed: a 1 · b 1 · c 1 · +2 more");
-    });
-
-    it("names an evaluator with no evaluator name by its evaluation name, and counts its failures", () => {
-      const unnamed = { ...aggregate("scope-handling", [false, false]), evaluator_name: null } as EvalAggregate;
-      const overview = runOverview([unnamed]);
-      expect(overview).toMatchObject({ passed: 0, rate: 0, failures: "Failed: scope_handling 2" });
-      expect(runOverview([unnamed, aggregate("asked-for-less", [true, true])]).failures).toBe("Failed: scope_handling 2");
-    });
-
-    it("counts the replays that the results list, with or without a pass/fail result", () => {
-      // Scores only: no case has a pass/fail result, and the two replays are still listed.
-      expect(runOverview([aggregate("answer-length", [null, null])])).toMatchObject({ cases: 0, listed: 2, rate: null });
-      expect(runOverview([aggregate("scope-handling", [true, false, true])])).toMatchObject({ cases: 3, listed: 3 });
-    });
-
-    it("counts only the evaluators that give a pass/fail result", () => {
-      // A metric sets no passed flag: it does not gate, and it is not in the count of evaluators.
-      const metric = aggregate("answer-length", [null, null]);
-      expect(runOverview([aggregate("scope-handling", [true, true]), metric]).failures).toBe("Passed the evaluator");
-    });
-
-    it("says that each evaluator passed when no case failed", () => {
-      expect(runOverview([aggregate("scope-handling", [true]), aggregate("asked-for-less", [true])]).failures).toBe("Passed all 2 evaluators");
-      expect(runOverview([aggregate("scope-handling", [true])]).failures).toBe("Passed the evaluator");
-    });
+  it("says when no session has a verdict", () => {
+    expect(kitaruRunLine([agg("mini", ["nc", "nc"])])).toMatchObject({ text: "No scored sessions", notes: ["2 not counted"] });
   });
 
-  describe("deltaPoints", () => {
-    it("is null for a run with no scores for the recorded sessions", () => {
-      expect(runOverview([aggregate("scope-handling", [true, false])]).deltaPoints).toBeNull();
-    });
+  it("counts each evaluator over its cases with a verdict, as its card; 0/0 with none", () => {
+    const line = kitaruRunLine([agg("mini", [true, true, false, false, "nc", "nc"]), agg("full", ["nc", "nc", "nc", "nc", "nc", "nc"])]);
+    expect(line.evaluators.map((e) => [e.name, e.counts.passed, e.counts.scored])).toEqual([
+      ["full", 0, 0],
+      ["mini", 2, 4],
+    ]);
+  });
 
-    it("is the change from the recorded sessions that passed every evaluator", () => {
-      // Recorded: case 1 passed both, cases 2 to 4 failed one. This run: cases 1 to 3 passed both.
-      const overview = runOverview([aggregate("scope-handling", [true, true, true, false], [true, false, true, true]), aggregate("asked-for-less", [true, true, true, true], [true, true, false, false])]);
-      expect(overview).toMatchObject({ passed: 3, deltaPoints: 50 });
-    });
+  it("lists each evaluator once, in the order of the cards, and two that share a result name apart", () => {
+    const line = kitaruRunLine([agg("mini", [true]), agg("full", [true], 2)]);
+    expect(line.evaluators.map((e) => e.key)).toEqual(["full-v2|targeted_fix_scope", "mini-v1|targeted_fix_scope"]);
+  });
 
-    it("is negative when fewer cases passed than in the recorded sessions", () => {
-      expect(runOverview([aggregate("scope-handling", [true, false, false, false], [true, true, true, false])]).deltaPoints).toBe(-50);
-    });
+  it("is not a confirmation run", () => {
+    expect(kitaruRunLine([agg("mini", [true])]).confirmation).toBe(false);
+  });
+
+  it("gives the change from the recorded sessions of an evaluator, for a run that scored them", () => {
+    const scored = { ...agg("mini", [true, true, false, false]), baseline: { count: 4 } } as EvalAggregate;
+    scored.replays = scored.replays!.map((r, i) => ({ ...r, baseline: { passed: i === 0 } })) as EvalAggregate["replays"];
+    expect(kitaruRunLine([scored]).evaluators[0].baselinePoints).toBe(25);
+    expect(kitaruRunLine([agg("mini", [true])]).evaluators[0].baselinePoints).toBeNull();
+  });
+});
+
+describe("latestRunFailures", () => {
+  const line = (name: string, passed: number, failed: number): EvaluatorLine => ({ key: name, name, baselinePoints: null, counts: { total: passed + failed, scored: passed + failed, passed, failed, notCounted: 0, noScore: 0 } });
+
+  it("names the evaluators with real fails, most fails first", () => {
+    expect(latestRunFailures([line("a", 3, 1), line("b", 1, 2), line("c", 4, 0)])).toBe("Latest run failed: b 2 · a 1");
+  });
+
+  it("names three and then the number of others", () => {
+    expect(latestRunFailures(["a", "b", "c", "d", "e"].map((n) => line(n, 0, 1)))).toBe("Latest run failed: a 1 · b 1 · c 1 · +2 more");
+  });
+
+  it("says when the evaluators with a verdict passed every case", () => {
+    expect(latestRunFailures([line("a", 2, 0), line("b", 0, 0)])).toBe("Latest run passed the evaluator");
+    expect(latestRunFailures([line("a", 2, 0), line("b", 1, 0)])).toBe("Latest run passed all 2 evaluators");
+  });
+
+  it("is null when no evaluator gave a verdict", () => {
+    expect(latestRunFailures([line("a", 0, 0)])).toBeNull();
+    expect(latestRunFailures([])).toBeNull();
   });
 });
 
@@ -115,28 +117,6 @@ describe("runsByExperiment", () => {
     expect(grouped.get("a")?.map((r) => r.number)).toEqual([1, 2, 3]);
     expect(grouped.get("b")?.map((r) => r.number)).toEqual([1]);
     expect(grouped.get("c")).toBeUndefined();
-  });
-});
-
-describe("runsSpread", () => {
-  const run = (passed: number, cases: number): RunOverview => ({ cases, passed, listed: cases, rate: cases ? passed / cases : null, summary: null, deltaPoints: null, failures: null, evaluators: [] });
-
-  it("gives the range of the cases that passed", () => {
-    expect(runsSpread([run(95, 103), run(96, 103), run(95, 103)])).toBe("3 runs: 95 to 96 of 103 passed");
-  });
-
-  it("says when each run passed the same number", () => {
-    expect(runsSpread([run(16, 16), run(16, 16)])).toBe("2 runs: 16 of 16 passed in each");
-  });
-
-  it("gives the range of the pass rates when the runs do not have the same cases", () => {
-    expect(runsSpread([run(8, 16), run(95, 100)])).toBe("2 runs: 50% to 95% passed");
-  });
-
-  it("has no text for fewer than two runs with a result", () => {
-    expect(runsSpread([run(95, 103)])).toBeNull();
-    expect(runsSpread([run(95, 103), run(0, 0)])).toBeNull();
-    expect(runsSpread([])).toBeNull();
   });
 });
 
@@ -157,22 +137,6 @@ describe("runCost and totalCost", () => {
   it("adds the cost of the runs of an experiment", () => {
     expect(Number(totalCost(["0.046", "0.0452", null, undefined]))).toBeCloseTo(0.0912, 10);
     expect(totalCost([null, undefined])).toBeNull();
-  });
-});
-
-describe("controlDeltaPoints", () => {
-  const run = (passed: number, cases: number): RunOverview => ({ cases, passed, listed: cases, rate: cases ? passed / cases : null, summary: null, deltaPoints: null, failures: null, evaluators: [] });
-
-  it("is the change in pass rate from the control experiment, in points", () => {
-    expect(controlDeltaPoints(run(94, 103), run(81, 103))).toBe(13);
-    expect(controlDeltaPoints(run(3, 6), run(5, 6))).toBe(-33);
-    expect(controlDeltaPoints(run(5, 16), run(5, 16))).toBe(0);
-  });
-
-  it("is null when the control experiment or the run has no pass rate", () => {
-    expect(controlDeltaPoints(run(94, 103), undefined)).toBeNull();
-    expect(controlDeltaPoints(run(94, 103), run(0, 0))).toBeNull();
-    expect(controlDeltaPoints(run(0, 0), run(81, 103))).toBeNull();
   });
 });
 
