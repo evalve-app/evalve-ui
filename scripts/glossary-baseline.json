@@ -17,12 +17,6 @@
   "src/lib/experimentLabels.test.ts": {
     "round 0": 1
   },
-  "src/lib/experimentRuns.test.ts": {
-    "pass rate": 3
-  },
-  "src/lib/experimentRuns.ts": {
-    "pass rate": 6
-  },
   "src/lib/experiments.test.ts": {
     "pass rate": 3
   },
@@ -104,7 +98,7 @@
     "pass rate": 1
   },
   "src/pages/agent/ExperimentsTab.tsx": {
-    "pass rate": 8
+    "pass rate": 4
   },
   "src/pages/agent/PassRate.tsx": {
     "baseline session": 1,

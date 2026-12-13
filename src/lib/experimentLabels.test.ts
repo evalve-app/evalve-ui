@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controlExperiments, experimentLabels, labelMatches } from "./experimentLabels";
+import { experimentLabels, labelMatches } from "./experimentLabels";
 
 const LOOP = "6a217f9e-96b0-47e6-9946-a3d9b017594c";
 const settings = (name: string) => `Evalve loop: ${JSON.stringify({ schema_version: 1, lap: 0, loop_id: LOOP, required_consecutive_greens: 2, name })}`;
@@ -21,7 +21,6 @@ describe("experimentLabels", () => {
     );
     expect(labels.get("e0")).toEqual({ name: "all-sessions-loop · Control experiment", description: "Replay with no changes", kitaruName: `evalve-${LOOP}-exp-0`, loop: LOOP, lap: 0 });
     expect(labels.get("e9")).toEqual({ name: "all-sessions-loop · Experiment 9", description: "Add a task for checking a student's work", kitaruName: `evalve-${LOOP}-exp-9`, loop: LOOP, lap: 9 });
-    expect([...controlExperiments(labels)]).toEqual([[LOOP, "e0"]]);
   });
 
   it("uses the start of the Loop id while the Loop list loads", () => {
@@ -42,7 +41,6 @@ describe("experimentLabels", () => {
   it("names an experiment of a Skill Loop by its slug", () => {
     const labels = experimentLabels([experiment("r1", "day-30-refunds-round-1", "Round 1: Cite the refund rule Hypothesis: Refunds fail on day 30.")]);
     expect(labels.get("r1")).toEqual({ name: "day-30-refunds · Experiment 1", description: "Cite the refund rule", kitaruName: "day-30-refunds-round-1", loop: "day-30-refunds", lap: 1 });
-    expect(controlExperiments(labels).size).toBe(0);
   });
 
   it("has no description when the description of a Loop experiment has no change", () => {

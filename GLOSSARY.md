@@ -93,7 +93,7 @@ _Avoid_: Mixed, flaky, unstable
 A session that passed in no Run of an Experiment.
 
 **Mean pass^k**:
-The number by which a Loop judges an Experiment: the mean, over the sessions of the cohort, of the pass^k of each session.
+The number by which a Loop judges an Experiment: the mean, over the sessions of the cohort, of the pass^k of each session. The Loop page and the Experiments tab show it as "Reliability score" ("Reliability" is the column of the Experiments tab).
 _Avoid_: pass rate, score (for this number)
 
 **Rigor**:

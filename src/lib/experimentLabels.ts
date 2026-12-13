@@ -46,13 +46,6 @@ export function experimentLabels(experiments: Pick<Experiment, "id" | "name" | "
   );
 }
 
-// The id of the control experiment of each Loop, by the Loop key of the labels.
-export function controlExperiments(labels: Map<string, ExperimentLabel>): Map<string, string> {
-  const controls = new Map<string, string>();
-  for (const [id, label] of labels) if (label.loop != null && label.lap === 0) controls.set(label.loop, id);
-  return controls;
-}
-
 // True when the label, or the name or description that Kitaru has, holds the search text.
 export function labelMatches(label: ExperimentLabel, experiment: Pick<Experiment, "description">, term: string): boolean {
   const t = term.trim().toLowerCase();
