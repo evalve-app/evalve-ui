@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
-import { casesWarning, cohortCases, compareExperimentSettings, compareExperimentSummaries, evidenceWarning, experimentsSection, promptDiffOf, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
+import { casesWarning, cohortCases, compareExperimentSettings, compareExperimentSummaries, confirmationRuns, evidenceWarning, experimentsSection, meanCell, promptDiffOf, runResultText, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
 type Run = Experiment["runs"][number];
@@ -285,6 +285,28 @@ describe("the Run rows of an Experiment", () => {
 
   it("marks no Run as Confirmation when the Loop settings have no n", () => {
     expect(runsOf(complete(4), null).map((r) => r.confirmation)).toEqual([false, false, false, false]);
+  });
+});
+
+// The Experiments tab shows these too, so they are tested on their own.
+describe("the shared words of an Experiment and its Runs", () => {
+  it("gives the text of a Run with a result as its Run row does", () => {
+    expect(runResultText(result({ passed: 2, failed: 1 }))).toEqual({ text: "2 of 3 sessions passed", detail: null });
+    expect(runResultText(result({ passed: 1, failed: 0 }))).toEqual({ text: "1 of 1 session passed", detail: null });
+    expect(runResultText(result({ outcome: "incomplete", unscored: 1 }))).toEqual({ text: "Incomplete", detail: "1 session has no score" });
+  });
+
+  it("finds the confirmation Runs after the first n complete Runs; an incomplete Run does not move the count", () => {
+    const runs = [run(1), run(2, result({ outcome: "incomplete" })), run(3), run(4), run(5), run(6, null)];
+    expect([...confirmationRuns({ runs }, N)]).toEqual([5, 6]);
+    expect([...confirmationRuns({ runs: [...runs].reverse() }, N)]).toEqual([5, 6]);
+    expect(confirmationRuns({ runs }, null).size).toBe(0);
+  });
+
+  it("gives the reliability score, or the Run it waits for", () => {
+    expect(meanCell(experiment(1, { mean: "0.6667" }), N)).toBe("67%");
+    expect(meanCell(experiment(1, { state: "running", mean: null, runs: complete(1) }), N)).toBe("Run 2 of 3");
+    expect(meanCell(experiment(1, { state: "incomplete", mean: null, runs: complete(2) }), N)).toBe("Run 2 of 3");
   });
 });
 
