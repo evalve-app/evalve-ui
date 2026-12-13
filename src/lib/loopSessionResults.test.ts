@@ -45,6 +45,12 @@ describe("loopRunOf", () => {
   it("is null when the Loop has no experiment of that number", () => {
     expect(loopRunOf(loop, 5, "kitaru-a")).toBeNull();
   });
+
+  it("takes the id of the result for a run with no id of its own, as the Loop page", () => {
+    const collected = { number: 3, run_id: null, result: { run_id: "kitaru-d" } } as unknown as LoopDetail["experiments"][number]["runs"][number];
+    const withResult = { loop_id: LOOP_ID, experiments: [{ number: 0, runs: [collected] }] } as unknown as LoopDetail;
+    expect(loopRunOf(withResult, 0, "kitaru-d")).toBe(collected);
+  });
 });
 
 describe("evaluatorRef", () => {
@@ -103,6 +109,12 @@ describe("loopCardSquares", () => {
     expect([...full].map(([id, sq]) => [id, sq.state])).toEqual([["p10", "not-counted"], ["p45", "fail"], ["p49", "not-counted"], ["p99", "no-score"]]);
     const mini = loopCardSquares(card("mini", 1), run, (id) => recorded.get(id) ?? null);
     expect([...mini].map(([id, sq]) => [id, sq.state])).toEqual([["p10", "pass"], ["p45", "fail"], ["p49", "not-counted"], ["p99", "no-score"]]);
+  });
+
+  it("keeps the first replay of a session that the run replayed twice, as the Loop tab", () => {
+    const twice = new Map([["p10", "s10"], ["p45", "s10"], ["p49", "s49"], ["p99", "s99"]]);
+    const mini = loopCardSquares(card("mini", 1), run, (id) => twice.get(id) ?? null);
+    expect([...mini.keys()]).toEqual(["p10", "p49", "p99"]);
   });
 
   it("gives no score to a replay with no recorded session", () => {

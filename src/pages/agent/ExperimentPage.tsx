@@ -238,6 +238,10 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         <Alert variant="destructive" title="Could not load the session results of this run">
           {loop.error.message}
         </Alert>
+      ) : ofLoop && replays.isError ? (
+        <Alert variant="destructive" title="Could not load the session results of this run">
+          {replays.error.message}
+        </Alert>
       ) : ofLoop && (!loopRun?.result || !replays.data) ? (
         // The Loop counts a run when the backend collects it, a few seconds after it ends.
         // The squares also wait for the replays, which match each replay to its session.
@@ -280,7 +284,7 @@ function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: st
 // square shows the result as the evaluator returned it (caseState).
 function ResultCard({ aggregate, cases, squares }: { aggregate: EvalAggregate; cases: Map<string, CaseRef>; squares?: Map<string, { state: CaseState; label: string }> }) {
   const squareOf = (r: EvalAggregate["replays"][number]) => {
-    if (squares) return squares.get(r.replay_id) ?? { state: "no-score" as const, label: "No score" };
+    if (squares) return squares.get(r.replay_id)!;
     const state = caseState(r.result);
     return { state, label: CASE_STATE_LABEL[state] };
   };
@@ -289,7 +293,9 @@ function ResultCard({ aggregate, cases, squares }: { aggregate: EvalAggregate; c
   const note = baselineNote(aggregate);
   const compared = note == null;
 
+  // With the squares of a Loop, a second replay of a session has no square: the card leaves it out.
   const rows = (aggregate.replays ?? [])
+    .filter((r) => !squares || squares.has(r.replay_id))
     .map((r) => ({
       id: r.replay_id,
       name: cases.get(r.replay_id)?.name ?? "…",

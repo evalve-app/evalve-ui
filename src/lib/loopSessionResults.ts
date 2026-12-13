@@ -22,9 +22,10 @@ export function backendLoopOf(experimentName: string): { loopId: string; experim
 
 // The Loop run of a Kitaru run: the run of experiment `experiment` with the
 // same run id. The id, not the run number, because the Loop numbers its runs
-// itself. Null when the Loop has no such run.
+// itself. A run with no id of its own takes the id of its result, as on the
+// Loop page (runRow in loopExperiments.ts). Null when the Loop has no such run.
 export function loopRunOf(loop: Pick<LoopDetail, "experiments">, experiment: number, kitaruRunId: string): LoopRun | null {
-  return loop.experiments.find((e) => e.number === experiment)?.runs.find((r) => r.run_id === kitaruRunId) ?? null;
+  return loop.experiments.find((e) => e.number === experiment)?.runs.find((r) => (r.run_id ?? r.result?.run_id) === kitaruRunId) ?? null;
 }
 
 // The key of a card's evaluator in the session results of a Loop:
@@ -45,7 +46,9 @@ export function loopSquare(session: SessionResult | undefined, ref: string): { s
 
 // The squares of one card for a Loop run, by replay id: the square of each
 // replay's recorded session (the session of the cohort that the Loop lists)
-// for the card's evaluator.
+// for the card's evaluator. A session that the run replayed twice keeps its
+// first replay, as the Loop tab does, so the card counts each session once:
+// the other replay has no square, and the card leaves it out.
 export function loopCardSquares(
   agg: Pick<EvalAggregate, "evaluator_name" | "evaluator_version" | "replays">,
   run: Pick<LoopRun, "result">,
@@ -53,10 +56,13 @@ export function loopCardSquares(
 ): Map<string, { state: CaseState; label: string }> {
   const bySession = new Map((run.result?.sessions ?? []).map((s) => [s.session_id, s]));
   const ref = evaluatorRef(agg) ?? "";
-  return new Map(
-    (agg.replays ?? []).map((r) => {
-      const sessionId = recordedSessionOf(r.replay_id);
-      return [r.replay_id, loopSquare(sessionId ? bySession.get(sessionId) : undefined, ref)];
-    }),
-  );
+  const seen = new Set<string>();
+  const squares = new Map<string, { state: CaseState; label: string }>();
+  for (const r of agg.replays ?? []) {
+    const sessionId = recordedSessionOf(r.replay_id);
+    if (sessionId && seen.has(sessionId)) continue;
+    if (sessionId) seen.add(sessionId);
+    squares.set(r.replay_id, loopSquare(sessionId ? bySession.get(sessionId) : undefined, ref));
+  }
+  return squares;
 }
