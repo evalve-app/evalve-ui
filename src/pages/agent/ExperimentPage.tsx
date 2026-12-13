@@ -17,7 +17,7 @@ import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
 import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
-import { backendLoopOf, loopCardSquares, loopRunOf } from "../../lib/loopSessionResults";
+import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare, sessionsWithoutReplay } from "../../lib/loopSessionResults";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { casesListed, evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
@@ -182,6 +182,18 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
   });
   const loopRun = ofLoop && loop.data ? loopRunOf(loop.data, ofLoop.experiment, run.id) : null;
   const squaresOf = (agg: EvalAggregate) => (loopRun?.result ? loopCardSquares(agg, loopRun, (id) => cases.get(id)?.recordedSessionId ?? null) : undefined);
+  // The sessions of the Loop run with no replay get a square too, with the case of the cohort.
+  const unreplayed = useMemo(() => {
+    if (!loopRun?.result) return [];
+    const replayed = new Set([...cases.values()].flatMap((c) => (c.recordedSessionId ? [c.recordedSessionId] : [])));
+    const cohort = new Map((baseline.data ?? []).map((s) => [s.session.id, s.session]));
+    return sessionsWithoutReplay(loopRun, replayed).map((s) => {
+      const b = cohort.get(s.session_id);
+      return { session: s, name: caseName(b?.name) || `#${b?.number ?? "?"}`, order: b?.number ?? 0 };
+    });
+  }, [loopRun, cases, baseline.data]);
+  const extraRowsOf = (agg: EvalAggregate): ExtraRow[] =>
+    unreplayed.map((u) => ({ id: `session:${u.session.session_id}`, name: u.name, order: u.order, recordedSessionId: u.session.session_id, ...loopSquare(u.session, evaluatorRef(agg) ?? "") }));
 
   const p = run.progress;
   // For a run with more replays than the dashboard loads.
@@ -251,7 +263,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <div className="skeleton-block" />
         )
       ) : (
-        sortCards(aggregates.data ?? []).map((agg) => <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={squaresOf(agg)} />)
+        sortCards(aggregates.data ?? []).map((agg) => <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={squaresOf(agg)} extraRows={extraRowsOf(agg)} />)
       )}
       {aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">
@@ -279,10 +291,14 @@ function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: st
   );
 }
 
+// A square of a Loop session that the run did not replay (see sessionsWithoutReplay).
+type ExtraRow = { id: string; name: string; order: number; recordedSessionId: string; state: CaseState; label: string };
+
 // One card for each evaluator. `squares`, by replay id, are the squares of an
-// experiment that belongs to a Loop (see loopCardSquares); without them each
-// square shows the result as the evaluator returned it (caseState).
-function ResultCard({ aggregate, cases, squares }: { aggregate: EvalAggregate; cases: Map<string, CaseRef>; squares?: Map<string, { state: CaseState; label: string }> }) {
+// experiment that belongs to a Loop (see loopCardSquares), and `extraRows` the
+// sessions of the Loop run with no replay; without them each square shows the
+// result as the evaluator returned it (caseState).
+function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: EvalAggregate; cases: Map<string, CaseRef>; squares?: Map<string, { state: CaseState; label: string }>; extraRows?: ExtraRow[] }) {
   const squareOf = (r: EvalAggregate["replays"][number]) => {
     if (squares) return squares.get(r.replay_id)!;
     const state = caseState(r.result);
@@ -306,6 +322,7 @@ function ResultCard({ aggregate, cases, squares }: { aggregate: EvalAggregate; c
       after: !!r.result?.passed,
       ...squareOf(r),
     }))
+    .concat(extraRows.map((x) => ({ ...x, resultSessionId: null, before: false, after: false })))
     .sort((a, b) => a.order - b.order);
 
   const counts = { ...passCounts(aggregate), ...countStates(rows.map((r) => r.state)) };

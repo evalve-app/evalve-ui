@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_RESULTS_FAILED, loopCardSquares, loopRunLine, loopRunOf, loopSquare, tabRunLine, type TabLoop } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_RESULTS_FAILED, loopCardSquares, loopRunLine, loopRunOf, loopSquare, sessionsWithoutReplay, tabRunLine, type TabLoop } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -115,6 +115,12 @@ describe("loopCardSquares", () => {
     const twice = new Map([["p10", "s10"], ["p45", "s10"], ["p49", "s49"], ["p99", "s99"]]);
     const mini = loopCardSquares(card("mini", 1), run, (id) => twice.get(id) ?? null);
     expect([...mini.keys()]).toEqual(["p10", "p49", "p99"]);
+  });
+
+  it("finds the sessions of the Loop run that no replay stands for", () => {
+    expect(sessionsWithoutReplay(run, new Set(["s10", "s49"])).map((x) => x.session_id)).toEqual(["s45"]);
+    expect(sessionsWithoutReplay(run, new Set(["s10", "s45", "s49"]))).toEqual([]);
+    expect(sessionsWithoutReplay({ result: null }, new Set())).toEqual([]);
   });
 
   it("gives no score to a replay with no recorded session", () => {

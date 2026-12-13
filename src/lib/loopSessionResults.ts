@@ -68,6 +68,14 @@ export function loopCardSquares(
   return squares;
 }
 
+// The sessions of a Loop run that no replay of the run stands for: the
+// backend lists a session of the cohort that the run did not replay, as
+// unscored. A card shows a square for each one too, as the Loop tab does.
+// `replayed` holds the recorded session of each replay of the run.
+export function sessionsWithoutReplay(run: Pick<LoopRun, "result">, replayed: Set<string>): SessionResult[] {
+  return (run.result?.sessions ?? []).filter((s) => !replayed.has(s.session_id));
+}
+
 // The row of an experiment of a Loop on the Experiments tab: its reliability
 // score as the Loop page shows it ("67%", or "Run 2 of 4" before it has one),
 // and the change from the reliability score of the Control experiment, in

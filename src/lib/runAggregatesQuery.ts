@@ -10,11 +10,14 @@ import { aggregatesCut, completeAggregates, mergeByEvaluator, sessionsToLoad } f
 // more has results for that many, and replayLimitNote says so on the page.
 // The result has one aggregate for each evaluator version and result name
 // (see mergeByEvaluator).
+// The groups merge first: a group of an evaluator that Kitaru split by data
+// type counts only its own evaluations, so it can list every replay that the
+// call gives and still leave replays out. The merged counts show the cut.
 export async function loadRunAggregates(runId: string) {
-  const aggregates = await getRunAggregates(runId);
-  if (!aggregatesCut(aggregates)) return mergeByEvaluator(aggregates);
+  const aggregates = mergeByEvaluator(await getRunAggregates(runId));
+  if (!aggregatesCut(aggregates)) return aggregates;
   const replays = await listRunReplays(runId);
-  return mergeByEvaluator(completeAggregates(aggregates, replays, await listEvaluationsOfSessions(sessionsToLoad(aggregates, replays))));
+  return completeAggregates(aggregates, replays, await listEvaluationsOfSessions(sessionsToLoad(aggregates, replays)));
 }
 
 // The query for the results of one run. Every caller uses it, so they share

@@ -27,6 +27,16 @@ describe("aggregatesCut", () => {
     expect(aggregatesCut([agg])).toBe(true);
   });
 
+  // A run of 6 replays, cut to the 4 most recent: 3 verdicts and 3 "unscored" of one evaluator.
+  it("sees the cut of an evaluator that Kitaru split by data type only after the merge", () => {
+    const listed = ["p3", "p4", "p5", "p6"];
+    const unscored = { score: null, value: "unscored", passed: null, min_score: null, max_score: null, target_score: null };
+    const verdicts = aggregate({ result: stats(3), replays: listed.map((id, i) => ({ replay_id: id, baseline: null, result: i < 2 ? value(true) : null })) as EvalAggregate["replays"] });
+    const str = aggregate({ data_type: "str", result: stats(3), replays: listed.map((id, i) => ({ replay_id: id, baseline: null, result: i < 2 ? null : unscored })) as EvalAggregate["replays"] });
+    expect(aggregatesCut([verdicts, str])).toBe(false);
+    expect(aggregatesCut(mergeByEvaluator([verdicts, str]))).toBe(true);
+  });
+
   it("is false for a run with no result yet", () => {
     expect(aggregatesCut([aggregate({})])).toBe(false);
     expect(aggregatesCut([])).toBe(false);

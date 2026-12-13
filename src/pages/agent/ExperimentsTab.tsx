@@ -121,6 +121,8 @@ export function ExperimentsTab() {
             onClick={() => {
               experiments.refetch();
               runs.refetch();
+              // A Loop that failed to load does not retry or poll by itself.
+              for (const q of loopDetails) void q.refetch();
             }}
             disabled={experiments.isFetching}
           >
