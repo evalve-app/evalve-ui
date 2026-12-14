@@ -22,16 +22,19 @@ describe("combinedResults", () => {
     expect(combinedResults([agg("full", [true]), agg("mini", ["nc"])])).toEqual({ passed: 1, failed: 0, notCounted: 0, noScore: 0 });
   });
 
-  it("fails a case with one No score and one fail", () => {
-    expect(combinedResults([agg("full", [null]), agg("mini", [false])])).toEqual({ passed: 0, failed: 1, notCounted: 0, noScore: 0 });
+  it("gives No score to a case that an evaluator wrote no result for, also next to a fail or a pass, as the Loop does", () => {
+    expect(combinedResults([agg("full", [null]), agg("mini", [false])])).toEqual({ passed: 0, failed: 0, notCounted: 0, noScore: 1 });
+    // The bug of the review: 2 evaluators, 3 sessions, evaluator B has no result for s3.
+    expect(combinedResults([agg("A", [true, true, true]), agg("B", [true, true, null])])).toEqual({ passed: 2, failed: 0, notCounted: 0, noScore: 1 });
+    expect(kitaruRunLine([agg("A", [true, true, true]), agg("B", [true, true, null])])).toMatchObject({ text: "Incomplete", detail: "1 session has no score" });
   });
 
   it("fails a case when one verdict is a fail, also next to a pass", () => {
     expect(combinedResults([agg("full", [true]), agg("mini", [false])]).failed).toBe(1);
   });
 
-  it("leaves out a case with no verdict: Not counted when an evaluator gave a result, else No score", () => {
-    expect(combinedResults([agg("full", ["nc", null]), agg("mini", [null, null])])).toEqual({ passed: 0, failed: 0, notCounted: 1, noScore: 1 });
+  it("leaves out a case with no verdict: Not counted when each evaluator gave a result, else No score", () => {
+    expect(combinedResults([agg("full", ["nc", null]), agg("mini", ["nc", "nc"])])).toEqual({ passed: 0, failed: 0, notCounted: 1, noScore: 1 });
   });
 
   it("counts the run of the bug: 2 pass, 2 fail, 6 not counted with one evaluator", () => {

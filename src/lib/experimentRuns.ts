@@ -38,20 +38,20 @@ export function evaluatorLines(aggregates: EvalAggregate[], stateOf: (agg: EvalA
   return sortCards(aggregates).map((agg) => ({ key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts: countStates(stateOf(agg)), baselinePoints: null }));
 }
 
-// The result of each session of a run with no Loop, over all its evaluators:
-// a fail when one verdict is a fail, else a pass when one verdict is a pass.
-// A missing verdict does not decide: the other evaluators do. A session with
-// no verdict is out: not counted when an evaluator gave it a result with no
-// verdict, else no score.
+// The result of each session of a run with no Loop, over all its evaluators,
+// by the rule of the Loop: a session that an evaluator wrote no result for has
+// no score, also next to a pass or a fail ("a missing result is not an N/A",
+// loop_rules.py). Else a fail when one verdict is a fail, else a pass when one
+// verdict is a pass, else not counted: each result had no verdict.
 export function combinedResults(aggregates: EvalAggregate[]): { passed: number; failed: number; notCounted: number; noScore: number } {
   const bySession = new Map<string, CaseState[]>();
   for (const agg of aggregates) for (const r of agg.replays ?? []) bySession.set(r.replay_id, [...(bySession.get(r.replay_id) ?? []), caseState(r.result)]);
   const out = { passed: 0, failed: 0, notCounted: 0, noScore: 0 };
   for (const states of bySession.values()) {
-    if (states.includes("fail")) out.failed++;
+    if (states.includes("no-score")) out.noScore++;
+    else if (states.includes("fail")) out.failed++;
     else if (states.includes("pass")) out.passed++;
-    else if (states.includes("not-counted")) out.notCounted++;
-    else out.noScore++;
+    else out.notCounted++;
   }
   return out;
 }
