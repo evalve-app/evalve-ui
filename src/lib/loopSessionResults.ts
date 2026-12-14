@@ -125,17 +125,20 @@ export type TabLoop = { kind: "none" } | { kind: "loading" } | { kind: "error" }
 //     the run yet ("…");
 //   message: a text in the place of the results;
 //   line: the run line, from the Loop for an experiment of a Loop, else from
-//     the results that Kitaru gives (kitaruRunLine).
-export type TabRunLine = { kind: "loading"; confirmation: boolean } | { kind: "message"; text: string } | { kind: "line"; line: RunLine };
+//     the results that Kitaru gives (kitaruRunLine). The Loop adds its numbers
+//     when it has them: when it did not load, or does not list the run, the
+//     line comes from Kitaru, and `note` says why.
+export type TabRunLine = { kind: "loading"; confirmation: boolean } | { kind: "message"; text: string } | { kind: "line"; line: RunLine; note?: string };
 
-export const LOOP_RESULTS_FAILED = "Could not load the session results of this run";
+export const LOOP_NOT_AVAILABLE = "Loop not available";
+export const NOT_A_LOOP_RUN = "Not a run of the Loop";
 
 export function tabRunLine(loop: TabLoop, kitaruRunId: string, aggregates: EvalAggregate[] | undefined): TabRunLine {
-  if (loop.kind === "error") return { kind: "message", text: LOOP_RESULTS_FAILED };
   if (!aggregates || loop.kind === "loading") return { kind: "loading", confirmation: false };
   if (loop.kind === "none") return { kind: "line", line: kitaruRunLine(aggregates) };
+  if (loop.kind === "error") return { kind: "line", line: kitaruRunLine(aggregates), note: LOOP_NOT_AVAILABLE };
   const r = loopRunLine(loop.loop, loop.experiment, kitaruRunId, aggregates);
-  if (r.state === "missing") return { kind: "message", text: "Not a run of this Loop" };
+  if (r.state === "missing") return { kind: "line", line: kitaruRunLine(aggregates), note: NOT_A_LOOP_RUN };
   // The words of the run page for the same run (ExperimentPage.tsx).
   if (r.state === "uncollected") return { kind: "message", text: "The Loop has no session results for this run." };
   if (r.state === "waiting") return { kind: "loading", confirmation: r.confirmation };

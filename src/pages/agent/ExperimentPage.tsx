@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Play, RefreshCw } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   getExperiment,
   listAgentVersions,
   listExperimentRuns,
   listRunReplays,
-  startExperimentRun,
   type EvalAggregate,
   type Experiment,
   type ExperimentRun,
@@ -45,14 +44,6 @@ export function ExperimentPage() {
   const runNumber = Number(params.get("run")) || runs.data?.[0]?.number;
   const run = runs.data?.find((r) => r.number === runNumber) ?? runs.data?.[0];
 
-  const rerun = useMutation({
-    mutationFn: () => startExperimentRun(experimentId, run!.cohort_version_id, run!.agent_version_id),
-    onSuccess: async (newRun) => {
-      await queryClient.invalidateQueries({ queryKey: ["experiment-runs"] });
-      setParams({ run: String(newRun.number) });
-    },
-  });
-
   if (experiment.isError) {
     return (
       <Alert variant="destructive" title="Could not load this experiment">
@@ -85,20 +76,14 @@ export function ExperimentPage() {
                 // The session results of an experiment that belongs to a Loop come from the Loop.
                 const ofLoop = exp ? backendLoopOf(exp.name) : null;
                 if (ofLoop) void queryClient.invalidateQueries({ queryKey: loopQuery(ofLoop.loopId).queryKey });
+                // The squares of a Loop run wait for the replays, so a failed read must be able to retry.
+                void queryClient.invalidateQueries({ queryKey: ["replays"] });
               }}
             >
               Refresh
             </Button>
-            <Button icon={Play} onClick={() => rerun.mutate()} disabled={!run || rerun.isPending} title="Replays every session in the cohort again with this experiment's changes">
-              {rerun.isPending ? "Starting" : "Run again"}
-            </Button>
           </div>
         </div>
-        {rerun.isError ? (
-          <Alert variant="destructive" title="Could not start a run">
-            {rerun.error.message}
-          </Alert>
-        ) : null}
       </div>
 
       <div className="experiment-layout">
@@ -181,6 +166,18 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
     refetchInterval: (q) => loopDetailPollInterval(q.state.data, false),
   });
   const loopRun = ofLoop && loop.data ? loopRunOf(loop.data, ofLoop.experiment, run.id) : null;
+  // The Loop adds its numbers when it has them. When it does not, the cards show
+  // the results as the evaluators returned them, with a note that says why:
+  // the Loop did not load (a failed read after good data keeps the data), or it
+  // does not list this run.
+  const fallback = !ofLoop
+    ? null
+    : !loop.data && loop.isError
+      ? `Could not load the Loop (${loop.error.message}), so the cards show the results as the evaluators returned them.`
+      : loop.data && !loopRun
+        ? "This run is not a run of the Loop, so the cards show the results as the evaluators returned them."
+        : null;
+  const fromLoop = !!ofLoop && !!loop.data && !!loopRun;
   const squaresOf = (agg: EvalAggregate) => (loopRun?.result ? loopCardSquares(agg, loopRun, (id) => cases.get(id)?.recordedSessionId ?? null) : undefined);
   // The sessions of the Loop run with no replay get a square too, with the case of the cohort.
   const unreplayed = useMemo(() => {
@@ -246,24 +243,26 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <p>{REPLAY_LIMIT_TITLE}</p>
         </Alert>
       ) : null}
-      {ofLoop && loop.isError ? (
+      {fallback ? <Alert title={fallback} /> : null}
+      {fromLoop && replays.isError ? (
         <Alert variant="destructive" title="Could not load the session results of this run">
-          {loop.error.message}
+          {replays.error.message} Refresh tries again.
         </Alert>
-      ) : ofLoop && replays.isError ? (
-        <Alert variant="destructive" title="Could not load the session results of this run">
-          {replays.error.message}
-        </Alert>
-      ) : ofLoop && (!loopRun?.result || !replays.data) ? (
+      ) : fromLoop && (!loopRun?.result || !replays.data) ? (
         // The Loop counts a run when the backend collects it, a few seconds after it ends.
         // The squares also wait for the replays, which match each replay to its session.
-        loop.data && !loopRun?.result && loop.data.status !== "running" && !running ? (
+        !loopRun?.result && loop.data?.status !== "running" && !running ? (
           <p className="muted">The Loop has no session results for this run.</p>
         ) : (
           <div className="skeleton-block" />
         )
+      ) : ofLoop && !fromLoop && !fallback ? (
+        // The Loop loads.
+        <div className="skeleton-block" />
       ) : (
-        sortCards(aggregates.data ?? []).map((agg) => <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={squaresOf(agg)} extraRows={extraRowsOf(agg)} />)
+        sortCards(aggregates.data ?? []).map((agg) => (
+          <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={fromLoop ? squaresOf(agg) : undefined} extraRows={fromLoop ? extraRowsOf(agg) : []} />
+        ))
       )}
       {aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">

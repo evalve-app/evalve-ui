@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_RESULTS_FAILED, loopCardSquares, loopRunLine, loopRunOf, loopSquare, sessionsWithoutReplay, tabRunLine, type TabLoop } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_NOT_AVAILABLE, loopCardSquares, loopRunLine, loopRunOf, loopSquare, NOT_A_LOOP_RUN, sessionsWithoutReplay, tabRunLine, type TabLoop } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -234,9 +234,12 @@ describe("the Experiments tab, for an experiment of a Loop", () => {
       expect(tabRunLine(ready, "k2", cards)).toEqual({ kind: "loading", confirmation: false });
     });
 
-    it("says why when the Loop does not load or does not list the run", () => {
-      expect(tabRunLine({ kind: "error" }, "k1", cards)).toEqual({ kind: "message", text: LOOP_RESULTS_FAILED });
-      expect(tabRunLine(ready, "k9", cards)).toEqual({ kind: "message", text: "Not a run of this Loop" });
+    it("falls back to the results that Kitaru gives, with a note, when the Loop does not load or does not list the run", () => {
+      const kitaru = [{ ...card("mini", 1), replays: [{ replay_id: "p1", result: { passed: true } }] }] as unknown as EvalAggregate[];
+      const failed = tabRunLine({ kind: "error" }, "k1", kitaru);
+      expect(failed.kind === "line" && [failed.line.text, failed.note]).toEqual(["1 of 1 session passed", LOOP_NOT_AVAILABLE]);
+      const outside = tabRunLine(ready, "k9", kitaru);
+      expect(outside.kind === "line" && [outside.line.text, outside.note]).toEqual(["1 of 1 session passed", NOT_A_LOOP_RUN]);
     });
   });
 });

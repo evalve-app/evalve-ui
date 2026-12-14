@@ -94,7 +94,6 @@
   "src/pages/agent/ExperimentPage.tsx": {
     "regressed": 4,
     "baseline session": 2,
-    "rerun": 6,
     "pass rate": 1
   },
   "src/pages/agent/ExperimentsTab.tsx": {

@@ -9,7 +9,7 @@ import { changedFields } from "../../lib/experiments";
 import { experimentLabels, labelMatches } from "../../lib/experimentLabels";
 import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, latestRunFailures, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
-import { backendLoopOf, experimentReliability, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
+import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
 import { runStatus } from "../../lib/loopResults";
 import { casesListed } from "../../lib/runAggregates";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
@@ -264,11 +264,10 @@ export function ExperimentsTab() {
 // The Reliability cell of an experiment: for an experiment of a Loop, its
 // reliability score as the Loop page shows it ("67%", or "Run 2 of 4" before
 // it has one) and the change from the control experiment; "—" for an
-// experiment with no Loop. Under it, the evaluators that failed a case in the
-// latest run. `limitNote` is for a run with more replays than the dashboard loads.
+// experiment with no Loop, and "—" with "Loop not available" when its Loop
+// did not load. Under it, the evaluators that failed a case in the latest run. `limitNote` is for a run with more replays than the dashboard loads.
 function ReliabilityCell({ tabLoop, latestLine, limitNote }: { tabLoop: TabLoop; latestLine: TabRunLine | null; limitNote: string | null }) {
   if (tabLoop.kind === "loading") return <span className="muted">…</span>;
-  if (tabLoop.kind === "error") return <span className="muted">Could not load the Loop</span>;
   const reliability = tabLoop.kind === "ready" ? experimentReliability(tabLoop.loop, tabLoop.experiment) : null;
   const failures = latestLine?.kind === "line" ? latestRunFailures(latestLine.line.evaluators) : null;
   return (
@@ -277,6 +276,7 @@ function ReliabilityCell({ tabLoop, latestLine, limitNote }: { tabLoop: TabLoop;
         <span className="latest-rate">{reliability?.cell ?? "—"}</span>
         {reliability?.controlPoints != null ? <Delta points={reliability.controlPoints} versus="vs control" title={CONTROL_DELTA_TITLE} /> : null}
       </span>
+      {tabLoop.kind === "error" ? <span className="muted small">{LOOP_NOT_AVAILABLE}</span> : null}
       {failures ? <span className="muted small">{failures}</span> : null}
       {limitNote ? (
         <span className="muted small" title={REPLAY_LIMIT_TITLE}>
@@ -328,6 +328,7 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
             <span className="exp-run-overall">
               {[view.line.text, ...view.line.notes].join(" · ")}
               {view.line.detail ? <span className="muted"> · {view.line.detail}</span> : null}
+              {view.note ? <span className="muted"> · {view.note}</span> : null}
             </span>
             {limitNote ? (
               <span className="muted" title={REPLAY_LIMIT_TITLE}>
