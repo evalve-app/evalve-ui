@@ -15,7 +15,7 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
-import { baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { baselineComparison, baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
 import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare, sessionsWithoutReplay } from "../../lib/loopSessionResults";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { casesListed, evaluatorKey } from "../../lib/runAggregates";
@@ -339,10 +339,11 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
     .sort((a, b) => a.order - b.order);
 
   const counts = { ...passCounts(aggregate), ...countStates(rows.map((r) => r.state)) };
-  const { total, passed: resultPassed, baselinePassed } = counts;
   const score = scoreText(counts);
   const heading = cardHeading(aggregate);
-  const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
+  // The Baseline and the change count the same cases (see baselineComparison).
+  const vs = baselineComparison(aggregate);
+  const baselineScore = scoreText({ passed: vs.baselinePassed, scored: vs.compared });
 
   const fixed = rows.filter((r) => !r.before && r.after);
   const regressed = rows.filter((r) => r.before && !r.after);
@@ -363,9 +364,9 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
             <div className="score">
               <span className="score-label">Baseline</span>
               <span className="score-value mono">
-                {baselinePassed}/{total}
+                {baselineScore.value}
               </span>
-              <span className="score-pct">{total ? Math.round((baselinePassed / total) * 100) : 0}% passed</span>
+              <span className="score-pct">{baselineScore.detail}</span>
             </div>
             <span className="score-arrow" aria-hidden>
               →
@@ -377,7 +378,7 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
           <span className="score-value mono">{score.value}</span>
           <span className="score-pct">{score.detail}</span>
         </div>
-        {compared ? <Delta points={delta} /> : null}
+        {compared && vs.points != null ? <Delta points={vs.points} /> : null}
       </div>
 
       <div className={compared ? "case-grid" : "case-grid single"} role="table" aria-label={compared ? "Pass or fail per case, baseline and this run" : "Pass or fail per case in this run"}>

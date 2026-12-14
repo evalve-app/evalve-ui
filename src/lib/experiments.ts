@@ -78,6 +78,19 @@ export function hasBaseline(agg: EvalAggregate): boolean {
   return (agg.baseline?.count ?? 0) > 0 || (agg.replays ?? []).some((r) => r.baseline != null);
 }
 
+// The comparison with the recorded sessions, over the same cases on both
+// sides: the cases that this run scored (pass or fail) and whose recorded
+// session has a verdict. Counting the Baseline over all cases and this run
+// over its scored cases gave "30% → 50%, -10 pts". `points` is null with no
+// such case.
+export function baselineComparison(agg: EvalAggregate): { compared: number; baselinePassed: number; resultPassed: number; points: number | null } {
+  const same = (agg.replays ?? []).filter((r) => r.result?.passed != null && r.baseline?.passed != null);
+  const compared = same.length;
+  const baselinePassed = same.filter((r) => r.baseline!.passed).length;
+  const resultPassed = same.filter((r) => r.result!.passed).length;
+  return { compared, baselinePassed, resultPassed, points: compared ? Math.round(((resultPassed - baselinePassed) / compared) * 100) : null };
+}
+
 // What a result card says in the place of the comparison when the run has no
 // scores for the recorded sessions. Null when it has them.
 export function baselineNote(agg: EvalAggregate): string | null {

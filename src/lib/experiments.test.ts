@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { baselineNote, cardHeading, CASE_STATE_LABEL, caseState, countStates, hasBaseline, passCounts, scoreText, sortCards } from "./experiments";
+import { baselineComparison, baselineNote, cardHeading, CASE_STATE_LABEL, caseState, countStates, hasBaseline, passCounts, scoreText, sortCards } from "./experiments";
 
 const value = (passed: boolean) => ({ passed });
 const aggregate = (over: Partial<EvalAggregate>): EvalAggregate =>
@@ -128,5 +128,37 @@ describe("hasBaseline and baselineNote", () => {
     const agg = aggregate({ result: { count: 2, pass_rate: 1 }, replays: [{ replay_id: "p1", baseline: null, result: value(true) }] as EvalAggregate["replays"] });
     expect(hasBaseline(agg)).toBe(false);
     expect(baselineNote(agg)).toBe("The recorded sessions have no score in this run, so there is no baseline to compare with.");
+  });
+});
+
+describe("baselineComparison", () => {
+  const notCounted = { passed: null, value: "unscored" };
+  const pair = (i: number, baseline: boolean | null, result: boolean | null | typeof notCounted) => ({ replay_id: `p${i}`, baseline: baseline == null ? null : value(baseline), result: typeof result === "boolean" ? value(result) : result });
+
+  it("compares the same cases: the cases that this run scored, not all of them", () => {
+    // Recorded: 3 of 10 passed. This run scored 4 cases and passed 2; the
+    // recorded sessions of those 4 passed 2 too. It was "30% → 50%, -10 pts".
+    const replays = [
+      pair(1, true, true),
+      pair(2, true, false),
+      pair(3, false, true),
+      pair(4, false, false),
+      pair(5, true, notCounted),
+      pair(6, false, notCounted),
+      pair(7, false, notCounted),
+      pair(8, false, null),
+      pair(9, false, null),
+      pair(10, false, null),
+    ] as EvalAggregate["replays"];
+    expect(baselineComparison(aggregate({ replays }))).toEqual({ compared: 4, baselinePassed: 2, resultPassed: 2, points: 0 });
+  });
+
+  it("leaves out a case whose recorded session has no verdict", () => {
+    const replays = [pair(1, false, true), pair(2, null, true)] as EvalAggregate["replays"];
+    expect(baselineComparison(aggregate({ replays }))).toEqual({ compared: 1, baselinePassed: 0, resultPassed: 1, points: 100 });
+  });
+
+  it("has no change with no case to compare", () => {
+    expect(baselineComparison(aggregate({ replays: [pair(1, true, null)] as EvalAggregate["replays"] })).points).toBeNull();
   });
 });

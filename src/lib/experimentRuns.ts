@@ -3,7 +3,7 @@
 // numbers of the Loop (loopSessionResults.ts); an experiment with no Loop
 // counts the results that Kitaru gives, here.
 import { RUN_REPLAY_LIMIT, type EvalAggregate } from "../api/client";
-import { caseState, countStates, hasBaseline, passCounts, sortCards, type CaseState } from "./experiments";
+import { baselineComparison, caseState, countStates, hasBaseline, passCounts, sortCards, type CaseState } from "./experiments";
 import { evaluatorKey } from "./runAggregates";
 
 export type StateCounts = ReturnType<typeof countStates>;
@@ -77,7 +77,7 @@ export function kitaruRunLine(aggregates: EvalAggregate[], runStatus?: string): 
   const runEnded = runStatus === "failed" ? "The run failed" : runStatus === "canceled" || runStatus === "canceling" ? "The run was canceled" : null;
   const evaluators = sortCards(aggregates).map((agg) => {
     const counts = passCounts(agg);
-    const baselinePoints = hasBaseline(agg) && counts.total ? Math.round(((counts.passed - counts.baselinePassed) / counts.total) * 100) : null;
+    const baselinePoints = hasBaseline(agg) ? baselineComparison(agg).points : null;
     return { key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts, baselinePoints };
   });
   if (!empty && (c.noScore > 0 || runEnded)) {

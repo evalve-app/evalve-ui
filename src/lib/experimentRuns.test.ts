@@ -81,6 +81,13 @@ describe("kitaruRunLine", () => {
     expect(kitaruRunLine([scored]).evaluators[0].baselinePoints).toBe(25);
     expect(kitaruRunLine([agg("mini", [true])]).evaluators[0].baselinePoints).toBeNull();
   });
+
+  it("gives that change over the cases that this run scored, as the card does", () => {
+    // 2 of 4 scored cases passed, as their recorded sessions did; 2 cases not counted.
+    const some = { ...agg("mini", [true, true, false, false, "nc", "nc"]), baseline: { count: 6 } } as EvalAggregate;
+    some.replays = some.replays!.map((r, i) => ({ ...r, baseline: { passed: i === 0 || i === 2 } })) as EvalAggregate["replays"];
+    expect(kitaruRunLine([some]).evaluators[0].baselinePoints).toBe(0);
+  });
 });
 
 describe("kitaruRunLine: the rule of the Loop for an incomplete run", () => {
