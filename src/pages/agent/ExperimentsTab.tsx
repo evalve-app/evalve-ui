@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, FlaskConical, RefreshCw, Search } from "lucide-react";
 import { listExperimentRuns, listExperiments, type EvalAggregate, type Experiment, type ExperimentRun } from "../../api/client";
 import { Alert, Button, StatusLabel } from "../../design-system/components";
@@ -68,7 +68,19 @@ export function ExperimentsTab() {
   const loopIds = useMemo(() => [...new Set([...loopOf.values()].map((o) => o.loopId))], [loopOf]);
   const loopDetails = useQueries({ queries: loopIds.map((id) => ({ ...loopQuery(id), refetchInterval: (q: { state: { data?: Parameters<typeof loopDetailPollInterval>[0] } }) => loopDetailPollInterval(q.state.data, false) })) });
   const anyLoopRunning = loopDetails.some((q) => q.data?.status === "running");
-  useEffect(() => setLoopRunning(anyLoopRunning), [anyLoopRunning]);
+  // When the last running Loop stops, its final run may have started and ended
+  // between two reads of the runs, while the Loop's score already counts it:
+  // read the experiments and the runs one last time.
+  const queryClient = useQueryClient();
+  const wasLoopRunning = useRef(false);
+  useEffect(() => {
+    if (wasLoopRunning.current && !anyLoopRunning) {
+      void queryClient.invalidateQueries({ queryKey: ["experiments", agentId] });
+      void queryClient.invalidateQueries({ queryKey: ["experiment-runs"] });
+    }
+    wasLoopRunning.current = anyLoopRunning;
+    setLoopRunning(anyLoopRunning);
+  }, [anyLoopRunning, agentId, queryClient]);
   const tabLoopOf = (experimentId: string): TabLoop => {
     const of = loopOf.get(experimentId);
     if (!of) return { kind: "none" };
