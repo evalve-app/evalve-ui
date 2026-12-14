@@ -7,7 +7,7 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { formatCost, formatDateTime, formatRelative } from "../../lib/format";
 import { changedFields } from "../../lib/experiments";
 import { experimentLabels, labelMatches } from "../../lib/experimentLabels";
-import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunFailures, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
+import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunText, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, loopRunningText, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
 import { runStatus } from "../../lib/loopResults";
@@ -269,7 +269,7 @@ export function ExperimentsTab() {
 function ReliabilityCell({ tabLoop, latestLine, limitNote }: { tabLoop: TabLoop; latestLine: TabRunLine | null; limitNote: string | null }) {
   if (tabLoop.kind === "loading") return <span className="muted">…</span>;
   const reliability = tabLoop.kind === "ready" ? experimentReliability(tabLoop.loop, tabLoop.experiment) : null;
-  const failures = latestLine?.kind === "line" ? latestRunFailures(latestLine.line.evaluators) : null;
+  const failures = latestLine?.kind === "line" ? latestRunText(latestLine.line) : null;
   return (
     <div className="latest-result stacked">
       <span className="pass-rate compact">

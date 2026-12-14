@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { combinedResults, countNotes, hasNoResults, kitaruRunLine, latestRunFailures, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
+import { combinedResults, countNotes, hasNoResults, kitaruRunLine, latestRunFailures, latestRunText, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
 
 // A run with no Loop: the results that Kitaru gives. `null` is a case with no
 // evaluation of the evaluator (No score), "nc" one with a result and no
@@ -130,6 +130,25 @@ describe("hasNoResults", () => {
 
   it("is false for a line of the Loop with no evaluator: its summary says why", () => {
     expect(hasNoResults({ text: "Incomplete", detail: "10 sessions have no score", notes: [], confirmation: false, evaluators: [] })).toBe(false);
+  });
+});
+
+describe("latestRunText", () => {
+  // The run of the review: 10 sessions, 8 replays failed, the 2 others passed both evaluators.
+  const run = kitaruRunLine([agg("A", [true, true, null, null, null, null, null, null, null, null]), agg("B", [true, true, null, null, null, null, null, null, null, null])]);
+
+  it("says Incomplete, not passed, for an incomplete run with no fails", () => {
+    expect(run.text).toBe("Incomplete");
+    expect(latestRunText(run)).toBe("Latest run incomplete · 8 sessions have no score");
+  });
+
+  it("names the real fails first, also of an incomplete run", () => {
+    const failing = kitaruRunLine([agg("A", [false, true, null]), agg("B", [true, true, null])]);
+    expect(latestRunText(failing)).toBe("Latest run failed: A 1");
+  });
+
+  it("says passed for a complete run with no fails", () => {
+    expect(latestRunText(kitaruRunLine([agg("A", [true, true]), agg("B", [true, true])]))).toBe("Latest run passed all 2 evaluators");
   });
 });
 

@@ -109,6 +109,15 @@ export function latestRunFailures(evaluators: EvaluatorLine[]): string | null {
     .join(" · ")}${more > 0 ? ` · +${more} more` : ""}`;
 }
 
+// The line under the score of an experiment, for its latest run: its real
+// fails first (latestRunFailures); with none, an Incomplete run says so, and
+// not "passed": its sessions with no score are out of the counts.
+export function latestRunText(line: RunLine): string | null {
+  const failed = line.evaluators.some((e) => e.counts.failed > 0);
+  if (!failed && line.text === INCOMPLETE) return ["Latest run incomplete", ...(line.detail ? [line.detail] : [])].join(" · ");
+  return latestRunFailures(line.evaluators);
+}
+
 export const CONTROL_DELTA_TITLE = "Change in reliability score from the control experiment of the Loop";
 
 // What the "Replay cost" label means, for a tooltip.
