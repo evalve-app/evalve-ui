@@ -20,7 +20,8 @@ import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare, se
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { casesListed, evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
-import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote } from "../../lib/experimentRuns";
+import { runResultText } from "../../lib/loopExperiments";
+import { COST_NOT_LOADED, INCOMPLETE, kitaruRunLine, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
 import { cohortSessionsQuery, loopQuery } from "../../lib/queries";
 import { runCostQuery } from "../../lib/runCostQuery";
@@ -178,6 +179,14 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         ? "This run is not a run of the Loop, so the cards show the results as the evaluators returned them."
         : null;
   const fromLoop = !!ofLoop && !!loop.data && !!loopRun;
+  // An Incomplete run is not a final result, so the page says so above the
+  // cards: the Loop's reason for a run of the Loop, and the same rule for
+  // Kitaru's results (a session with no score, or a run that failed or was
+  // canceled).
+  const kitaruLine = (!ofLoop || fallback) && !running && aggregates.data ? kitaruRunLine(aggregates.data, run.status) : null;
+  const incompleteLine = fromLoop
+    ? loopRun?.result?.outcome === "incomplete" ? runResultText(loopRun.result) : null
+    : kitaruLine?.text === INCOMPLETE ? kitaruLine : null;
   const squaresOf = (agg: EvalAggregate) => (loopRun?.result ? loopCardSquares(agg, loopRun, (id) => cases.get(id)?.recordedSessionId ?? null) : undefined);
   // The sessions of the Loop run with no replay get a square too, with the case of the cohort.
   const unreplayed = useMemo(() => {
@@ -244,7 +253,12 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         </Alert>
       ) : null}
       {fallback ? <Alert title={fallback} /> : null}
-      {fromLoop && replays.isError ? (
+      {incompleteLine ? (
+        <Alert title={incompleteLine.detail ? `${INCOMPLETE}: ${incompleteLine.detail}` : INCOMPLETE}>
+          <p>As the Loop counts a run, this one is not a final result: the scores leave out the sessions with no score.</p>
+        </Alert>
+      ) : null}
+      {fromLoop && !replays.data && replays.isError ? (
         <Alert variant="destructive" title="Could not load the session results of this run">
           {replays.error.message} Refresh tries again.
         </Alert>

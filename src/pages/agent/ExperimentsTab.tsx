@@ -171,7 +171,7 @@ export function ExperimentsTab() {
                 // The latest run with results, for the failures under the score.
                 const latestDone = finished.at(-1);
                 const latestAggregates = latestDone ? aggregatesOf.get(latestDone.id) : undefined;
-                const latestLine = latestDone ? tabRunLine(tabLoop, latestDone.id, latestAggregates) : null;
+                const latestLine = latestDone ? tabRunLine(tabLoop, latestDone.id, latestAggregates, latestDone.status) : null;
                 const limitNote = latestDone && latestAggregates ? replayLimitNote(casesListed(latestAggregates), latestDone.progress.total) : null;
                 const costsLoaded = finished.every((r) => costs.has(r.id));
                 // A total without one of the runs would be too low, so one failed request means no total.
@@ -293,7 +293,7 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
   const running = run.status === "running";
   const aggregates = useQuery({ ...runAggregatesQuery(run), enabled: !running });
   const cost = useQuery({ ...runCostQuery(run), enabled: !running });
-  const view = running || aggregates.isError ? null : tabRunLine(tabLoop, run.id, aggregates.data);
+  const view = running || aggregates.isError ? null : tabRunLine(tabLoop, run.id, aggregates.data, run.status);
   const limitNote = aggregates.data ? replayLimitNote(casesListed(aggregates.data), run.progress.total) : null;
   const when = run.ended_at ?? run.created;
   const confirmation = view?.kind === "line" ? view.line.confirmation : view?.kind === "loading" && view.confirmation;
@@ -322,7 +322,8 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
         ) : view.kind === "message" ? (
           <span className="muted">{view.text}</span>
         ) : hasNoResults(view.line) ? (
-          <span className="muted">No results</span>
+          // The note says why the Loop's numbers are not here.
+          <span className="muted">{["No results", ...(view.note ? [view.note] : [])].join(" · ")}</span>
         ) : (
           <>
             <span className="exp-run-overall">

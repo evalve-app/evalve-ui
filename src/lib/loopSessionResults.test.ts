@@ -246,5 +246,11 @@ describe("the Experiments tab, for an experiment of a Loop", () => {
       const outside = tabRunLine(ready, "k9", kitaru);
       expect(outside.kind === "line" && [outside.line.text, outside.note]).toEqual(["1 of 1 session passed", NOT_A_LOOP_RUN]);
     });
+
+    it("applies the rule of the Loop to the results that Kitaru gives: a canceled run is Incomplete", () => {
+      const kitaru = [{ ...card("mini", 1), replays: [{ replay_id: "p1", result: { passed: true } }] }] as unknown as EvalAggregate[];
+      const r = tabRunLine({ kind: "none" }, "k1", kitaru, "canceled");
+      expect(r.kind === "line" && [r.line.text, r.line.detail]).toEqual(["Incomplete", "The run was canceled"]);
+    });
   });
 });

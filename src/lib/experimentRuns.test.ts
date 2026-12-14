@@ -83,10 +83,39 @@ describe("kitaruRunLine", () => {
   });
 });
 
+describe("kitaruRunLine: the rule of the Loop for an incomplete run", () => {
+  it("says Incomplete, as the Loop page, when a session has no score", () => {
+    const line = kitaruRunLine([agg("full", [true, true, null, null]), agg("mini", [true, "nc", null, null])], "completed");
+    expect(line).toMatchObject({ text: "Incomplete", detail: "2 sessions have no score", notes: [] });
+    expect(line.evaluators.map((e) => e.name)).toEqual(["full", "mini"]);
+  });
+
+  it("keeps the Not counted note of an incomplete run", () => {
+    expect(kitaruRunLine([agg("mini", [true, "nc", null])])).toMatchObject({ text: "Incomplete", detail: "1 session has no score", notes: ["1 not counted"] });
+  });
+
+  it("says Incomplete for a run that was canceled or failed, also when each session has a score", () => {
+    expect(kitaruRunLine([agg("mini", [true])], "canceled")).toMatchObject({ text: "Incomplete", detail: "The run was canceled" });
+    expect(kitaruRunLine([agg("mini", [true])], "failed")).toMatchObject({ text: "Incomplete", detail: "The run failed" });
+  });
+
+  it("is complete when each session has a score and the run completed", () => {
+    expect(kitaruRunLine([agg("mini", [true, false, "nc"])], "completed").text).toBe("1 of 2 sessions passed");
+  });
+});
+
 describe("hasNoResults", () => {
   it("is true only for a line with no evaluator, no verdict and no note", () => {
     expect(hasNoResults(kitaruRunLine([]))).toBe(true);
     expect(hasNoResults(kitaruRunLine([agg("mini", [true])]))).toBe(false);
+  });
+
+  it("is true for a run with no result even when the run was canceled: nothing to show", () => {
+    expect(hasNoResults(kitaruRunLine([], "canceled"))).toBe(true);
+  });
+
+  it("does not read the text: a line of Kitaru with the words of an empty line still has evaluators", () => {
+    expect(hasNoResults(kitaruRunLine([agg("mini", ["nc"])]))).toBe(false);
   });
 
   it("is false for a line of the Loop with no evaluator: its summary says why", () => {

@@ -16,8 +16,10 @@ export type EvaluatorLine = { key: string; name: string; counts: StateCounts; ba
 
 // One run line. `text`: "2 of 3 sessions passed", "Incomplete", or "No
 // scored sessions". `notes`: "7 not counted" and the like, each one only when
-// its count is above 0.
-export type RunLine = { text: string; detail: string | null; notes: string[]; confirmation: boolean; evaluators: EvaluatorLine[] };
+// its count is above 0. `empty`: a line of Kitaru with no result at all (no
+// evaluator wrote one); a line of the Loop is never empty, its summary says
+// why.
+export type RunLine = { text: string; detail: string | null; notes: string[]; confirmation: boolean; evaluators: EvaluatorLine[]; empty?: boolean };
 
 // How many evaluators the failures text names before "+N more".
 const NAMED = 3;
@@ -25,6 +27,10 @@ const NAMED = 3;
 export const NO_SCORED_SESSIONS = "No scored sessions";
 
 export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+// "2 sessions have no score", in the words of an incomplete run of the Loop
+// page (runResultText in loopExperiments.ts).
+export const noScoreText = (count: number) => `${sessionCount(count)} ${count === 1 ? "has" : "have"} no score`;
 
 // The evaluators of a run in the order of the cards, each one with the counts
 // of its states. `stateOf` gives the states of one evaluator's cases.
@@ -57,24 +63,35 @@ export function countNotes({ notCounted, noScore }: { notCounted: number; noScor
 
 // The line of a run of an experiment with no Loop, from the results that
 // Kitaru gives. `aggregates` must list each replay of the run (see
-// runAggregatesQuery.ts).
-export function kitaruRunLine(aggregates: EvalAggregate[]): RunLine {
+// runAggregatesQuery.ts). `runStatus` is the status of the Kitaru run.
+//
+// It follows the rule of the Loop: a run is Incomplete when a session has no
+// score (its replay failed or was canceled, or an evaluator wrote no result
+// for it), or when the run itself failed or was canceled. An incomplete run is
+// not a final result, so its line says "Incomplete" and why, as on the Loop
+// page, and not "8 of 8 sessions passed". Its evaluators still show.
+export function kitaruRunLine(aggregates: EvalAggregate[], runStatus?: string): RunLine {
   const c = combinedResults(aggregates);
   const scored = c.passed + c.failed;
+  const empty = aggregates.length === 0;
+  const runEnded = runStatus === "failed" ? "The run failed" : runStatus === "canceled" || runStatus === "canceling" ? "The run was canceled" : null;
   const evaluators = sortCards(aggregates).map((agg) => {
     const counts = passCounts(agg);
     const baselinePoints = hasBaseline(agg) && counts.total ? Math.round(((counts.passed - counts.baselinePassed) / counts.total) * 100) : null;
     return { key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts, baselinePoints };
   });
-  return { text: scored ? `${c.passed} of ${sessionCount(scored)} passed` : NO_SCORED_SESSIONS, detail: null, notes: countNotes(c), confirmation: false, evaluators };
+  if (!empty && (c.noScore > 0 || runEnded)) {
+    return { text: INCOMPLETE, detail: c.noScore ? noScoreText(c.noScore) : runEnded, notes: countNotes({ ...c, noScore: 0 }), confirmation: false, evaluators };
+  }
+  return { text: scored ? `${c.passed} of ${sessionCount(scored)} passed` : NO_SCORED_SESSIONS, detail: null, notes: countNotes(c), confirmation: false, evaluators, empty };
 }
 
-// True when a run line has nothing to show: Kitaru gave no result, and no
-// Loop summary (such as "Incomplete · 10 sessions have no score") says why.
-// A line of the Loop always has its summary, also with no evaluator.
-export function hasNoResults(line: RunLine): boolean {
-  return line.evaluators.length === 0 && line.text === NO_SCORED_SESSIONS && line.notes.length === 0;
-}
+export const INCOMPLETE = "Incomplete";
+
+// True when a run line has nothing to show: Kitaru gave no result. A line of
+// the Loop always has its summary (such as "Incomplete · 10 sessions have no
+// score"), also with no evaluator.
+export const hasNoResults = (line: RunLine): boolean => line.empty === true;
 
 // What the row of an experiment says of its latest run: "Latest run failed:
 // scope-handling 3 · input-handling 2", or "Latest run passed all 4

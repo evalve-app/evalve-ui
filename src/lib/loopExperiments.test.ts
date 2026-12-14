@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LoopDetail } from "../api/evalve";
+import { INCOMPLETE, noScoreText } from "./experimentRuns";
 import { casesWarning, cohortCases, compareExperimentSettings, compareExperimentSummaries, confirmationRuns, evidenceWarning, experimentsSection, meanCell, promptDiffOf, runResultText, shownRuns, type DetailPrompt, type ExperimentsInput } from "./loopExperiments";
 
 type Experiment = LoopDetail["experiments"][number];
@@ -294,6 +295,11 @@ describe("the shared words of an Experiment and its Runs", () => {
     expect(runResultText(result({ passed: 2, failed: 1 }))).toEqual({ text: "2 of 3 sessions passed", detail: null });
     expect(runResultText(result({ passed: 1, failed: 0 }))).toEqual({ text: "1 of 1 session passed", detail: null });
     expect(runResultText(result({ outcome: "incomplete", unscored: 1 }))).toEqual({ text: "Incomplete", detail: "1 session has no score" });
+  });
+
+  it("gives an incomplete Run the words that a run of Kitaru's results uses (kitaruRunLine)", () => {
+    for (const unscored of [1, 3]) expect(runResultText(result({ outcome: "incomplete", unscored })).detail).toBe(noScoreText(unscored));
+    expect(runResultText(result({ outcome: "incomplete", unscored: 1 })).text).toBe(INCOMPLETE);
   });
 
   it("finds the confirmation Runs after the first n complete Runs; an incomplete Run does not move the count", () => {

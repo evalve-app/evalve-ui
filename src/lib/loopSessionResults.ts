@@ -133,12 +133,12 @@ export type TabRunLine = { kind: "loading"; confirmation: boolean } | { kind: "m
 export const LOOP_NOT_AVAILABLE = "Loop not available";
 export const NOT_A_LOOP_RUN = "Not a run of the Loop";
 
-export function tabRunLine(loop: TabLoop, kitaruRunId: string, aggregates: EvalAggregate[] | undefined): TabRunLine {
+export function tabRunLine(loop: TabLoop, kitaruRunId: string, aggregates: EvalAggregate[] | undefined, runStatus?: string): TabRunLine {
   if (!aggregates || loop.kind === "loading") return { kind: "loading", confirmation: false };
-  if (loop.kind === "none") return { kind: "line", line: kitaruRunLine(aggregates) };
-  if (loop.kind === "error") return { kind: "line", line: kitaruRunLine(aggregates), note: LOOP_NOT_AVAILABLE };
+  if (loop.kind === "none") return { kind: "line", line: kitaruRunLine(aggregates, runStatus) };
+  if (loop.kind === "error") return { kind: "line", line: kitaruRunLine(aggregates, runStatus), note: LOOP_NOT_AVAILABLE };
   const r = loopRunLine(loop.loop, loop.experiment, kitaruRunId, aggregates);
-  if (r.state === "missing") return { kind: "line", line: kitaruRunLine(aggregates), note: NOT_A_LOOP_RUN };
+  if (r.state === "missing") return { kind: "line", line: kitaruRunLine(aggregates, runStatus), note: NOT_A_LOOP_RUN };
   // The words of the run page for the same run (ExperimentPage.tsx).
   if (r.state === "uncollected") return { kind: "message", text: "The Loop has no session results for this run." };
   if (r.state === "waiting") return { kind: "loading", confirmation: r.confirmation };
