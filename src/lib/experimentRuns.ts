@@ -77,7 +77,10 @@ export function kitaruRunLine(aggregates: EvalAggregate[], runStatus?: string): 
   const runEnded = runStatus === "failed" ? "The run failed" : runStatus === "canceled" || runStatus === "canceling" ? "The run was canceled" : null;
   const evaluators = sortCards(aggregates).map((agg) => {
     const counts = passCounts(agg);
-    const baselinePoints = hasBaseline(agg) ? baselineComparison(agg).points : null;
+    // The line shows passed ÷ scored, so the change shows only when it counts
+    // the same cases: each scored case has a verdict for its recorded session.
+    const vs = hasBaseline(agg) ? baselineComparison(agg) : null;
+    const baselinePoints = vs && vs.compared === counts.scored ? vs.points : null;
     return { key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts, baselinePoints };
   });
   if (!empty && (c.noScore > 0 || runEnded)) {

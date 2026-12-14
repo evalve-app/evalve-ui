@@ -91,6 +91,12 @@ describe("kitaruRunLine", () => {
     some.replays = some.replays!.map((r, i) => ({ ...r, baseline: { passed: i === 0 || i === 2 } })) as EvalAggregate["replays"];
     expect(kitaruRunLine([some]).evaluators[0].baselinePoints).toBe(0);
   });
+
+  it("gives no change when a scored case has no verdict for its recorded session: \"1/2\" with \"±0\" would contradict", () => {
+    const partial = { ...agg("mini", [true, false]), baseline: { count: 1 } } as EvalAggregate;
+    partial.replays = partial.replays!.map((r, i) => ({ ...r, baseline: i === 0 ? { passed: true } : null })) as EvalAggregate["replays"];
+    expect(kitaruRunLine([partial]).evaluators[0].baselinePoints).toBeNull();
+  });
 });
 
 describe("kitaruRunLine: the rule of the Loop for an incomplete run", () => {

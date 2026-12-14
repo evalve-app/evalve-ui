@@ -345,9 +345,12 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
       resultSessionId: cases.get(r.replay_id)?.resultSessionId ?? null,
       before: !!r.baseline?.passed,
       after: !!r.result?.passed,
+      baselineState: caseState(r.baseline),
+      // Compared with the recorded session: both have a verdict (see baselineComparison).
+      matched: r.baseline?.passed != null && r.result?.passed != null,
       ...squareOf(r),
     }))
-    .concat(extraRows.map((x) => ({ ...x, resultSessionId: null, before: false, after: false })))
+    .concat(extraRows.map((x) => ({ ...x, resultSessionId: null, before: false, after: false, baselineState: "no-score" as CaseState, matched: false })))
     .sort((a, b) => a.order - b.order);
 
   const counts = { ...passCounts(aggregate), ...countStates(rows.map((r) => r.state)) };
@@ -356,10 +359,16 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
   // The Baseline and the change count the same cases (see baselineComparison).
   const vs = baselineComparison(aggregate);
   const baselineScore = scoreText({ passed: vs.baselinePassed, scored: vs.compared });
+  // With a Baseline, "This run" counts the same cases as the Baseline, and the
+  // note says how many scored cases are left out of the comparison.
+  const runScore = compared ? scoreText({ passed: vs.resultPassed, scored: vs.compared }) : score;
+  const leftOut = compared ? counts.scored - vs.compared : 0;
 
-  const fixed = rows.filter((r) => !r.before && r.after);
-  const regressed = rows.filter((r) => r.before && !r.after);
-  const stillFailing = rows.filter((r) => !r.before && !r.after);
+  // The changes count only the compared cases: a missing verdict is no fail.
+  const fixed = rows.filter((r) => r.matched && !r.before && r.after);
+  const regressed = rows.filter((r) => r.matched && r.before && !r.after);
+  const stillFailing = rows.filter((r) => r.matched && !r.before && !r.after);
+  const notCompared = rows.filter((r) => !r.matched);
 
   return (
     <div className="panel">
@@ -387,11 +396,16 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
         ) : null}
         <div className="score">
           <span className="score-label">This run</span>
-          <span className="score-value mono">{score.value}</span>
-          <span className="score-pct">{score.detail}</span>
+          <span className="score-value mono">{runScore.value}</span>
+          <span className="score-pct">{runScore.detail}</span>
         </div>
         {compared && vs.points != null ? <Delta points={vs.points} /> : null}
       </div>
+      {leftOut > 0 ? (
+        <p className="muted small">
+          Compared over the {vs.compared} cases with a verdict in both. {leftOut} more scored {leftOut === 1 ? "case has" : "cases have"} no verdict for the recorded session; this run alone: {score.value} · {score.detail}.
+        </p>
+      ) : null}
 
       <div className={compared ? "case-grid" : "case-grid single"} role="table" aria-label={compared ? "Pass or fail per case, baseline and this run" : "Pass or fail per case in this run"}>
         <div className="case-grid-labels" role="rowgroup">
@@ -400,11 +414,12 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
         </div>
         <div className="case-grid-cols">
           {rows.map((r) => {
-            const change = !compared ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
+            const change = !compared || !r.matched ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
+            const before = CASE_STATE_LABEL[r.baselineState];
             const after = r.label;
             return (
-              <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${r.before ? "Pass" : "Fail"} → ${after}` : `${r.name}: ${after}`}>
-                {compared ? <GridCell state={r.before ? "pass" : "fail"} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${r.before ? "Pass" : "Fail"}`} /> : null}
+              <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${before} → ${after}` : `${r.name}: ${after}`}>
+                {compared ? <GridCell state={r.baselineState} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${before}`} /> : null}
                 <GridCell state={r.state} sessionId={r.resultSessionId} title={`${r.name}, this run: ${after}`} />
                 <span className="case-num">{r.name.replace(/^\D+-?/, "") || r.name}</span>
               </div>
@@ -418,6 +433,7 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
           <ChangeGroup tone="success" label="Fixed" items={fixed} empty="None" />
           <ChangeGroup tone="destructive" label="Regressed" items={regressed} empty="None" />
           <ChangeGroup tone="muted" label="Still failing" items={stillFailing} empty="None" />
+          {notCompared.length ? <ChangeGroup tone="muted" label="Not compared" items={notCompared} empty="None" /> : null}
         </div>
       ) : (
         <div className="change-summary">
