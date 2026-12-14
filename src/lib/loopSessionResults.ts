@@ -8,7 +8,7 @@ import type { LoopDetail } from "../api/evalve";
 import { loopExperiment } from "./experimentLabels";
 import { countNotes, evaluatorLines, kitaruRunLine, type RunLine } from "./experimentRuns";
 import type { CaseState } from "./experiments";
-import { confirmationRuns, meanCell, runResultText, runSquareState, type SessionResult } from "./loopExperiments";
+import { confirmationRuns, meanCell, runningText, runResultText, runSquareState, type SessionResult } from "./loopExperiments";
 
 type LoopRun = LoopDetail["experiments"][number]["runs"][number];
 
@@ -132,6 +132,17 @@ export type TabRunLine = { kind: "loading"; confirmation: boolean } | { kind: "m
 
 export const LOOP_NOT_AVAILABLE = "Loop not available";
 export const NOT_A_LOOP_RUN = "Not a run of the Loop";
+
+// The words of the Loop page for a run that the Loop has not collected yet
+// while the Loop runs: "Running, 4 of 10 sessions scored" from its Provisional
+// results, or "Running" with none yet. Null when the Loop does not list the
+// run, has collected it, or has ended.
+export function loopRunningText(loop: LoopDetail, experiment: number, kitaruRunId: string): string | null {
+  const e = loop.experiments.find((x) => x.number === experiment);
+  const r = loopRunOf(loop, experiment, kitaruRunId);
+  if (!e || !r || r.result || loop.status !== "running") return null;
+  return runningText(e, r, { loop });
+}
 
 export function tabRunLine(loop: TabLoop, kitaruRunId: string, aggregates: EvalAggregate[] | undefined, runStatus?: string): TabRunLine {
   if (!aggregates || loop.kind === "loading") return { kind: "loading", confirmation: false };

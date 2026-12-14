@@ -16,7 +16,7 @@ import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
 import { baselineComparison, baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
-import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunOf, loopSquare, sessionsWithoutReplay } from "../../lib/loopSessionResults";
+import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunningText, loopRunOf, loopSquare, sessionsWithoutReplay } from "../../lib/loopSessionResults";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { casesListed, evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
@@ -183,6 +183,8 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         ? "This run is not a run of the Loop, so the cards show the results as the evaluators returned them."
         : null;
   const fromLoop = !!ofLoop && !!loop.data && !!loopRun;
+  // "Running, 4 of 10 sessions scored" while the running Loop has not collected the run.
+  const runningLine = ofLoop && loop.data ? loopRunningText(loop.data, ofLoop.experiment, run.id) : null;
   // An Incomplete run is not a final result, so the page says so above the
   // cards: the Loop's reason for a run of the Loop, and the same rule for
   // Kitaru's results (a session with no score, or a run that failed or was
@@ -271,6 +273,12 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
         // The squares also wait for the replays, which match each replay to its session.
         !loopRun?.result && loop.data?.status !== "running" && !running ? (
           <p className="muted">The Loop has no session results for this run.</p>
+        ) : runningLine ? (
+          // The words of the Loop page while the Loop has not collected the run: never Kitaru's cards.
+          <div>
+            <p>{runningLine}</p>
+            <p className="muted">The result cards show when the Loop collects this run.</p>
+          </div>
         ) : (
           <div className="skeleton-block" />
         )

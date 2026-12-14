@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
 import type { LoopDetail } from "../api/evalve";
-import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_NOT_AVAILABLE, loopCardSquares, loopRunLine, loopRunOf, loopSquare, NOT_A_LOOP_RUN, sessionsWithoutReplay, tabRunLine, type TabLoop } from "./loopSessionResults";
+import { backendLoopOf, evaluatorRef, experimentReliability, LOOP_NOT_AVAILABLE, loopCardSquares, loopRunningText, loopRunLine, loopRunOf, loopSquare, NOT_A_LOOP_RUN, sessionsWithoutReplay, tabRunLine, type TabLoop } from "./loopSessionResults";
 
 const LOOP_ID = "6566fe7d-2b56-4e14-9cee-07e69c7eeae7";
 
@@ -215,6 +215,23 @@ describe("the Experiments tab, for an experiment of a Loop", () => {
     it("is missing for a run that the Loop does not list", () => {
       expect(loopRunLine(loop, 1, "k9", cards)).toEqual({ state: "missing" });
       expect(loopRunLine(loop, 7, "k1", cards)).toEqual({ state: "missing" });
+    });
+  });
+
+  describe("loopRunningText", () => {
+    const tenSessions = Array.from({ length: 10 }, (_, i) => ({ session_id: `s${i}` }));
+    const open = (provisional: { session_id: string }[] | null) => ({ number: 2, run_id: "k2", result: null, provisional }) as unknown as Run;
+    const withSessions = (runs: Run[], status = "running") => loopOf([{ ...experiment(1, "0.5", runs), sessions: tenSessions } as unknown as Experiment], 2, status);
+
+    it("gives the words of the Loop page for the open run: the sessions with a Provisional result", () => {
+      expect(loopRunningText(withSessions([run(1), open([{ session_id: "s1" }, { session_id: "s2" }, { session_id: "s3" }, { session_id: "s4" }])]), 1, "k2")).toBe("Running, 4 of 10 sessions scored");
+      expect(loopRunningText(withSessions([run(1), open(null)]), 1, "k2")).toBe("Running");
+    });
+
+    it("is null for a collected run, a run the Loop does not list, and a Loop that ended", () => {
+      expect(loopRunningText(withSessions([run(1), open([])]), 1, "k1")).toBeNull();
+      expect(loopRunningText(withSessions([run(1), open([])]), 1, "k9")).toBeNull();
+      expect(loopRunningText(withSessions([run(1), open([])], "cancelled"), 1, "k2")).toBeNull();
     });
   });
 

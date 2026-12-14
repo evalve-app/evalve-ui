@@ -9,7 +9,7 @@ import { changedFields } from "../../lib/experiments";
 import { experimentLabels, labelMatches } from "../../lib/experimentLabels";
 import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunFailures, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
-import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
+import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, loopRunningText, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
 import { runStatus } from "../../lib/loopResults";
 import { casesListed } from "../../lib/runAggregates";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
@@ -294,6 +294,8 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
   const aggregates = useQuery({ ...runAggregatesQuery(run), enabled: !running });
   const cost = useQuery({ ...runCostQuery(run), enabled: !running });
   const view = running || aggregates.isError ? null : tabRunLine(tabLoop, run.id, aggregates.data, run.status);
+  // A run of a running Loop that the Loop has not collected yet: the words of the Loop page.
+  const loopRunning = tabLoop.kind === "ready" ? loopRunningText(tabLoop.loop, tabLoop.experiment, run.id) : null;
   const limitNote = aggregates.data ? replayLimitNote(casesListed(aggregates.data), run.progress.total) : null;
   const when = run.ended_at ?? run.created;
   const confirmation = view?.kind === "line" ? view.line.confirmation : view?.kind === "loading" && view.confirmation;
@@ -313,7 +315,9 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
         {running || cost.isPending ? "…" : cost.isError ? COST_NOT_LOADED : formatCost(cost.data)}
       </span>
       <div className="exp-run-results">
-        {running ? (
+        {loopRunning && (running || !view || view.kind === "loading") ? (
+          <span className="muted">{loopRunning}</span>
+        ) : running ? (
           <span className="muted">Running…</span>
         ) : aggregates.isError ? (
           <span className="muted">Could not load the results of this run</span>

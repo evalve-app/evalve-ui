@@ -267,7 +267,7 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
 
 // The text of a Run with no result. For the open Run with Provisional results,
 // it counts each session that has one, also a session that does not count.
-function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string {
+export function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string {
   const provisional = isOpenRun(r, ctx) ? (r.provisional ?? null) : null; // an older backend sends no field
   return provisional ? `Running, ${provisional.length} of ${sessionCount(e.sessions.length)} scored` : "Running";
 }
