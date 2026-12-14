@@ -165,10 +165,19 @@ export function ExperimentsTab() {
 
       {list.length > 0 ? (
         <div className="table-card">
-          <table className="data-table">
+          <table className="data-table experiments-table">
+            <colgroup>
+              <col />
+              <col className="experiment-changes-col" />
+              <col className="experiment-runs-col" />
+              <col className="experiment-reliability-col" />
+              <col className="experiment-cost-col" />
+              <col className="experiment-last-run-col" />
+              <col className="experiment-actions-col" />
+            </colgroup>
             <thead>
               <tr>
-                <th className="fill">Experiment</th>
+                <th>Experiment</th>
                 <th>Changes</th>
                 <th className="num">Runs</th>
                 <th title="The Loop's score for this experiment, as on the Loop page">Reliability</th>
@@ -199,7 +208,7 @@ export function ExperimentsTab() {
                 return (
                   <Fragment key={e.id}>
                     <tr className="clickable-row" tabIndex={0} onClick={() => navigate(e.id)} onKeyDown={(ev) => ev.key === "Enter" && navigate(e.id)}>
-                      <td className="fill shrink">
+                      <td>
                         <div className="exp-cell">
                           <span className="exp-name" title={label.kitaruName}>
                             {label.name}
