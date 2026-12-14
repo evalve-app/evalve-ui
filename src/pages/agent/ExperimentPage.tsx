@@ -403,7 +403,7 @@ function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: 
       </div>
       {leftOut > 0 ? (
         <p className="muted small">
-          Compared over the {vs.compared} cases with a verdict in both. {leftOut} more scored {leftOut === 1 ? "case has" : "cases have"} no verdict for the recorded session; this run alone: {score.value} · {score.detail}.
+          Compared over the {vs.compared} {vs.compared === 1 ? "case" : "cases"} with a verdict in both. {leftOut} more scored {leftOut === 1 ? "case has" : "cases have"} no verdict for the recorded session; this run alone: {score.value} · {score.detail}.
         </p>
       ) : null}
 
