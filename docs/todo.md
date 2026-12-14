@@ -38,6 +38,7 @@ Open work, in the order we planned it. The order follows what the Friday demo cl
 - Cost in Final results. The server gives no cost for an experiment run.
 - ~~Cohorts with more than 50 cases. The server gives results for only the 50 most recent replays of a run, so this needs a server change. Today the count says "first 50 of N".~~ Built with no server change: the dashboard loads the evaluations of the replays that the aggregates call leaves out (`src/lib/runAggregatesQuery.ts`). The experiment list still uses the aggregates call alone, and takes its counts from the totals of the server.
 - Always load the control experiment together with the newest experiments. The loop page loads only the newest 20 experiments, so on a longer loop "was N of M" and the "Got worse" card do not show until the person shows the older experiments. The fix changes the gates of the Post-MVP view and the compare page, because they then compare with the baseline lap.
+- The Experiments tab loads the detail of every Loop it lists, one call each (PR #105 review). Fine with a few Loops; at 20+ the Loop rows show "…" for a while. Planned fix: the backend Loop list returns, for each experiment, its score fields and a summary of its latest run, and the tab loads the detail only for open rows. Closed rows must keep the Loop's own line, not Kitaru's. Kept: three retries for a failed Loop call.
 - A link from each added prompt line to the experiment that added it.
 - "Export report" and "Other end states" from the hi-fi.
 - Dark mode.
@@ -58,5 +59,5 @@ Open work, in the order we planned it. The order follows what the Friday demo cl
 - A real one-run-per-experiment (MVP) loop on the Loop pages.
 - The loop page in the MVP view (Results, Final results, Agent diff) with the real `day-30-refunds` loop. Issue #21 checked it only with a mock API, because the sign-in of the test account failed.
 - The "Sign in again" dialog after a real sign-in ends (1 hour). Story sc-239 checked it only with a mock API, because the Kitaru server did not answer.
-- "Run again" on the experiment page. It replays the cohort and calls the model, so it costs money.
+- ~~"Run again" on the experiment page.~~ Removed in PR #105; sc-785 brings back a way to re-run an experiment.
 - Session page: a failed session, a running session, and agents on a framework other than openai-agents.

@@ -23,7 +23,7 @@ const BACKEND_NAME = /^evalve-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[
 
 // The Loop of an experiment and its number in the Loop, from its name. Null
 // for an experiment that is not of a Loop.
-function loopExperiment(name: string): { loopId: string | null; slug: string; lap: number } | null {
+export function loopExperiment(name: string): { loopId: string | null; slug: string; lap: number } | null {
   const backend = name.match(BACKEND_NAME);
   if (backend) return { loopId: backend[1], slug: backend[1], lap: Number(backend[2]) };
   const round = parseRoundName(name);
@@ -44,13 +44,6 @@ export function experimentLabels(experiments: Pick<Experiment, "id" | "name" | "
       return [e.id, { name: `${loop} · ${experimentName(found.lap)}`, description: lapSummary(e.description, found.lap) || null, kitaruName: e.name, loop: found.slug, lap: found.lap }];
     }),
   );
-}
-
-// The id of the control experiment of each Loop, by the Loop key of the labels.
-export function controlExperiments(labels: Map<string, ExperimentLabel>): Map<string, string> {
-  const controls = new Map<string, string>();
-  for (const [id, label] of labels) if (label.loop != null && label.lap === 0) controls.set(label.loop, id);
-  return controls;
 }
 
 // True when the label, or the name or description that Kitaru has, holds the search text.

@@ -295,18 +295,6 @@ export async function listCohortSessions(cohortVersionId: string) {
   return page.items;
 }
 
-// Starts a new run of an experiment. This replays every session in the cohort
-// and calls the model, so it costs money.
-export async function startExperimentRun(experimentId: string, cohortVersionId: string, agentVersionId: string) {
-  return unwrap(
-    api.POST("/api/v1/experiments/{experiment_id}/runs", {
-      params: { path: { experiment_id: experimentId } },
-      body: { cohort_version_id: cohortVersionId, agent_version_id: agentVersionId, evaluate_baselines: true, baseline_evaluation_mode: "if_missing" },
-    }),
-    "a new run",
-  );
-}
-
 // ---- Evaluators -----------------------------------------------------------
 
 export type Evaluator = components["schemas"]["EvaluatorResponse"];

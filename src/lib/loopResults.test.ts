@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { EvalAggregate, Replay } from "../api/client";
 import { agentDiff, evaluatorReplays, resultsTable, runReplays, runResults, type AgentDiffInput, type AgentDiffLap, type EvaluatorReplays, type ResultsLap, type RunCell, type RunReplays } from "./loopResults";
 import { DEFAULT_CRITERIA, lapSummary } from "./loops";
+import { mergeByEvaluator } from "./runAggregates";
 
 const cases = [
   { id: "s1", name: "refund-01" },
@@ -675,6 +676,16 @@ describe("runResults", () => {
     const { passed, cells } = runResults([agg], replays, undefined);
     expect(passed.size).toBe(0);
     expect(cells.size).toBe(0);
+  });
+
+  // Kitaru gives an evaluator that returns a verdict for some sessions and
+  // "unscored" for others two groups. The loader merges them (mergeByEvaluator).
+  it("counts a gating evaluator that Kitaru split into two groups once, after the merge", () => {
+    const withVerdicts = aggregate({ data_type: "categorical", replays: [{ replay_id: "p1", result: verdict(true, "pass") }, { replay_id: "p2", result: null }] as EvalAggregate["replays"] });
+    const unscored = aggregate({ data_type: "str", replays: [{ replay_id: "p1", result: null }, { replay_id: "p2", result: verdict(null, "unscored") }] as EvalAggregate["replays"] });
+    const { passed, evaluators } = runResults(mergeByEvaluator([withVerdicts, unscored]), replays, ["action-correct"]);
+    expect(evaluators).toEqual(["action-correct"]);
+    expect([...passed]).toEqual([["s1", true], ["s2", null]]);
   });
 
   it("does not let an evaluator outside the gating list decide if a case passed", () => {

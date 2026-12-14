@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, keepPreviousData } from "@tanstack/react-query";
-import { listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
+import { ApiError, listAgents, listCohortSessions, listEvaluators, listSessionNodes, listWorkers } from "../api/client";
 import { getLoop, getLoopFailurePage, getLoopRun, listAllLoops } from "../api/evalve";
 import { agentOwnSettings } from "./sessionNodes";
 
@@ -29,7 +29,13 @@ export const workersQuery = () => ({ queryKey: ["workers"], queryFn: listWorkers
 
 // One backend Loop. The Loop page reads it, and "Cancel Loop" puts its answer here.
 // API: GET /evalve/v1/loops/{loop_id}
-export const loopQuery = (loopId: string) => ({ queryKey: ["evalve-loop", loopId], queryFn: ({ signal }: { signal: AbortSignal }) => getLoop(loopId, signal) });
+// A failed read retries up to three times, as the Loop page does, but not a
+// Loop that the backend does not have (404).
+export const loopQuery = (loopId: string) => ({
+  queryKey: ["evalve-loop", loopId],
+  queryFn: ({ signal }: { signal: AbortSignal }) => getLoop(loopId, signal),
+  retry: (count: number, error: Error) => !(error instanceof ApiError && error.status === 404) && count < 3,
+});
 
 // One Run of a backend Loop, with its evidence. Which evaluations count in it
 // follows the complete Runs of the Control Experiment (`completeRuns` in

@@ -19,7 +19,7 @@ type Run = Experiment["runs"][number];
 type RunSession = NonNullable<Run["result"]>["sessions"][number];
 // The result of one session in a Run, as a square reads it: from the result of
 // a collected Run, or a Provisional result of the open Run.
-type SessionResult = Pick<RunSession, "session_id" | "result" | "evaluations">;
+export type SessionResult = Pick<RunSession, "session_id" | "result" | "evaluations">;
 // A session that gets a square in a Run. `result` is null while it is pending.
 type SquareSession = { id: string; result: SessionResult | null };
 
@@ -168,8 +168,8 @@ const completeRuns = (e: Experiment) => e.runs.filter((r) => r.result?.outcome =
 // The initial reliability score. With no mean yet,
 // the Run of the first n complete Runs that runs now: an incomplete Run gets a
 // retry, so it does not count. An Experiment that ended with no mean shows its
-// complete Runs.
-function meanCell(e: Experiment, n: number | null): string {
+// complete Runs. The Experiments tab shows it too (ExperimentsTab.tsx).
+export function meanCell(e: Experiment, n: number | null): string {
   if (e.mean == null) {
     const x = completeRuns(e) + (e.state === "running" ? 1 : 0);
     return n == null ? `Run ${x}` : `Run ${Math.min(x, n)} of ${n}`;
@@ -216,7 +216,9 @@ function runSquare(s: SquareSession, column: { ref: string; name: string }, link
   return { sessionId: s.id, state, label: `${ctx.caseName(s.id)} · ${column.name}: ${text}`, resultSessionId: links.get(s.id) ?? null };
 }
 
-function runSquareState(s: SessionResult | null, ref: string): [RunSquareState, string] {
+// The state and the words of one square: also the cards of the experiment page
+// for an experiment that belongs to a Loop (loopSquare in loopSessionResults.ts).
+export function runSquareState(s: SessionResult | null, ref: string): [RunSquareState, string] {
   if (!s) return ["pending", "Pending"];
   if (s.result === "unscored") return ["unscored", "No score"];
   const evaluation: SessionResult["evaluations"][string] | undefined = s.evaluations[ref];
@@ -265,7 +267,7 @@ function evaluatorColumns(e: Experiment, r: Run, ctx: Context): EvaluatorColumn[
 
 // The text of a Run with no result. For the open Run with Provisional results,
 // it counts each session that has one, also a session that does not count.
-function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string {
+export function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string {
   const provisional = isOpenRun(r, ctx) ? (r.provisional ?? null) : null; // an older backend sends no field
   return provisional ? `Running, ${provisional.length} of ${sessionCount(e.sessions.length)} scored` : "Running";
 }
@@ -273,24 +275,34 @@ function runningText(e: Experiment, r: Run, ctx: Pick<Context, "loop">): string 
 // One Run row. `confirmation`: the first n complete Runs came before this Run.
 function runRow(e: Experiment, r: Run, confirmation: boolean, ctx: Context): RunRow {
   const common = { number: r.number, name: `Run #${r.number}`, runId: r.run_id ?? r.result?.run_id ?? null, confirmation, evaluators: evaluatorColumns(e, r, ctx) };
-  const res = r.result;
-  if (!res) return { ...common, text: runningText(e, r, ctx), detail: null };
-  if (res.outcome === "complete") return { ...common, text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
-  const detail = res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null);
-  return { ...common, text: "Incomplete", detail };
+  return { ...common, ...(r.result ? runResultText(r.result) : { text: runningText(e, r, ctx), detail: null }) };
+}
+
+// The text of a Run with a result: "17 of 20 sessions passed", or
+// "Incomplete" with why. The Experiments tab shows it too (ExperimentsTab.tsx).
+export function runResultText(res: NonNullable<Run["result"]>): { text: string; detail: string | null } {
+  if (res.outcome === "complete") return { text: `${res.passed} of ${sessionCount(res.passed + res.failed)} passed`, detail: null };
+  return { text: "Incomplete", detail: res.run_error || (res.unscored ? `${sessionCount(res.unscored)} ${res.unscored === 1 ? "has" : "have"} no score` : null) };
+}
+
+// The numbers of the confirmation Runs of an Experiment: each Run after its
+// first n complete Runs, in number order. An incomplete Run gets a retry, so it
+// does not move the count. None when the Loop settings have no n.
+export function confirmationRuns(e: Pick<Experiment, "runs">, n: number | null): Set<number> {
+  const confirmation = new Set<number>();
+  let complete = 0;
+  for (const r of [...e.runs].sort((a, b) => a.number - b.number)) {
+    if (n != null && complete >= n) confirmation.add(r.number);
+    if (r.result?.outcome === "complete") complete += 1;
+  }
+  return confirmation;
 }
 
 // The Run rows of an Experiment, in number order. An incomplete Run gets a
 // retry, so the confirmation starts after the first n complete Runs.
 function runRows(e: Experiment, ctx: Context): RunRow[] {
-  let complete = 0;
-  return [...e.runs]
-    .sort((a, b) => a.number - b.number)
-    .map((r) => {
-      const row = runRow(e, r, ctx.n != null && complete >= ctx.n, ctx);
-      if (r.result?.outcome === "complete") complete += 1;
-      return row;
-    });
+  const confirmation = confirmationRuns(e, ctx.n);
+  return [...e.runs].sort((a, b) => a.number - b.number).map((r) => runRow(e, r, confirmation.has(r.number), ctx));
 }
 
 // The prompt and the model with which an Experiment ran. Null when the backend does not know it.

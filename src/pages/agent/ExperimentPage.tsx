@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, Play, RefreshCw } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ChevronDown, RefreshCw } from "lucide-react";
 import {
   getExperiment,
   listAgentVersions,
   listExperimentRuns,
   listRunReplays,
-  startExperimentRun,
   type EvalAggregate,
   type Experiment,
   type ExperimentRun,
@@ -16,11 +15,15 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { versionLabel } from "../../lib/cohorts";
 import { useCohorts } from "../../lib/useCohorts";
 import { formatCost, formatDateTime, formatDuration, formatRelative, formatTime } from "../../lib/format";
-import { baselineNote, caseName, changedFields, passCounts, toolPolicyLabel } from "../../lib/experiments";
+import { baselineComparison, baselineNote, cardHeading, CASE_STATE_LABEL, caseName, caseState, changedFields, countStates, passCounts, scoreText, sortCards, toolPolicyLabel, type CaseState } from "../../lib/experiments";
+import { backendLoopOf, evaluatorRef, loopCardSquares, loopRunningText, loopRunOf, loopSquare, sessionsWithoutReplay } from "../../lib/loopSessionResults";
+import { loopDetailPollInterval } from "../../lib/backendLoops";
+import { casesListed, evaluatorKey } from "../../lib/runAggregates";
 import { runStatus } from "../../lib/loopResults";
-import { COST_NOT_LOADED, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runOverview } from "../../lib/experimentRuns";
+import { runResultText } from "../../lib/loopExperiments";
+import { COST_NOT_LOADED, INCOMPLETE, kitaruRunLine, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote } from "../../lib/experimentRuns";
 import { runAggregatesQuery } from "../../lib/runAggregatesQuery";
-import { cohortSessionsQuery } from "../../lib/queries";
+import { cohortSessionsQuery, loopQuery } from "../../lib/queries";
 import { runCostQuery } from "../../lib/runCostQuery";
 import { Delta } from "./PassRate";
 
@@ -41,19 +44,6 @@ export function ExperimentPage() {
 
   const runNumber = Number(params.get("run")) || runs.data?.[0]?.number;
   const run = runs.data?.find((r) => r.number === runNumber) ?? runs.data?.[0];
-
-  // Pass counts for every run in the list. The selected run shares its entry.
-  const runAggs = useQueries({
-    queries: (runs.data ?? []).map((r) => ({ ...runAggregatesQuery(r), enabled: r.status !== "running" })),
-  });
-
-  const rerun = useMutation({
-    mutationFn: () => startExperimentRun(experimentId, run!.cohort_version_id, run!.agent_version_id),
-    onSuccess: async (newRun) => {
-      await queryClient.invalidateQueries({ queryKey: ["experiment-runs"] });
-      setParams({ run: String(newRun.number) });
-    },
-  });
 
   if (experiment.isError) {
     return (
@@ -84,20 +74,21 @@ export function ExperimentPage() {
               onClick={() => {
                 experiment.refetch();
                 runs.refetch();
+                // The session results of an experiment that belongs to a Loop come from the Loop.
+                const ofLoop = exp ? backendLoopOf(exp.name) : null;
+                if (ofLoop) void queryClient.invalidateQueries({ queryKey: loopQuery(ofLoop.loopId).queryKey });
+                // The squares of a Loop run wait for the replays, so a failed read must be able to retry.
+                void queryClient.invalidateQueries({ queryKey: ["replays"] });
+                // The results of the cards and the cost: a failed read must be able to retry too.
+                // Only the queries on screen load again; a failed reload keeps what was shown.
+                void queryClient.invalidateQueries({ queryKey: ["aggregates"] });
+                void queryClient.invalidateQueries({ queryKey: ["run-cost"] });
               }}
             >
               Refresh
             </Button>
-            <Button icon={Play} onClick={() => rerun.mutate()} disabled={!run || rerun.isPending} title="Replays every session in the cohort again with this experiment's changes">
-              {rerun.isPending ? "Starting" : "Run again"}
-            </Button>
           </div>
         </div>
-        {rerun.isError ? (
-          <Alert variant="destructive" title="Could not start a run">
-            {rerun.error.message}
-          </Alert>
-        ) : null}
       </div>
 
       <div className="experiment-layout">
@@ -105,9 +96,8 @@ export function ExperimentPage() {
           <div className="run-list-head">
             Runs <span className="count-chip">{runs.data?.length ?? 0}</span>
           </div>
-          {runs.data?.map((r, i) => {
-            const agg = runAggs[i]?.data?.[0];
-            const c = agg ? passCounts(agg) : null;
+          {/* A run shows no score: the score of each evaluator is on its card. */}
+          {runs.data?.map((r) => {
             const active = r.id === run?.id;
             return (
               <button
@@ -119,13 +109,7 @@ export function ExperimentPage() {
               >
                 <span className="run-item-top">
                   <span className="run-item-name">Run #{r.number}</span>
-                  {c ? (
-                    <span className={c.resultPassed === c.total ? "mono run-item-score perfect" : "mono run-item-score"}>
-                      {c.resultPassed}/{c.total}
-                    </span>
-                  ) : r.status === "running" ? (
-                    <span className="muted small">Running</span>
-                  ) : null}
+                  {r.status === "running" ? <span className="muted small">Running</span> : null}
                 </span>
                 <span className="run-item-meta" title={formatRelative(r.created)}>{formatTime(r.created)}</span>
               </button>
@@ -177,9 +161,55 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
     return m;
   }, [replays.data, baseline.data]);
 
+  // An experiment that belongs to a Loop shows the session results of the
+  // Loop, as the Loop tab does: the Evalve backend decides which results
+  // count. The query and its poll are those of the Loop tab.
+  const ofLoop = backendLoopOf(experiment.name);
+  const loop = useQuery({
+    ...loopQuery(ofLoop?.loopId ?? ""),
+    enabled: !!ofLoop,
+    refetchInterval: (q) => loopDetailPollInterval(q.state.data, false),
+  });
+  const loopRun = ofLoop && loop.data ? loopRunOf(loop.data, ofLoop.experiment, run.id) : null;
+  // The Loop adds its numbers when it has them. When it does not, the cards show
+  // the results as the evaluators returned them, with a note that says why:
+  // the Loop did not load (a failed read after good data keeps the data), or it
+  // does not list this run.
+  const fallback = !ofLoop
+    ? null
+    : !loop.data && loop.isError
+      ? `Could not load the Loop (${loop.error.message}), so the cards show the results as the evaluators returned them.`
+      : loop.data && !loopRun
+        ? "This run is not a run of the Loop, so the cards show the results as the evaluators returned them."
+        : null;
+  const fromLoop = !!ofLoop && !!loop.data && !!loopRun;
+  // "Running, 4 of 10 sessions scored" while the running Loop has not collected the run.
+  const runningLine = ofLoop && loop.data ? loopRunningText(loop.data, ofLoop.experiment, run.id) : null;
+  // An Incomplete run is not a final result, so the page says so above the
+  // cards: the Loop's reason for a run of the Loop, and the same rule for
+  // Kitaru's results (a session with no score, or a run that failed or was
+  // canceled).
+  const kitaruLine = (!ofLoop || fallback) && !running && aggregates.data ? kitaruRunLine(aggregates.data, run.status) : null;
+  const incompleteLine = fromLoop
+    ? loopRun?.result?.outcome === "incomplete" ? runResultText(loopRun.result) : null
+    : kitaruLine?.text === INCOMPLETE ? kitaruLine : null;
+  const squaresOf = (agg: EvalAggregate) => (loopRun?.result ? loopCardSquares(agg, loopRun, (id) => cases.get(id)?.recordedSessionId ?? null) : undefined);
+  // The sessions of the Loop run with no replay get a square too, with the case of the cohort.
+  const unreplayed = useMemo(() => {
+    if (!loopRun?.result) return [];
+    const replayed = new Set([...cases.values()].flatMap((c) => (c.recordedSessionId ? [c.recordedSessionId] : [])));
+    const cohort = new Map((baseline.data ?? []).map((s) => [s.session.id, s.session]));
+    return sessionsWithoutReplay(loopRun, replayed).map((s) => {
+      const b = cohort.get(s.session_id);
+      return { session: s, name: caseName(b?.name) || `#${b?.number ?? "?"}`, order: b?.number ?? 0 };
+    });
+  }, [loopRun, cases, baseline.data]);
+  const extraRowsOf = (agg: EvalAggregate): ExtraRow[] =>
+    unreplayed.map((u) => ({ id: `session:${u.session.session_id}`, name: u.name, order: u.order, recordedSessionId: u.session.session_id, ...loopSquare(u.session, evaluatorRef(agg) ?? "") }));
+
   const p = run.progress;
   // For a run with more replays than the dashboard loads.
-  const limitNote = !running && aggregates.data ? replayLimitNote(runOverview(aggregates.data).listed, p?.total) : null;
+  const limitNote = !running && aggregates.data ? replayLimitNote(casesListed(aggregates.data), p?.total) : null;
 
   return (
     <div className="run-detail-stack">
@@ -207,7 +237,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           </div>
           <div>
             <dt title={REPLAY_COST_TITLE}>Replay cost</dt>
-            <dd className="mono">{running || cost.isPending ? "…" : cost.isError ? COST_NOT_LOADED : formatCost(cost.data)}</dd>
+            <dd className="mono">{running || cost.isPending ? "…" : cost.data === undefined && cost.isError ? COST_NOT_LOADED : formatCost(cost.data)}</dd>
           </div>
         </dl>
       </div>
@@ -228,8 +258,39 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <p>{REPLAY_LIMIT_TITLE}</p>
         </Alert>
       ) : null}
-      {aggregates.data?.map((agg) => <ResultCard key={agg.name} aggregate={agg} cases={cases} />)}
-      {aggregates.isError ? (
+      {fallback ? <Alert title={fallback} /> : null}
+      {incompleteLine ? (
+        <Alert title={incompleteLine.detail ? `${INCOMPLETE}: ${incompleteLine.detail}` : INCOMPLETE}>
+          <p>As the Loop counts a run, this one is not a final result: the scores leave out the sessions with no score.</p>
+        </Alert>
+      ) : null}
+      {fromLoop && !replays.data && replays.isError ? (
+        <Alert variant="destructive" title="Could not load the session results of this run">
+          {replays.error.message} Refresh tries again.
+        </Alert>
+      ) : fromLoop && (!loopRun?.result || !replays.data) ? (
+        // The Loop counts a run when the backend collects it, a few seconds after it ends.
+        // The squares also wait for the replays, which match each replay to its session.
+        !loopRun?.result && loop.data?.status !== "running" && !running ? (
+          <p className="muted">The Loop has no session results for this run.</p>
+        ) : runningLine ? (
+          // The words of the Loop page while the Loop has not collected the run: never Kitaru's cards.
+          <div>
+            <p>{runningLine}</p>
+            <p className="muted">The result cards show when the Loop collects this run.</p>
+          </div>
+        ) : (
+          <div className="skeleton-block" />
+        )
+      ) : ofLoop && !fromLoop && !fallback ? (
+        // The Loop loads.
+        <div className="skeleton-block" />
+      ) : (
+        sortCards(aggregates.data ?? []).map((agg) => (
+          <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={fromLoop ? squaresOf(agg) : undefined} extraRows={fromLoop ? extraRowsOf(agg) : []} />
+        ))
+      )}
+      {!aggregates.data && aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">
           {aggregates.error.message}
         </Alert>
@@ -243,10 +304,11 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
 // A case in a run: its name, its recorded session, and the replay's result session.
 type CaseRef = { name: string; order: number; recordedSessionId: string | null; resultSessionId: string | null };
 
-// One cell of the case grid. It opens its session when there is one.
-function GridCell({ passed, sessionId, title }: { passed: boolean; sessionId: string | null; title: string }) {
-  const square = <span className={passed ? "cell pass" : "cell fail"} />;
-  if (!sessionId) return <span className={passed ? "cell pass" : "cell fail"} title={`${title}. No session to open`} />;
+// One cell of the case grid: pass, fail, not counted or no score (see
+// caseState). It opens its session when there is one.
+function GridCell({ state, sessionId, title }: { state: CaseState; sessionId: string | null; title: string }) {
+  const square = <span className={`cell ${state}`} />;
+  if (!sessionId) return <span className={`cell ${state}`} title={`${title}. No session to open`} />;
   return (
     <Link to={`/sessions/${sessionId}`} className="cell-hit" title={title} aria-label={`${title}. Open session`}>
       {square}
@@ -254,15 +316,27 @@ function GridCell({ passed, sessionId, title }: { passed: boolean; sessionId: st
   );
 }
 
-function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map<string, CaseRef> }) {
-  const { total, resultPassed, baselinePassed } = passCounts(aggregate);
-  const delta = total ? Math.round(((resultPassed - baselinePassed) / total) * 100) : 0;
+// A square of a Loop session that the run did not replay (see sessionsWithoutReplay).
+type ExtraRow = { id: string; name: string; order: number; recordedSessionId: string; state: CaseState; label: string };
+
+// One card for each evaluator. `squares`, by replay id, are the squares of an
+// experiment that belongs to a Loop (see loopCardSquares), and `extraRows` the
+// sessions of the Loop run with no replay; without them each square shows the
+// result as the evaluator returned it (caseState).
+function ResultCard({ aggregate, cases, squares, extraRows = [] }: { aggregate: EvalAggregate; cases: Map<string, CaseRef>; squares?: Map<string, { state: CaseState; label: string }>; extraRows?: ExtraRow[] }) {
+  const squareOf = (r: EvalAggregate["replays"][number]) => {
+    if (squares) return squares.get(r.replay_id)!;
+    const state = caseState(r.result);
+    return { state, label: CASE_STATE_LABEL[state] };
+  };
   // A run with no scores for the recorded sessions has nothing to compare
   // with: the card shows this run alone, and the note in the place of the changes.
   const note = baselineNote(aggregate);
   const compared = note == null;
 
+  // With the squares of a Loop, a second replay of a session has no square: the card leaves it out.
   const rows = (aggregate.replays ?? [])
+    .filter((r) => !squares || squares.has(r.replay_id))
     .map((r) => ({
       id: r.replay_id,
       name: cases.get(r.replay_id)?.name ?? "…",
@@ -271,19 +345,37 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
       resultSessionId: cases.get(r.replay_id)?.resultSessionId ?? null,
       before: !!r.baseline?.passed,
       after: !!r.result?.passed,
+      baselineState: caseState(r.baseline),
+      // Compared with the recorded session: both have a verdict (see baselineComparison).
+      matched: r.baseline?.passed != null && r.result?.passed != null,
+      ...squareOf(r),
     }))
+    .concat(extraRows.map((x) => ({ ...x, resultSessionId: null, before: false, after: false, baselineState: "no-score" as CaseState, matched: false })))
     .sort((a, b) => a.order - b.order);
 
-  const fixed = rows.filter((r) => !r.before && r.after);
-  const regressed = rows.filter((r) => r.before && !r.after);
-  const stillFailing = rows.filter((r) => !r.before && !r.after);
+  const counts = { ...passCounts(aggregate), ...countStates(rows.map((r) => r.state)) };
+  const score = scoreText(counts);
+  const heading = cardHeading(aggregate);
+  // The Baseline and the change count the same cases (see baselineComparison).
+  const vs = baselineComparison(aggregate);
+  const baselineScore = scoreText({ passed: vs.baselinePassed, scored: vs.compared });
+  // With a Baseline, "This run" counts the same cases as the Baseline, and the
+  // note says how many scored cases are left out of the comparison.
+  const runScore = compared ? scoreText({ passed: vs.resultPassed, scored: vs.compared }) : score;
+  const leftOut = compared ? counts.scored - vs.compared : 0;
+
+  // The changes count only the compared cases: a missing verdict is no fail.
+  const fixed = rows.filter((r) => r.matched && !r.before && r.after);
+  const regressed = rows.filter((r) => r.matched && r.before && !r.after);
+  const stillFailing = rows.filter((r) => r.matched && !r.before && !r.after);
+  const notCompared = rows.filter((r) => !r.matched);
 
   return (
     <div className="panel">
       <div className="panel-head">
         <div>
-          <div className="panel-title mono">{aggregate.name}</div>
-          <div className="panel-sub">{aggregate.evaluator_name ? `${aggregate.evaluator_name} v${aggregate.evaluator_version ?? "?"}` : "Evaluator"}</div>
+          <div className="panel-title mono">{heading.title}</div>
+          <div className="panel-sub">{heading.sub}</div>
         </div>
       </div>
 
@@ -293,9 +385,9 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
             <div className="score">
               <span className="score-label">Baseline</span>
               <span className="score-value mono">
-                {baselinePassed}/{total}
+                {baselineScore.value}
               </span>
-              <span className="score-pct">{total ? Math.round((baselinePassed / total) * 100) : 0}% passed</span>
+              <span className="score-pct">{baselineScore.detail}</span>
             </div>
             <span className="score-arrow" aria-hidden>
               →
@@ -304,13 +396,16 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
         ) : null}
         <div className="score">
           <span className="score-label">This run</span>
-          <span className="score-value mono">
-            {resultPassed}/{total}
-          </span>
-          <span className="score-pct">{total ? Math.round((resultPassed / total) * 100) : 0}% passed</span>
+          <span className="score-value mono">{runScore.value}</span>
+          <span className="score-pct">{runScore.detail}</span>
         </div>
-        {compared ? <Delta points={delta} /> : null}
+        {compared && vs.points != null ? <Delta points={vs.points} /> : null}
       </div>
+      {leftOut > 0 ? (
+        <p className="muted small">
+          Compared over the {vs.compared} {vs.compared === 1 ? "case" : "cases"} with a verdict in both. {leftOut} more scored {leftOut === 1 ? "case has" : "cases have"} no verdict for the recorded session; this run alone: {score.value} · {score.detail}.
+        </p>
+      ) : null}
 
       <div className={compared ? "case-grid" : "case-grid single"} role="table" aria-label={compared ? "Pass or fail per case, baseline and this run" : "Pass or fail per case in this run"}>
         <div className="case-grid-labels" role="rowgroup">
@@ -319,12 +414,13 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
         </div>
         <div className="case-grid-cols">
           {rows.map((r) => {
-            const change = !compared ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
-            const after = r.after ? "Pass" : "Fail";
+            const change = !compared || !r.matched ? "" : !r.before && r.after ? "fixed" : r.before && !r.after ? "regressed" : "";
+            const before = CASE_STATE_LABEL[r.baselineState];
+            const after = r.label;
             return (
-              <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${r.before ? "Pass" : "Fail"} → ${after}` : `${r.name}: ${after}`}>
-                {compared ? <GridCell passed={r.before} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${r.before ? "Pass" : "Fail"}`} /> : null}
-                <GridCell passed={r.after} sessionId={r.resultSessionId} title={`${r.name}, this run: ${after}`} />
+              <div key={r.id} className={`case-col ${change}`} title={compared ? `${r.name}: ${before} → ${after}` : `${r.name}: ${after}`}>
+                {compared ? <GridCell state={r.baselineState} sessionId={r.recordedSessionId} title={`${r.name}, recorded session: ${before}`} /> : null}
+                <GridCell state={r.state} sessionId={r.resultSessionId} title={`${r.name}, this run: ${after}`} />
                 <span className="case-num">{r.name.replace(/^\D+-?/, "") || r.name}</span>
               </div>
             );
@@ -334,21 +430,26 @@ function ResultCard({ aggregate, cases }: { aggregate: EvalAggregate; cases: Map
 
       {compared ? (
         <div className="change-summary">
-          <ChangeGroup tone="success" label="Fixed" items={fixed.map((r) => r.name)} empty="None" />
-          <ChangeGroup tone="destructive" label="Regressed" items={regressed.map((r) => r.name)} empty="None" />
-          <ChangeGroup tone="muted" label="Still failing" items={stillFailing.map((r) => r.name)} empty="None" />
+          <ChangeGroup tone="success" label="Fixed" items={fixed} empty="None" />
+          <ChangeGroup tone="destructive" label="Regressed" items={regressed} empty="None" />
+          <ChangeGroup tone="muted" label="Still failing" items={stillFailing} empty="None" />
+          {notCompared.length ? <ChangeGroup tone="muted" label="Not compared" items={notCompared} empty="None" /> : null}
         </div>
       ) : (
         <div className="change-summary">
           <p className="change-note">{note}</p>
-          <ChangeGroup tone="destructive" label="Failed" items={rows.filter((r) => !r.after).map((r) => r.name)} empty="None" />
+          <ChangeGroup tone="destructive" label="Failed" items={rows.filter((r) => r.state === "fail")} empty="None" />
+          {counts.notCounted ? <ChangeGroup tone="muted" label="Not counted" items={rows.filter((r) => r.state === "not-counted")} empty="None" /> : null}
+          {counts.noScore ? <ChangeGroup tone="muted" label="No score" items={rows.filter((r) => r.state === "no-score")} empty="None" /> : null}
         </div>
       )}
     </div>
   );
 }
 
-function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destructive" | "muted"; label: string; items: string[]; empty: string }) {
+// The cases of one group, each a chip with its name. A chip is keyed by its
+// replay id: several cases can show the same name ("…" while the cases load).
+function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destructive" | "muted"; label: string; items: { id: string; name: string }[]; empty: string }) {
   return (
     <div className={`change-group ${tone}`}>
       <span className="change-group-label">
@@ -356,7 +457,15 @@ function ChangeGroup({ tone, label, items, empty }: { tone: "success" | "destruc
         {label} <span className="mono">{items.length}</span>
       </span>
       <span className="change-group-items">
-        {items.length ? items.map((n) => <span key={n} className="case-chip mono">{n}</span>) : <span className="muted">{empty}</span>}
+        {items.length ? (
+          items.map((r) => (
+            <span key={r.id} className="case-chip mono">
+              {r.name}
+            </span>
+          ))
+        ) : (
+          <span className="muted">{empty}</span>
+        )}
       </span>
     </div>
   );

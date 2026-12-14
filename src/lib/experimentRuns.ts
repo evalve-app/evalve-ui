@@ -1,128 +1,148 @@
-// What the experiment list shows of a run: one result for the whole run, and
-// where it failed. The list shows it for the latest run of each experiment,
-// and for each run of an experiment that the person opens.
+// What the Experiments tab shows of a run: one line for each run, with its
+// result and the count of each evaluator. An experiment of a Loop takes the
+// numbers of the Loop (loopSessionResults.ts); an experiment with no Loop
+// counts the results that Kitaru gives, here.
 import { RUN_REPLAY_LIMIT, type EvalAggregate } from "../api/client";
-import { hasBaseline, passCounts } from "./experiments";
-import { formatPercent } from "./format";
-import { runResults } from "./loopResults";
-import { casesListed } from "./runAggregates";
+import { baselineComparison, caseState, countStates, hasBaseline, passCounts, sortCards, type CaseState } from "./experiments";
+import { evaluatorKey } from "./runAggregates";
 
-export type RunOverview = {
-  // The cases of the run, and how many passed every evaluator.
-  cases: number;
-  passed: number;
-  // The replays that the results list. More than `cases` when a replay has no
-  // pass/fail result, as with an evaluator that gives a score only.
-  listed: number;
-  // The pass rate of the run (see "Pass rate" in GLOSSARY.md). Null with no case.
-  rate: number | null;
-  // "95 of 103 cases passed every evaluator · 92.2%". Null with no case.
-  summary: string | null;
-  // The change in pass rate from the recorded sessions, in percentage points.
-  // Null when the run has no scores for the recorded sessions.
-  deltaPoints: number | null;
-  // "Failed: scope-handling 3 · input-handling 2", or "Passed all 4
-  // evaluators". Null with no case.
-  failures: string | null;
-  // One entry for each evaluator of the run, in the order of the server.
-  evaluators: { name: string; aggregate: EvalAggregate }[];
-};
+export type StateCounts = ReturnType<typeof countStates>;
+
+// One evaluator in a run line: its counts, with the states of a card
+// (experiments.ts), so the line and the card agree. `baselinePoints` is the
+// change from the recorded sessions, for a run that scored them (dormant: a
+// Loop never scores them).
+export type EvaluatorLine = { key: string; name: string; counts: StateCounts; baselinePoints: number | null };
+
+// One run line. `text`: "2 of 3 sessions passed", "Incomplete", or "No
+// scored sessions". `notes`: "7 not counted" and the like, each one only when
+// its count is above 0. `empty`: a line of Kitaru with no result at all (no
+// evaluator wrote one); a line of the Loop is never empty, its summary says
+// why.
+export type RunLine = { text: string; detail: string | null; notes: string[]; confirmation: boolean; evaluators: EvaluatorLine[]; empty?: boolean };
 
 // How many evaluators the failures text names before "+N more".
 const NAMED = 3;
 
-const evaluatorName = (a: EvalAggregate) => a.evaluator_name ?? a.name;
+export const NO_SCORED_SESSIONS = "No scored sessions";
 
-// The cases whose recorded session passed every evaluator that gives a
-// pass/fail result for the recorded sessions.
-function recordedPassed(aggregates: EvalAggregate[]): number {
-  const scored = aggregates.filter((a) => (a.replays ?? []).some((r) => r.baseline?.passed != null));
-  const flags = new Map<string, boolean[]>();
-  for (const a of scored) for (const r of a.replays ?? []) flags.set(r.replay_id, [...(flags.get(r.replay_id) ?? []), r.baseline?.passed === true]);
-  return [...flags.values()].filter((list) => list.length === scored.length && list.every(Boolean)).length;
+export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
+
+// "2 sessions have no score", in the words of an incomplete run of the Loop
+// page (runResultText in loopExperiments.ts).
+export const noScoreText = (count: number) => `${sessionCount(count)} ${count === 1 ? "has" : "have"} no score`;
+
+// The evaluators of a run in the order of the cards, each one with the counts
+// of its states. `stateOf` gives the states of one evaluator's cases.
+export function evaluatorLines(aggregates: EvalAggregate[], stateOf: (agg: EvalAggregate) => CaseState[]): EvaluatorLine[] {
+  return sortCards(aggregates).map((agg) => ({ key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts: countStates(stateOf(agg)), baselinePoints: null }));
 }
 
-// The results of one run. `aggregates` must list each replay of the run (see
-// runAggregatesQuery.ts). A case passed when it passed every evaluator that
-// gives a pass/fail result. A case with no result from one of them is not a pass.
-export function runOverview(aggregates: EvalAggregate[]): RunOverview {
-  const { passed: byCase } = runResults(aggregates, [], undefined);
-  const cases = byCase.size;
-  const passed = [...byCase.values()].filter((v) => v === true).length;
-  const evaluators = aggregates.map((a) => ({ name: evaluatorName(a), aggregate: a }));
-  const listed = casesListed(aggregates);
-  if (cases === 0) return { cases, passed, listed, rate: null, summary: null, deltaPoints: null, failures: null, evaluators };
-
-  // The evaluators that decide if a case passed: each one that gave a
-  // pass/fail result, as in runResults with no gating list. The test is on
-  // the results, not on a name, because an evaluator can have no name.
-  const required = aggregates.filter((a) => (a.replays ?? []).some((r) => r.result?.passed != null));
-  const failing = required
-    .map((a) => ({ name: evaluatorName(a), failed: passCounts(a).total - passCounts(a).resultPassed }))
-    .filter((e) => e.failed > 0)
-    .sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name));
-  const more = failing.length - NAMED;
-  const failures = failing.length
-    ? `Failed: ${failing
-        .slice(0, NAMED)
-        .map((e) => `${e.name} ${e.failed}`)
-        .join(" · ")}${more > 0 ? ` · +${more} more` : ""}`
-    : required.length === 1
-      ? "Passed the evaluator"
-      : `Passed all ${required.length} evaluators`;
-
-  return {
-    cases,
-    passed,
-    listed,
-    rate: passed / cases,
-    summary: `${passed} of ${cases} ${cases === 1 ? "case" : "cases"} passed every evaluator · ${formatPercent(passed / cases)}`,
-    deltaPoints: aggregates.some(hasBaseline) ? Math.round(((passed - recordedPassed(aggregates)) / cases) * 100) : null,
-    failures,
-    evaluators,
-  };
-}
-
-// What the list says of the runs of an experiment together, because the
-// latest run alone can hide that the runs do not agree: "3 runs: 95 to 96 of
-// 103 passed". Null with fewer than two runs that have a result.
-export function runsSpread(overviews: RunOverview[]): string | null {
-  const scored = overviews.filter((o) => o.rate != null);
-  if (scored.length < 2) return null;
-  const n = `${scored.length} runs`;
-  const cases = scored[0].cases;
-  if (scored.some((o) => o.cases !== cases)) {
-    // The runs do not have the same cases, so only the rates compare.
-    const rates = scored.map((o) => o.rate!);
-    return `${n}: ${formatPercent(Math.min(...rates))} to ${formatPercent(Math.max(...rates))} passed`;
+// The result of each session of a run with no Loop, over all its evaluators,
+// by the rule of the Loop: a session that an evaluator wrote no result for has
+// no score, also next to a pass or a fail ("a missing result is not an N/A",
+// loop_rules.py). Else a fail when one verdict is a fail, else a pass when one
+// verdict is a pass, else not counted: each result had no verdict.
+export function combinedResults(aggregates: EvalAggregate[]): { passed: number; failed: number; notCounted: number; noScore: number } {
+  const bySession = new Map<string, CaseState[]>();
+  for (const agg of aggregates) for (const r of agg.replays ?? []) bySession.set(r.replay_id, [...(bySession.get(r.replay_id) ?? []), caseState(r.result)]);
+  const out = { passed: 0, failed: 0, notCounted: 0, noScore: 0 };
+  for (const states of bySession.values()) {
+    if (states.includes("no-score")) out.noScore++;
+    else if (states.includes("fail")) out.failed++;
+    else if (states.includes("pass")) out.passed++;
+    else out.notCounted++;
   }
-  const low = Math.min(...scored.map((o) => o.passed));
-  const high = Math.max(...scored.map((o) => o.passed));
-  return low === high ? `${n}: ${low} of ${cases} passed in each` : `${n}: ${low} to ${high} of ${cases} passed`;
+  return out;
 }
 
-// The change in pass rate from the control experiment of the Loop, in
-// percentage points, for an experiment of a Loop. A Run that a Loop starts
-// has no scores for the recorded sessions, so the control experiment is what
-// it compares with. Null when one of the two has no pass rate.
-export function controlDeltaPoints(run: RunOverview, control: RunOverview | undefined): number | null {
-  return run.rate == null || control?.rate == null ? null : Math.round((run.rate - control.rate) * 100);
+// The notes of a run line: "7 not counted", "1 no score", each one only above 0.
+export function countNotes({ notCounted, noScore }: { notCounted: number; noScore: number }): string[] {
+  return [...(notCounted ? [`${notCounted} not counted`] : []), ...(noScore ? [`${noScore} no score`] : [])];
 }
-export const CONTROL_DELTA_TITLE = "Change in pass rate from the control experiment of the Loop";
+
+// The line of a run of an experiment with no Loop, from the results that
+// Kitaru gives. `aggregates` must list each replay of the run (see
+// runAggregatesQuery.ts). `runStatus` is the status of the Kitaru run.
+//
+// It follows the rule of the Loop: a run is Incomplete when a session has no
+// score (its replay failed or was canceled, or an evaluator wrote no result
+// for it), or when the run itself failed or was canceled. An incomplete run is
+// not a final result, so its line says "Incomplete" and why, as on the Loop
+// page, and not "8 of 8 sessions passed". Its evaluators still show.
+export function kitaruRunLine(aggregates: EvalAggregate[], runStatus?: string): RunLine {
+  const c = combinedResults(aggregates);
+  const scored = c.passed + c.failed;
+  const empty = aggregates.length === 0;
+  const runEnded = runStatus === "failed" ? "The run failed" : runStatus === "canceled" || runStatus === "canceling" ? "The run was canceled" : null;
+  const evaluators = sortCards(aggregates).map((agg) => {
+    const counts = passCounts(agg);
+    // The line shows passed ÷ scored, so the change shows only when it counts
+    // the same cases: each scored case has a verdict for its recorded session.
+    const vs = hasBaseline(agg) ? baselineComparison(agg) : null;
+    const baselinePoints = vs && vs.compared === counts.scored ? vs.points : null;
+    return { key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts, baselinePoints };
+  });
+  if (!empty && (c.noScore > 0 || runEnded)) {
+    return { text: INCOMPLETE, detail: c.noScore ? noScoreText(c.noScore) : runEnded, notes: countNotes({ ...c, noScore: 0 }), confirmation: false, evaluators };
+  }
+  return { text: scored ? `${c.passed} of ${sessionCount(scored)} passed` : NO_SCORED_SESSIONS, detail: null, notes: countNotes(c), confirmation: false, evaluators, empty };
+}
+
+export const INCOMPLETE = "Incomplete";
+
+// True when a run line has nothing to show: Kitaru gave no result. A line of
+// the Loop always has its summary (such as "Incomplete · 10 sessions have no
+// score"), also with no evaluator.
+export const hasNoResults = (line: RunLine): boolean => line.empty === true;
+
+// What the row of an experiment says of its latest run: "Latest run failed:
+// scope-handling 3 · input-handling 2", or "Latest run passed all 4
+// evaluators". Only real fails count. An evaluator with no verdict is in
+// neither. Null when no evaluator gave a verdict.
+export function latestRunFailures(evaluators: EvaluatorLine[]): string | null {
+  const scored = evaluators.filter((e) => e.counts.scored > 0);
+  if (scored.length === 0) return null;
+  const failing = scored.filter((e) => e.counts.failed > 0).sort((a, b) => b.counts.failed - a.counts.failed || a.name.localeCompare(b.name));
+  if (failing.length === 0) return scored.length === 1 ? "Latest run passed the evaluator" : `Latest run passed all ${scored.length} evaluators`;
+  const more = failing.length - NAMED;
+  return `Latest run failed: ${failing
+    .slice(0, NAMED)
+    .map((e) => `${e.name} ${e.counts.failed}`)
+    .join(" · ")}${more > 0 ? ` · +${more} more` : ""}`;
+}
+
+// The line under the score of an experiment, for its latest run: its real
+// fails first (latestRunFailures); with none, an Incomplete run says so, and
+// not "passed": its sessions with no score are out of the counts.
+export function latestRunText(line: RunLine): string | null {
+  const failed = line.evaluators.some((e) => e.counts.failed > 0);
+  if (!failed && line.text === INCOMPLETE) return ["Latest run incomplete", ...(line.detail ? [line.detail] : [])].join(" · ");
+  return latestRunFailures(line.evaluators);
+}
+
+// How often the Experiments tab reads the runs again: every 3 s while a run
+// on screen runs, and while a Loop of the list runs, because a running Loop
+// starts runs that the tab does not know of yet. Else not.
+export function runsPollInterval(loopRunning: boolean, runs: { status: string }[] | undefined): number | false {
+  return loopRunning || runs?.some((r) => r.status === "running") ? 3000 : false;
+}
+
+export const CONTROL_DELTA_TITLE = "Change in reliability score from the control experiment of the Loop";
 
 // What the "Replay cost" label means, for a tooltip.
 export const REPLAY_COST_TITLE = "The cost that Kitaru recorded for the replayed sessions: the model calls of the agent. The model calls of the evaluators are not in it.";
 
 // What a page says of a run that has more replays than the dashboard loads
 // (RUN_REPLAY_LIMIT): "Results for 999 of 2,000 cases". `listed` is the
-// number of replays that the results list (RunOverview.listed), not the cases
+// number of replays that the results list (casesListed in runAggregates.ts), not the cases
 // with a pass/fail result. `replaysOfRun` is the total in the progress of the
 // run. Null for a run within the limit.
 export function replayLimitNote(listed: number, replaysOfRun: number | null | undefined): string | null {
   const total = replaysOfRun ?? 0;
   return total > RUN_REPLAY_LIMIT && total > listed ? `Results for ${listed.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} cases` : null;
 }
-export const REPLAY_LIMIT_TITLE = `The dashboard loads ${RUN_REPLAY_LIMIT} replays of a run at most. The cases that passed every evaluator are counted on those. The count of each evaluator is of the whole run.`;
+export const REPLAY_LIMIT_TITLE = `The dashboard loads ${RUN_REPLAY_LIMIT} replays of a run at most. The cases that passed every evaluator are counted on those. The count of each evaluator is of those replays too.`;
 
 // What shows in the place of a cost when the request for it failed. A
 // failed request is not a run with no cost.
