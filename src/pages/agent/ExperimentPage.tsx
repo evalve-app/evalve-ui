@@ -79,6 +79,10 @@ export function ExperimentPage() {
                 if (ofLoop) void queryClient.invalidateQueries({ queryKey: loopQuery(ofLoop.loopId).queryKey });
                 // The squares of a Loop run wait for the replays, so a failed read must be able to retry.
                 void queryClient.invalidateQueries({ queryKey: ["replays"] });
+                // The results of the cards and the cost: a failed read must be able to retry too.
+                // Only the queries on screen load again; a failed reload keeps what was shown.
+                void queryClient.invalidateQueries({ queryKey: ["aggregates"] });
+                void queryClient.invalidateQueries({ queryKey: ["run-cost"] });
               }}
             >
               Refresh
@@ -231,7 +235,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           </div>
           <div>
             <dt title={REPLAY_COST_TITLE}>Replay cost</dt>
-            <dd className="mono">{running || cost.isPending ? "…" : cost.isError ? COST_NOT_LOADED : formatCost(cost.data)}</dd>
+            <dd className="mono">{running || cost.isPending ? "…" : cost.data === undefined && cost.isError ? COST_NOT_LOADED : formatCost(cost.data)}</dd>
           </div>
         </dl>
       </div>
@@ -278,7 +282,7 @@ function RunDetail({ agentId, experiment, run }: { agentId: string; experiment: 
           <ResultCard key={evaluatorKey(agg)} aggregate={agg} cases={cases} squares={fromLoop ? squaresOf(agg) : undefined} extraRows={fromLoop ? extraRowsOf(agg) : []} />
         ))
       )}
-      {aggregates.isError ? (
+      {!aggregates.data && aggregates.isError ? (
         <Alert variant="destructive" title="Could not load results">
           {aggregates.error.message}
         </Alert>
