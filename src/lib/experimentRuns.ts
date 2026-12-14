@@ -118,6 +118,13 @@ export function latestRunText(line: RunLine): string | null {
   return latestRunFailures(line.evaluators);
 }
 
+// How often the Experiments tab reads the runs again: every 3 s while a run
+// on screen runs, and while a Loop of the list runs, because a running Loop
+// starts runs that the tab does not know of yet. Else not.
+export function runsPollInterval(loopRunning: boolean, runs: { status: string }[] | undefined): number | false {
+  return loopRunning || runs?.some((r) => r.status === "running") ? 3000 : false;
+}
+
 export const CONTROL_DELTA_TITLE = "Change in reliability score from the control experiment of the Loop";
 
 // What the "Replay cost" label means, for a tooltip.

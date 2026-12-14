@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { ChevronDown, FlaskConical, RefreshCw, Search } from "lucide-react";
@@ -7,8 +7,8 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { formatCost, formatDateTime, formatRelative } from "../../lib/format";
 import { changedFields } from "../../lib/experiments";
 import { experimentLabels, labelMatches } from "../../lib/experimentLabels";
-import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunText, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
-import { loopDetailPollInterval } from "../../lib/backendLoops";
+import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunText, REPLAY_COST_TITLE, runsPollInterval, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
+import { LOOP_POLL_MS, loopDetailPollInterval } from "../../lib/backendLoops";
 import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, loopRunningText, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
 import { runStatus } from "../../lib/loopResults";
 import { casesListed } from "../../lib/runAggregates";
@@ -45,13 +45,17 @@ export function ExperimentsTab() {
   const [open, setOpen] = useState<string[]>([]);
   const toggle = (id: string) => setOpen((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
 
-  const experiments = useQuery({ queryKey: ["experiments", agentId], queryFn: () => listExperiments(agentId) });
+  // While a Loop of the list runs, it starts new runs and experiments that no
+  // run on screen is waiting for, so the lists poll with the Loop. Set from the
+  // Loop details below, which need the experiments first.
+  const [loopRunning, setLoopRunning] = useState(false);
+  const experiments = useQuery({ queryKey: ["experiments", agentId], queryFn: () => listExperiments(agentId), refetchInterval: loopRunning ? LOOP_POLL_MS : false });
   const ids = useMemo(() => experiments.data?.map((e) => e.id) ?? [], [experiments.data]);
   const runs = useQuery({
     queryKey: ["experiment-runs", ids],
     queryFn: () => listExperimentRuns(ids),
     enabled: ids.length > 0,
-    refetchInterval: (q) => (q.state.data?.some((r) => r.status === "running") ? 3000 : false),
+    refetchInterval: (q) => runsPollInterval(loopRunning, q.state.data),
   });
 
   // Without the Loop list (it loads, or it failed), a backend Loop shows the start of its id.
@@ -63,6 +67,8 @@ export function ExperimentsTab() {
   const loopOf = useMemo(() => new Map((experiments.data ?? []).flatMap((e) => { const of = backendLoopOf(e.name); return of ? [[e.id, of] as const] : []; })), [experiments.data]);
   const loopIds = useMemo(() => [...new Set([...loopOf.values()].map((o) => o.loopId))], [loopOf]);
   const loopDetails = useQueries({ queries: loopIds.map((id) => ({ ...loopQuery(id), refetchInterval: (q: { state: { data?: Parameters<typeof loopDetailPollInterval>[0] } }) => loopDetailPollInterval(q.state.data, false) })) });
+  const anyLoopRunning = loopDetails.some((q) => q.data?.status === "running");
+  useEffect(() => setLoopRunning(anyLoopRunning), [anyLoopRunning]);
   const tabLoopOf = (experimentId: string): TabLoop => {
     const of = loopOf.get(experimentId);
     if (!of) return { kind: "none" };

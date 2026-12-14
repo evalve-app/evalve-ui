@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { combinedResults, countNotes, hasNoResults, kitaruRunLine, latestRunFailures, latestRunText, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
+import { combinedResults, countNotes, hasNoResults, kitaruRunLine, latestRunFailures, latestRunText, replayLimitNote, runCost, runsPollInterval, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
 
 // A run with no Loop: the results that Kitaru gives. `null` is a case with no
 // evaluation of the evaluator (No score), "nc" one with a result and no
@@ -220,5 +220,18 @@ describe("replayLimitNote", () => {
   it("says how many of the cases the results are of, for a run over the limit", () => {
     expect(replayLimitNote(999, 1000)).toBe("Results for 999 of 1,000 cases");
     expect(replayLimitNote(1049, 2500)).toBe("Results for 1,049 of 2,500 cases");
+  });
+});
+
+describe("runsPollInterval", () => {
+  it("polls while a run runs, and while a Loop of the list runs, also with every known run finished", () => {
+    expect(runsPollInterval(false, [{ status: "running" }])).toBe(3000);
+    expect(runsPollInterval(true, [{ status: "completed" }])).toBe(3000);
+    expect(runsPollInterval(true, undefined)).toBe(3000);
+  });
+
+  it("stops with no run running and no Loop running", () => {
+    expect(runsPollInterval(false, [{ status: "completed" }, { status: "failed" }])).toBe(false);
+    expect(runsPollInterval(false, undefined)).toBe(false);
   });
 });
