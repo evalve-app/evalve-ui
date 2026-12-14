@@ -167,6 +167,15 @@ h1, h2, p { margin: 0; }
 .cohort-desc { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Experiments list */
+.experiments-table { table-layout: fixed; min-width: 1040px; }
+.experiments-table thead th { width: auto; }
+.experiment-changes-col { width: 160px; }
+.experiment-runs-col { width: 70px; }
+.experiment-reliability-col { width: 26%; }
+.experiment-cost-col { width: 110px; }
+.experiment-last-run-col, .experiment-actions-col { width: 120px; }
+.experiments-table .latest-result { white-space: normal; overflow-wrap: anywhere; }
+.experiments-table .pass-rate { flex-wrap: wrap; }
 .data-table td.wrap { white-space: normal; }
 .data-table td.shrink { max-width: 0; width: 100%; }
 /* The cell holds the minimum width. A minimum on .exp-cell overflows the max-width: 0 cell and covers the next column. */
