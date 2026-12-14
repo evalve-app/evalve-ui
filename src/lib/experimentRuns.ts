@@ -22,6 +22,8 @@ export type RunLine = { text: string; detail: string | null; notes: string[]; co
 // How many evaluators the failures text names before "+N more".
 const NAMED = 3;
 
+export const NO_SCORED_SESSIONS = "No scored sessions";
+
 export const sessionCount = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
 // The evaluators of a run in the order of the cards, each one with the counts
@@ -64,7 +66,14 @@ export function kitaruRunLine(aggregates: EvalAggregate[]): RunLine {
     const baselinePoints = hasBaseline(agg) && counts.total ? Math.round(((counts.passed - counts.baselinePassed) / counts.total) * 100) : null;
     return { key: evaluatorKey(agg), name: agg.evaluator_name ?? agg.name, counts, baselinePoints };
   });
-  return { text: scored ? `${c.passed} of ${sessionCount(scored)} passed` : "No scored sessions", detail: null, notes: countNotes(c), confirmation: false, evaluators };
+  return { text: scored ? `${c.passed} of ${sessionCount(scored)} passed` : NO_SCORED_SESSIONS, detail: null, notes: countNotes(c), confirmation: false, evaluators };
+}
+
+// True when a run line has nothing to show: Kitaru gave no result, and no
+// Loop summary (such as "Incomplete · 10 sessions have no score") says why.
+// A line of the Loop always has its summary, also with no evaluator.
+export function hasNoResults(line: RunLine): boolean {
+  return line.evaluators.length === 0 && line.text === NO_SCORED_SESSIONS && line.notes.length === 0;
 }
 
 // What the row of an experiment says of its latest run: "Latest run failed:

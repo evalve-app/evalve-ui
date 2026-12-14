@@ -192,6 +192,11 @@ describe("the Experiments tab, for an experiment of a Loop", () => {
       expect([1, 2, 3, 4].map((n) => { const r = loopRunLine(loop, 1, `k${n}`, cards); return r.state === "ready" && r.line.confirmation; })).toEqual([false, false, false, true]);
     });
 
+    it("keeps the summary of the Loop when Kitaru gave no result", () => {
+      const r = loopRunLine(loop, 1, "k2", []);
+      expect(r.state === "ready" && [r.line.text, r.line.evaluators.length]).toEqual(["Incomplete", 0]);
+    });
+
     it("says Incomplete for an incomplete run, as the Loop page", () => {
       const r = loopRunLine(loop, 1, "k2", cards);
       expect(r.state === "ready" && r.line.text).toBe("Incomplete");

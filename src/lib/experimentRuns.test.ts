@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EvalAggregate } from "../api/client";
-import { combinedResults, countNotes, kitaruRunLine, latestRunFailures, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
+import { combinedResults, countNotes, hasNoResults, kitaruRunLine, latestRunFailures, replayLimitNote, runCost, runsByExperiment, totalCost, type EvaluatorLine } from "./experimentRuns";
 
 // A run with no Loop: the results that Kitaru gives. `null` is a case with no
 // evaluation of the evaluator (No score), "nc" one with a result and no
@@ -80,6 +80,17 @@ describe("kitaruRunLine", () => {
     scored.replays = scored.replays!.map((r, i) => ({ ...r, baseline: { passed: i === 0 } })) as EvalAggregate["replays"];
     expect(kitaruRunLine([scored]).evaluators[0].baselinePoints).toBe(25);
     expect(kitaruRunLine([agg("mini", [true])]).evaluators[0].baselinePoints).toBeNull();
+  });
+});
+
+describe("hasNoResults", () => {
+  it("is true only for a line with no evaluator, no verdict and no note", () => {
+    expect(hasNoResults(kitaruRunLine([]))).toBe(true);
+    expect(hasNoResults(kitaruRunLine([agg("mini", [true])]))).toBe(false);
+  });
+
+  it("is false for a line of the Loop with no evaluator: its summary says why", () => {
+    expect(hasNoResults({ text: "Incomplete", detail: "10 sessions have no score", notes: [], confirmation: false, evaluators: [] })).toBe(false);
   });
 });
 

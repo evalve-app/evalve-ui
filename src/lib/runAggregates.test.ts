@@ -37,6 +37,19 @@ describe("aggregatesCut", () => {
     expect(aggregatesCut(mergeByEvaluator([verdicts, str]))).toBe(true);
   });
 
+  it("is true when the aggregates list fewer replays than the run has, also when the counts of values agree", () => {
+    // 51 replays, one with no evaluation: 50 values, 50 replays listed.
+    const listed = Array.from({ length: 50 }, (_, i) => ({ replay_id: `p${i + 2}`, baseline: null, result: value(true) }));
+    const agg = aggregate({ result: stats(50), replays: listed as EvalAggregate["replays"] });
+    expect(aggregatesCut([agg])).toBe(false);
+    expect(aggregatesCut([agg], 51)).toBe(true);
+    expect(aggregatesCut([agg], 50)).toBe(false);
+  });
+
+  it("does not use the total of a run with no aggregates", () => {
+    expect(aggregatesCut([], 10)).toBe(false);
+  });
+
   it("is false for a run with no result yet", () => {
     expect(aggregatesCut([aggregate({})])).toBe(false);
     expect(aggregatesCut([])).toBe(false);

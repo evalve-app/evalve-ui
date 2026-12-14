@@ -7,7 +7,7 @@ import { Alert, Button, StatusLabel } from "../../design-system/components";
 import { formatCost, formatDateTime, formatRelative } from "../../lib/format";
 import { changedFields } from "../../lib/experiments";
 import { experimentLabels, labelMatches } from "../../lib/experimentLabels";
-import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, latestRunFailures, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
+import { CONTROL_DELTA_TITLE, COST_NOT_LOADED, hasNoResults, latestRunFailures, REPLAY_COST_TITLE, REPLAY_LIMIT_TITLE, replayLimitNote, runsByExperiment, totalCost } from "../../lib/experimentRuns";
 import { loopDetailPollInterval } from "../../lib/backendLoops";
 import { backendLoopOf, experimentReliability, LOOP_NOT_AVAILABLE, tabRunLine, type TabLoop, type TabRunLine } from "../../lib/loopSessionResults";
 import { runStatus } from "../../lib/loopResults";
@@ -321,7 +321,7 @@ function RunLine({ experimentId, run, tabLoop }: { experimentId: string; run: Ex
           <span className="muted">…</span>
         ) : view.kind === "message" ? (
           <span className="muted">{view.text}</span>
-        ) : view.line.evaluators.length === 0 ? (
+        ) : hasNoResults(view.line) ? (
           <span className="muted">No results</span>
         ) : (
           <>

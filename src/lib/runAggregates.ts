@@ -9,9 +9,14 @@ import type { EvalAggregate, Replay, SessionEvaluation } from "../api/client";
 type ReplayValues = EvalAggregate["replays"][number];
 type Value = NonNullable<ReplayValues["result"]>;
 
-// True when an aggregate lists fewer replays than the run has values for.
-export function aggregatesCut(aggregates: EvalAggregate[]): boolean {
-  return aggregates.some((a) => (a.replays?.length ?? 0) < Math.max(a.result?.count ?? 0, a.baseline?.count ?? 0));
+// True when the aggregates leave out replays of the run: an aggregate lists
+// fewer replays than it has values for, or, with `replayTotal` (the replays of
+// a finished run), the aggregates list fewer replays than the run has. A
+// replay with no evaluation is in no count of values, so only the total of the
+// run shows that it is left out.
+export function aggregatesCut(aggregates: EvalAggregate[], replayTotal?: number | null): boolean {
+  if (aggregates.some((a) => (a.replays?.length ?? 0) < Math.max(a.result?.count ?? 0, a.baseline?.count ?? 0))) return true;
+  return aggregates.length > 0 && replayTotal != null && casesListed(aggregates) < replayTotal;
 }
 
 // The number of replays that the aggregates list: the cases that a page has
